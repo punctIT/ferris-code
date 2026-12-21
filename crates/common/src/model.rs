@@ -1,52 +1,93 @@
-//! Modele, provideri și modul de permisiuni.
-
 use serde::{Deserialize, Serialize};
 
-/// Cine oferă modelul.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProviderKind {
     Anthropic,
+    OpenAi,
     Google,
-    /// Modele locale (de ex. Ollama).
+    Mistral,
+    DeepSeek,
+    OpenRouter,
     Local,
 }
 
 impl ProviderKind {
-    /// Numele afișat în meniul de modele.
+    pub const ALL: [Self; 7] = [
+        Self::Anthropic,
+        Self::OpenAi,
+        Self::Google,
+        Self::Mistral,
+        Self::DeepSeek,
+        Self::OpenRouter,
+        Self::Local,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Anthropic => "anthropic",
+            Self::OpenAi => "openai",
             Self::Google => "google",
+            Self::Mistral => "mistral",
+            Self::DeepSeek => "deepseek",
+            Self::OpenRouter => "openrouter",
             Self::Local => "local",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Anthropic => "Anthropic",
+            Self::OpenAi => "OpenAI",
+            Self::Google => "Google Gemini",
+            Self::Mistral => "Mistral",
+            Self::DeepSeek => "DeepSeek",
+            Self::OpenRouter => "OpenRouter",
+            Self::Local => "Ollama",
+        }
+    }
+
+    pub fn needs_key(self) -> bool {
+        self != Self::Local
+    }
+
+    pub fn default_url(self) -> &'static str {
+        match self {
+            Self::Anthropic => "https://api.anthropic.com",
+            Self::OpenAi => "https://api.openai.com/v1",
+            Self::Google => "https://generativelanguage.googleapis.com",
+            Self::Mistral => "https://api.mistral.ai/v1",
+            Self::DeepSeek => "https://api.deepseek.com",
+            Self::OpenRouter => "https://openrouter.ai/api/v1",
+            Self::Local => "http://localhost:11434",
+        }
+    }
+
+    pub fn key_placeholder(self) -> &'static str {
+        match self {
+            Self::Anthropic => "sk-ant-…",
+            Self::OpenAi | Self::DeepSeek => "sk-…",
+            Self::Google => "AIza…",
+            Self::OpenRouter => "sk-or-…",
+            Self::Mistral | Self::Local => "",
         }
     }
 }
 
-/// Un model pe care îl putem folosi.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelInfo {
-    /// Id-ul folosit de service (de ex. `claude-opus-5-5`).
     pub id: String,
     pub provider: ProviderKind,
-    /// Numele lung, de ex. "Claude Opus 5.5".
     pub name: String,
-    /// Numele scurt din composer, de ex. "opus-5.5".
     pub short: String,
-    /// `false` dacă nu se poate folosi acum (fără cheie, serverul local oprit etc.).
     pub available: bool,
-    /// O notă scurtă, de ex. "Not running".
     pub note: Option<String>,
 }
 
-/// Cât de liber lucrează agentul într-o sesiune de cod.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum PermissionMode {
-    /// Cere voie înainte de orice modificare.
     #[default]
     AskBeforeEdits,
-    /// Acceptă automat modificările de fișiere.
     AutoAcceptEdits,
-    /// Doar plănuiește, nu modifică nimic.
     Plan,
 }
 
@@ -61,7 +102,6 @@ impl PermissionMode {
         }
     }
 
-    /// Următorul mod (butonul din composer le ia la rând).
     pub fn next(self) -> Self {
         match self {
             Self::AskBeforeEdits => Self::AutoAcceptEdits,

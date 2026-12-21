@@ -1,9 +1,3 @@
-//! Desenarea 3D cu wgpu (renderer-ul implicit din eframe).
-//!
-//! Fiecare mascotă are textura ei: în `prepare` (înainte de pasul egui) desenăm Ferris în
-//! textură, cu MSAA și adâncime proprii; apoi egui o afișează ca pe o imagine obișnuită,
-//! așa că se taie corect la marginea panourilor și a scroll-ului.
-
 use std::collections::HashMap;
 use std::mem::size_of;
 use std::num::NonZeroU64;
@@ -19,14 +13,11 @@ use super::mesh::{self, MeshData, Vertex};
 use super::rig::{CAM_EYE, MeshKind, Part, Scene};
 
 const MSAA: u32 = 4;
-/// Fără sRGB: egui citește texturile ca pe culori gamma, deci scriem direct culorile din design.
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const MAX_PARTS: usize = 48;
 const MAX_BLOBS: usize = 12;
-/// Latura maximă a texturii, în pixeli.
 const MAX_SIDE: f32 = 1400.0;
-/// După câte frame-uri fără să fie desenată eliberăm textura unei mascote.
 const STALE_PASSES: u64 = 120;
 
 #[repr(C)]
@@ -107,7 +98,6 @@ impl GpuMesh {
     }
 }
 
-/// Ce e la fel pentru toate mascotele: shader-ele și formele.
 struct Shared {
     toon: wgpu::RenderPipeline,
     ground: wgpu::RenderPipeline,
@@ -117,7 +107,6 @@ struct Shared {
     sphere: GpuMesh,
     capsule: GpuMesh,
     ground_mesh: GpuMesh,
-    /// Distanța dintre piese în bufferul de uniforme (aliniată cum cere placa video).
     stride: u64,
 }
 
@@ -253,7 +242,6 @@ impl Shared {
     }
 }
 
-/// Textura și bufferele unei mascote.
 struct Target {
     size: [u32; 2],
     color: wgpu::TextureView,
@@ -342,7 +330,6 @@ struct Instance {
     last_pass: u64,
 }
 
-/// Ținut în memoria egui, ca să ajungă la orice widget.
 struct Runtime {
     render_state: RenderState,
     shared: Arc<Shared>,
@@ -353,7 +340,6 @@ fn runtime_id() -> Id {
     Id::unique("rust-code-mascot-gpu")
 }
 
-/// Pregătește desenarea 3D. Întoarce `false` dacă nu rulăm pe wgpu.
 pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
     let Some(rs) = cc.wgpu_render_state.as_ref() else {
         return false;
@@ -369,7 +355,6 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
 }
 
 impl Runtime {
-    /// Textura mascotei `id`, de mărimea cerută (o face sau o refolosește).
     fn target(&self, id: Id, size: [u32; 2], pass: u64) -> (Arc<Target>, TextureId) {
         let device = &self.render_state.device;
         let mut map = self
@@ -427,9 +412,15 @@ impl Runtime {
     }
 }
 
-/// Desenează scena în `stage`. Întoarce `false` dacă nu avem GPU (atunci nu desenează nimic).
-pub fn draw(ui: &egui::Ui, id: Id, stage: Rect, scene: &Scene, mouth: f32, vp: Mat4) -> bool {
-    let ctx = ui.ctx();
+pub fn draw(
+    painter: &egui::Painter,
+    id: Id,
+    stage: Rect,
+    scene: &Scene,
+    mouth: f32,
+    vp: Mat4,
+) -> bool {
+    let ctx = painter.ctx();
     let Some(runtime) = ctx.data(|d| d.get_temp::<Arc<Runtime>>(runtime_id())) else {
         return false;
     };
@@ -460,7 +451,6 @@ pub fn draw(ui: &egui::Ui, id: Id, stage: Rect, scene: &Scene, mouth: f32, vp: M
         .map(|p| (p.mesh, DrawData::new(p)))
         .collect();
 
-    let painter = ui.painter();
     painter.add(egui_wgpu::Callback::new_paint_callback(
         stage,
         Paint {
@@ -479,7 +469,6 @@ pub fn draw(ui: &egui::Ui, id: Id, stage: Rect, scene: &Scene, mouth: f32, vp: M
     true
 }
 
-/// Ce trimitem la placa video pentru un frame al unei mascote.
 struct Paint {
     shared: Arc<Shared>,
     target: Arc<Target>,
@@ -547,6 +536,5 @@ impl CallbackTrait for Paint {
         _render_pass: &mut wgpu::RenderPass<'static>,
         _resources: &egui_wgpu::CallbackResources,
     ) {
-        // nimic: imaginea e desenată de egui, din textura pregătită mai sus
     }
 }

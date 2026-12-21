@@ -1,10 +1,3 @@
-//! Bara de sus a ferestrei, desenată de aplicație (fără bara de la Windows):
-//! meniul și navigarea, Chat / Code, titlul sesiunii cu butoanele panourilor,
-//! tab-urile previzualizării și butoanele ferestrei (minimizare, maximizare, închidere).
-//!
-//! Bara e împărțită ca panourile de sub ea: partea din stânga are culoarea sidebar-ului,
-//! partea din dreapta pe a previzualizării, iar granițele se mișcă odată cu ele.
-
 use eframe::egui::{
     self, Align, Color32, CursorIcon, Frame, Id, Layout, Margin, Panel, PointerButton, Popup, Pos2,
     Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, WidgetInfo, pos2,
@@ -23,13 +16,11 @@ use crate::widgets::{self, IconButton};
 
 pub const HEIGHT: f32 = 44.0;
 
-/// Pe macOS butoanele ferestrei sunt cele native, în stânga.
 const MAC: bool = cfg!(target_os = "macos");
 const CONTROL_W: f32 = 46.0;
 const NAV_BUTTON: f32 = 34.0;
 const SEGMENTED_W: f32 = 2.0 * 36.0 + 2.0 + 2.0 * 2.0;
 
-/// Lățimile panoului din stânga și ale previzualizării, așa cum se văd acum (animate).
 #[derive(Clone, Copy)]
 pub struct Widths {
     pub sidebar: f32,
@@ -60,7 +51,6 @@ fn bar(ui: &mut Ui, cx: &mut Ctx<'_>, widths: Widths) {
         );
     }
 
-    // trasul de fereastră: pus primul, ca butoanele de deasupra să aibă prioritate
     let drag = ui.interact(bar, Id::unique("titlebar-drag"), Sense::click_and_drag());
     if drag.double_clicked() {
         toggle_maximized(ui.ctx());
@@ -85,7 +75,6 @@ fn bar(ui: &mut Ui, cx: &mut Ctx<'_>, widths: Widths) {
     let controls_w = if MAC { 0.0 } else { 3.0 * CONTROL_W };
     let right_edge = bar.right() - widths.preview.max(controls_w);
 
-    // linii: granița cu sidebar-ul / meniul, cea cu previzualizarea și cea de jos
     let line = Stroke::new(1.0, color::BORDER);
     p.vline(bar.left() + left_w - 0.5, bar.y_range(), line);
     if widths.preview > 0.0 {
@@ -136,7 +125,6 @@ fn toggle_maximized(ctx: &egui::Context) {
     ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
 }
 
-/// Meniul, ascunde / arată sidebar-ul, înapoi / înainte și Chat / Code.
 fn navigation(ui: &mut Ui, cx: &mut Ctx<'_>) {
     ui.spacing_mut().item_spacing.x = 2.0;
     let menu = ui.add(IconButton::new(Icon::Menu, "Menu").size(NAV_BUTTON, 18.0));
@@ -151,11 +139,11 @@ fn navigation(ui: &mut Ui, cx: &mut Ctx<'_>) {
                 cx.act(Action::ToggleSearch);
             }
             if menu_item(ui, "Settings", Some("Ctrl ,")).clicked() {
-                cx.act(Action::OpenSettings);
+                cx.act(Action::OpenSettings(None));
             }
             widgets::divider(ui, 6.0);
             if menu_item(ui, "Quit", Some("Ctrl Q")).clicked() {
-                ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+                cx.act(Action::Quit);
             }
         });
 
@@ -194,7 +182,6 @@ fn navigation(ui: &mut Ui, cx: &mut Ctx<'_>) {
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| segmented(ui, cx));
 }
 
-/// Butoanele Chat / Code.
 fn segmented(ui: &mut Ui, cx: &mut Ctx<'_>) {
     Frame::new()
         .fill(color::SURFACE)
@@ -208,7 +195,6 @@ fn segmented(ui: &mut Ui, cx: &mut Ctx<'_>) {
                     (SessionKind::Chat, Icon::Chat, "Chat"),
                     (SessionKind::Code, Icon::Code, "Code"),
                 ];
-                // suntem aliniați la dreapta, deci rândul se umple de la dreapta la stânga
                 if ui.layout().prefer_right_to_left() {
                     items.reverse();
                 }
@@ -244,7 +230,6 @@ fn segmented(ui: &mut Ui, cx: &mut Ctx<'_>) {
         });
 }
 
-/// Titlul sesiunii și, în dreapta, butoanele pentru panouri.
 fn session_header(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let code = open.summary.kind == SessionKind::Code;
@@ -312,7 +297,6 @@ fn session_header(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     });
 }
 
-/// Comanda cea mai nouă care rulează; altfel cea mai nouă.
 fn latest_process(open: &OpenSession) -> Option<ProcessId> {
     let list = &open.details.processes;
     list.iter()
@@ -320,8 +304,6 @@ fn latest_process(open: &OpenSession) -> Option<ProcessId> {
         .or(list.first())
         .map(|p| p.id)
 }
-
-// ---------- tab-urile previzualizării ----------
 
 fn preview_tabs(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession, rect: Rect) {
     let session = open.summary.id;
@@ -440,7 +422,6 @@ fn preview_tab(
         .on_hover_text(label);
 }
 
-/// Meniul de la "+": ce se mai poate deschide în previzualizare.
 fn add_menu(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     let d = &open.details;
     if menu_item(ui, "All changes", Some(&files_note(d.changes.len()))).clicked() {
@@ -477,8 +458,6 @@ fn files_note(n: usize) -> String {
         n => format!("{n} files"),
     }
 }
-
-// ---------- butoanele ferestrei ----------
 
 #[derive(Clone, Copy, PartialEq)]
 enum Control {
@@ -537,13 +516,12 @@ fn paint_control(ui: &Ui, resp: &Response, control: Control, maximized: bool) {
     };
     let stroke = Stroke::new(1.0, fg);
     let c = resp.rect.center();
-    let s = 5.0; // jumătate din glif (10 px)
+    let s = 5.0;
     match control {
         Control::Minimize => {
             p.hline((c.x - s)..=(c.x + s), c.y + 0.5, stroke);
         }
         Control::Maximize if maximized => {
-            // două ferestre suprapuse
             let back = Rect::from_min_size(pos2(c.x - s + 2.0, c.y - s), Vec2::splat(8.0));
             let front = Rect::from_min_size(pos2(c.x - s, c.y - s + 2.0), Vec2::splat(8.0));
             p.line_segment([back.left_top(), back.right_top()], stroke);

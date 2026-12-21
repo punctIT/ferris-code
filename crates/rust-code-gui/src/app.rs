@@ -1,49 +1,136 @@
-//! Aplicația: ține backend-ul, datele și starea interfeței, așază panourile și execută
-//! acțiunile cerute de ecrane.
-
 use eframe::egui::{
     self, Align2, CentralPanel, CursorIcon, Frame, Id, Key, KeyboardShortcut, Modifiers, Popup,
     Rect, ResizeDirection, RichText, Sense, ViewportCommand,
 };
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::{ClientRequest, Role, SessionId, SessionKind};
 
 use crate::anim::{self, Drawer, Edge, Padding};
 use crate::backend::Backend;
 use crate::backend::mock::MockBackend;
+use crate::desktop::DesktopFerris;
 use crate::mascot;
+use crate::os;
+use crate::single;
 use crate::state::{Action, PreviewKind, PreviewState, PreviewTab, UiState, View};
 use crate::store::{Applied, Store};
 use crate::theme::{self, color};
+use crate::tray::{Tray, TrayCommand};
 use crate::views::titlebar::{self, Widths};
-use crate::views::{self, Ctx, conversation, details, empty, preview, settings, sidebar};
+use crate::views::{self, Ctx, conversation, details, empty, preview, search, settings, sidebar};
 
 pub struct RustCodeApp {
     backend: Box<dyn Backend>,
     store: Store,
     state: UiState,
-    /// Primul mesaj al unei sesiuni noi, trimis după ce backend-ul confirmă sesiunea.
     pending_prompt: Option<String>,
+    tray: Option<Tray>,
+    desktop: DesktopFerris,
+    hidden: bool,
+    quitting: bool,
+    woken: Arc<AtomicBool>,
 }
 
 impl RustCodeApp {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, listener: Option<single::Listener>) -> Self {
         theme::install(&cc.egui_ctx);
+        crate::text::syntax::warm_up();
         if !mascot::install(cc) {
             eprintln!("rust-code: no wgpu renderer, Ferris is drawn flat");
         }
         let ctx = cc.egui_ctx.clone();
         let backend = MockBackend::spawn(Box::new(move || ctx.request_repaint()));
         backend.send(ClientRequest::Hello);
+
+        let woken = Arc::new(AtomicBool::new(false));
+        if let Some(listener) = listener {
+            let (flag, ctx) = (woken.clone(), cc.egui_ctx.clone());
+            listener.serve(move || {
+                flag.store(true, Ordering::Relaxed);
+                ctx.request_repaint();
+            });
+        }
+        let mut state = UiState::default();
+        let tray = Tray::new(&cc.egui_ctx, state.prefs.desktop_ferris)
+            .inspect_err(|err| eprintln!("rust-code: no tray icon: {err}"))
+            .ok();
+        state.tray = tray.is_some();
+
         Self {
             backend: Box::new(backend),
             store: Store::default(),
-            state: UiState::default(),
+            state,
             pending_prompt: None,
+            tray,
+            desktop: DesktopFerris::default(),
+            hidden: false,
+            quitting: false,
+            woken,
         }
     }
 
-    /// Citește tot ce a trimis backend-ul.
+    fn quit(&mut self, ctx: &egui::Context) {
+        self.quitting = true;
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+    }
+
+    fn hide_to_tray(&mut self, ctx: &egui::Context) {
+        self.hidden = true;
+        ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+    }
+
+    fn show_window(&mut self, ctx: &egui::Context) {
+        if self.hidden {
+            self.hidden = false;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+        }
+        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+        }
+        bring_on_screen(ctx);
+        ctx.send_viewport_cmd(ViewportCommand::Focus);
+    }
+
+    fn shell(&mut self, ctx: &egui::Context) {
+        let mut show =
+            self.woken.swap(false, Ordering::Relaxed) || self.desktop.take_open_request();
+        let commands = self.tray.as_ref().map(Tray::poll).unwrap_or_default();
+        for command in commands {
+            match command {
+                TrayCommand::Show => show = true,
+                TrayCommand::NewSession => {
+                    show = true;
+                    self.state.navigate(View::NewSession);
+                }
+                TrayCommand::DesktopFerris(on) => self.state.prefs.desktop_ferris = on,
+                TrayCommand::Quit => self.quit(ctx),
+            }
+        }
+        let to_tray = self.tray.is_some() && self.state.prefs.close_to_tray;
+        if to_tray && !self.quitting && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.hide_to_tray(ctx);
+            show = false;
+        }
+        if show && !self.quitting {
+            self.show_window(ctx);
+        }
+        if let Some(tray) = &self.tray {
+            tray.sync_desktop_ferris(self.state.prefs.desktop_ferris);
+        }
+        if self.hidden && self.wants_desktop_ferris() && !self.desktop.is_shown() {
+            ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+        }
+    }
+
+    fn wants_desktop_ferris(&self) -> bool {
+        let prefs = &self.state.prefs;
+        self.tray.is_some() && prefs.close_to_tray && prefs.desktop_ferris
+    }
+
     fn pump(&mut self, ctx: &egui::Context) {
         let now = ctx.input(|i| i.time);
         while let Some(event) = self.backend.try_recv() {
@@ -83,7 +170,6 @@ impl RustCodeApp {
         }
     }
 
-    /// Sesiunea de cod deschisă acum (panourile din dreapta sunt doar pentru ele).
     fn code_session(&self) -> Option<SessionId> {
         self.open_view_session().filter(|id| {
             self.store
@@ -92,8 +178,6 @@ impl RustCodeApp {
         })
     }
 
-    /// Încap și detaliile, și previzualizarea, lăsând loc conversației? Dacă nu,
-    /// deschiderea unuia îl închide pe celălalt.
     fn both_fit(&self, ctx: &egui::Context) -> bool {
         let sidebar = if self.state.sidebar_open {
             sidebar::WIDTH
@@ -111,7 +195,6 @@ impl RustCodeApp {
             .is_some_and(|o| Some(o.summary.id) == self.open_view_session() && o.is_busy())
     }
 
-    /// Scurtăturile de tastatură, transformate în acțiuni.
     fn shortcuts(&self, ctx: &egui::Context, actions: &mut Vec<Action>) {
         let cmd = |key| KeyboardShortcut::new(Modifiers::COMMAND, key);
         ctx.input_mut(|i| {
@@ -119,7 +202,7 @@ impl RustCodeApp {
                 (cmd(Key::K), Action::ToggleSearch),
                 (cmd(Key::N), Action::NewSession),
                 (cmd(Key::B), Action::ToggleSidebar),
-                (cmd(Key::Comma), Action::OpenSettings),
+                (cmd(Key::Comma), Action::OpenSettings(None)),
                 (
                     KeyboardShortcut::new(Modifiers::SHIFT, Key::Tab),
                     Action::CycleMode,
@@ -130,12 +213,12 @@ impl RustCodeApp {
                 }
             }
             if i.consume_shortcut(&cmd(Key::Q)) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                actions.push(Action::Quit);
             }
         });
-        // Esc oprește agentul doar dacă nu închide altceva (un meniu, setările)
         if self.busy()
-            && !self.state.settings_open
+            && !self.state.settings.open
+            && !self.state.search.open
             && !Popup::is_any_open(ctx)
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
@@ -199,7 +282,6 @@ impl RustCodeApp {
                         continue;
                     };
                     if let PreviewKind::File(path) = &kind {
-                        // mereu din nou: fișierul se poate fi schimbat între timp
                         self.backend.send(ClientRequest::ReadFile {
                             session,
                             path: path.clone(),
@@ -218,14 +300,32 @@ impl RustCodeApp {
                     }
                 }
                 Action::ToggleSearch => {
-                    self.state.search_open = !self.state.search_open;
-                    if self.state.search_open {
-                        self.state.sidebar_open = true;
-                    } else {
-                        self.state.search.clear();
+                    let search = &mut self.state.search;
+                    search.open = !search.open;
+                    if search.open {
+                        search.query.clear();
+                        search.selected = 0;
+                        search.focus = true;
                     }
                 }
-                Action::OpenSettings => self.state.settings_open = true,
+                Action::OpenSettings(page) => {
+                    let settings = &mut self.state.settings;
+                    settings.open = true;
+                    if let Some(page) = page {
+                        settings.page = page;
+                        settings.edit(None, "");
+                    }
+                }
+                Action::SetZoom(zoom) => ctx.set_zoom_factor(zoom),
+                Action::Quit => self.quit(ctx),
+                Action::SetMode(mode) => self.state.composer.mode = mode,
+                Action::UpdateProvider(update) => {
+                    self.backend.send(ClientRequest::UpdateProvider(update));
+                }
+                Action::ForgetProviderKey(kind) => {
+                    self.backend.send(ClientRequest::ForgetProviderKey(kind));
+                }
+                Action::TestProvider(kind) => self.backend.send(ClientRequest::TestProvider(kind)),
                 Action::Send => self.send(),
                 Action::Interrupt => {
                     if let Some(id) = self.open_view_session() {
@@ -250,7 +350,6 @@ impl RustCodeApp {
         }
     }
 
-    /// Trimite textul din composer: într-o sesiune nouă sau în cea deschisă.
     fn send(&mut self) {
         let text = self.state.composer.text.trim().to_owned();
         if text.is_empty() {
@@ -280,7 +379,6 @@ impl RustCodeApp {
         self.state.composer.text.clear();
     }
 
-    /// Trimite din nou ultimul mesaj al utilizatorului.
     fn retry(&mut self) {
         let Some(open) = self.store.open.as_ref() else {
             return;
@@ -294,7 +392,6 @@ impl RustCodeApp {
     }
 }
 
-/// Titlul unei sesiuni noi: prima linie a mesajului, scurtată.
 fn title_from(text: &str) -> String {
     const MAX: usize = 48;
     let line = text.lines().next().unwrap_or_default().trim();
@@ -308,11 +405,55 @@ fn title_from(text: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
+fn bring_on_screen(ctx: &egui::Context) {
+    let ppp = ctx.pixels_per_point();
+    let (outer, monitor) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().monitor_size));
+    let Some(outer) = outer else {
+        return;
+    };
+    let outer = egui::Rect::from_min_max(outer.min * ppp, outer.max * ppp);
+    let grip = egui::Rect::from_center_size(
+        egui::pos2(outer.center().x, outer.top() + 20.0 * ppp),
+        egui::vec2(outer.width().min(240.0 * ppp), 24.0 * ppp),
+    );
+    if os::on_screen(grip) {
+        return;
+    }
+    let area = os::work_area(monitor.map(|m| m * ppp));
+    let size = outer.size().min(area.size());
+    let min = (area.center() - size / 2.0).max(area.min);
+    if size != outer.size() {
+        ctx.send_viewport_cmd(ViewportCommand::InnerSize(size * 0.92 / ppp));
+    }
+    ctx.send_viewport_cmd(ViewportCommand::OuterPosition(min / ppp));
+}
+
 impl eframe::App for RustCodeApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::pace::begin(ctx);
+        self.pump(ctx);
+        mascot::set_reduce_motion(ctx, self.state.reduce_motion);
+        self.shell(ctx);
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.pump(&ctx);
-        mascot::set_reduce_motion(&ctx, self.state.reduce_motion);
+        if self.hidden {
+            if self.wants_desktop_ferris() {
+                let prefs = &self.state.prefs;
+                self.desktop
+                    .show(&ctx, prefs.mascot_naps, self.state.reduce_motion);
+            } else {
+                self.desktop.hide();
+            }
+            return;
+        }
+        self.desktop.hide();
+        ui.painter().rect_filled(ctx.content_rect(), 0, color::BG);
 
         let mut actions = Vec::new();
         self.shortcuts(&ctx, &mut actions);
@@ -328,7 +469,6 @@ impl eframe::App for RustCodeApp {
             time,
         };
 
-        // cât de deschis e fiecare panou (0..1), ca să alunece în loc să apară brusc
         let reduce = cx.state.reduce_motion;
         let code = cx.store.open.as_ref().filter(|o| {
             cx.state.view == View::Session(o.summary.id) && o.summary.kind == SessionKind::Code
@@ -406,6 +546,7 @@ impl eframe::App for RustCodeApp {
             });
 
         settings::show(&ctx, &mut cx);
+        search::show(&ctx, &mut cx);
         error_toast(&ctx, cx.store.error.as_deref());
         if let Some(cursor) = edge_cursor {
             ctx.set_cursor_icon(cursor);
@@ -415,17 +556,13 @@ impl eframe::App for RustCodeApp {
     }
 }
 
-/// Cât loc lăsăm cel puțin conversației din mijloc.
 const CENTER_MIN: f32 = 560.0;
 
-/// Lățimea previzualizării, ca să rămână loc și pentru conversație
-/// (`used`: cât ocupă acum sidebar-ul și detaliile).
 fn clamp_preview(width: f32, ctx: &egui::Context, used: f32) -> f32 {
     let max = (ctx.content_rect().width() - used - CENTER_MIN).min(PreviewState::MAX_WIDTH);
     width.min(max).max(PreviewState::MIN_WIDTH)
 }
 
-/// Marginea din stânga a previzualizării se poate trage, ca să schimbi lățimea.
 fn resize_preview(ui: &mut egui::Ui, preview: &mut PreviewState, panel: Rect) {
     let handle = Rect::from_x_y_ranges(panel.left() - 3.0..=panel.left() + 3.0, panel.y_range());
     let resp = ui.interact(handle, Id::unique("preview-resize"), Sense::drag());
@@ -438,8 +575,6 @@ fn resize_preview(ui: &mut egui::Ui, preview: &mut PreviewState, panel: Rect) {
     }
 }
 
-/// Fereastra nu are ramă (bara de sus e a noastră), deci redimensionarea de la margini o facem
-/// noi: lângă margine arătăm cursorul potrivit și, la apăsare, îi cerem sistemului să preia.
 fn window_edges(ctx: &egui::Context) -> Option<CursorIcon> {
     const EDGE: f32 = 5.0;
     if cfg!(target_os = "macos") || ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
@@ -470,7 +605,6 @@ fn window_edges(ctx: &egui::Context) -> Option<CursorIcon> {
     Some(cursor)
 }
 
-/// O eroare de la backend, jos în dreapta.
 fn error_toast(ctx: &egui::Context, error: Option<&str>) {
     let Some(error) = error else {
         return;

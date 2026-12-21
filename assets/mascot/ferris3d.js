@@ -1,21 +1,11 @@
-/*
- * rust-code mascot: Ferris the crab as a 3D cartoon.
- * Plain WebGL2, no libraries. Every mesh is generated in code and posed each frame,
- * so the same model, toon shading and animations can be ported to egui (wgpu) later.
- * One shared GL context per page draws every mascot canvas.
- *
- * Use: RcFerris.attach(canvas, { state }) -> { set({ state }), detach() }
- * The canvas is the "stage": the crab's box (2:1) plus MARGIN on each side.
- */
 (function () {
   'use strict';
   if (window.RcFerris) return;
 
   const TAU = Math.PI * 2;
-  const MARGIN = { x: 0.15, top: 1.1, bot: 0.15 }; // stage around the box: x in box widths, top/bot in box heights
+  const MARGIN = { x: 0.15, top: 1.1, bot: 0.15 };
   const STATES = ['idle', 'thinking', 'working', 'waiting', 'done', 'sleeping'];
 
-  // ---------- math ----------
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const mix = (a, b, t) => a + (b - a) * t;
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -38,7 +28,6 @@
     return [v[0] * c + kv[0] * s + k[0] * kd, v[1] * c + kv[1] * s + k[1] * kd, v[2] * c + kv[2] * s + k[2] * kd];
   };
 
-  // column-major 4x4
   const m4 = () => { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; };
   const m4mul = (a, b) => {
     const o = new Float32Array(16);
@@ -79,7 +68,6 @@
     return m;
   };
 
-  // ---------- shaders: toon look ----------
   const VS = `#version 300 es
 layout(location=0) in vec3 a_pos;
 layout(location=1) in vec3 a_nrm;
@@ -113,7 +101,6 @@ void main() {
   gl_Position = u_vp * w;
 }`;
 
-  // colours are sRGB on purpose: the lit side is exactly Ferris orange
   const FS = `#version 300 es
 precision highp float;
 in vec3 v_wpos;
@@ -178,7 +165,6 @@ void main() {
   o = vec4(0.0, 0.0, 0.0, sh * 0.6);
 }`;
 
-  // ---------- meshes ----------
   function meshSphere(nu, nv) {
     const P = [], N = [], T = [], I = [];
     for (let j = 0; j <= nv; j++) {
@@ -195,7 +181,6 @@ void main() {
     return { P, N, T, I };
   }
 
-  // unit capsule along +Y: a_pos.xz = ring direction * cos(cap angle), a_pos.y = cap offset (in radii), a_t = 0..1 along the length
   function meshCapsule(nr, ny, nc) {
     const P = [], N = [], T = [], I = [], rings = [];
     for (let k = nc; k >= 1; k--) { const ph = (k / nc) * (Math.PI / 2); rings.push([0, -Math.sin(ph), Math.cos(ph)]); }
@@ -214,7 +199,6 @@ void main() {
     return { P, N, T, I };
   }
 
-  // the shell: a dome with a crown of spikes on the sides, back and top; the face stays smooth
   const SPIKE_A = 0.2, SPIKE_H = 0.26;
   const SPIKES = (() => {
     const list = [];
@@ -277,9 +261,7 @@ void main() {
     return { P, N, T: new Array(P.length / 3).fill(0), I };
   }
 
-  // ---------- materials ----------
   const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
-  // m = [highlight size, highlight strength, rim light, darkening underneath]
   const MAT = {
     shell: { col: rgb('#F74C00'), shade: rgb('#B8320A'), m: [0.014, 0.8, 0.45, 0.35], spec2: 0, decal: 1 },
     claw: { col: rgb('#F74C00'), shade: rgb('#B8320A'), m: [0.016, 0.75, 0.45, 0.3], spec2: 0, decal: 0 },
@@ -287,11 +269,10 @@ void main() {
     eye: { col: rgb('#161111'), shade: rgb('#070505'), m: [0.06, 1.0, 0.2, 0.0], spec2: 1, decal: 0 }
   };
 
-  // ---------- rig ----------
   const UP = [0, 1, 0];
-  const REST_H = 0.42;      // body centre above the ground
-  const FOOT_R = 1.05;      // how far the feet stand from the centre
-  const LEGS = [            // hip (for the +x side) and foot angle from straight ahead
+  const REST_H = 0.42;
+  const FOOT_R = 1.05;
+  const LEGS = [
     { hip: [0.55, -0.1, 0.25], a: 1.05 },
     { hip: [0.62, -0.1, 0.0], a: 1.5 },
     { hip: [0.52, -0.1, -0.25], a: 1.95 }
@@ -433,7 +414,6 @@ void main() {
       P.fx = { type: 'zzz' };
     }
   };
-  // a still frame per state, for reduced motion
   const STILL = { idle: 1.2, thinking: 0.16, working: 0.32, waiting: 0.45, done: 1.45, sleeping: 1.0 };
 
   function poseFor(state, t) {
@@ -488,7 +468,6 @@ void main() {
 
     out.push({ mesh: 'shell', M: B, N: nmat(B), limb: null, mat: MAT.shell });
 
-    // big black eyes set into the face; they glance around by sliding a little, and blink by squashing
     for (let e = 0; e < 2; e++) {
       const s = e ? 1 : -1, E = P.eye[e];
       const x = s * 0.22 + 0.05 * clamp(E.yaw, -1, 1);
@@ -497,7 +476,6 @@ void main() {
       ellip(out, bp([x, y, z]), bx, up, bz, 0.115, 0.14 * E.open, 0.09, MAT.eye);
     }
 
-    // claws: arm (two segments) out of the side, then a round palm and two thick fingers curling into a C
     const clawTips = [];
     for (let c = 0; c < 2; c++) {
       const s = c ? 1 : -1, C = P.claw[c], A = [s * ARM.anchor[0], ARM.anchor[1], ARM.anchor[2]];
@@ -510,7 +488,6 @@ void main() {
       let U = sub(bz, scl(D, dot(bz, D)));
       if (len(U) < 0.2) U = sub(up, scl(D, dot(up, D)));
       U = rotAxis(nrm(U), D, s * C.roll);
-      // U faces the viewer so the C opens towards the camera like the logo
       const S = cross(U, D);
       const palm = add(Ww, scl(D, 0.17));
       ellip(out, palm, U, D, S, 0.17, 0.21, 0.13, MAT.claw);
@@ -523,7 +500,6 @@ void main() {
       clawTips.push(add(lo, scl(ld, 0.3)));
     }
 
-    // short legs: two-bone IK to the ankle, then a tapered tip to the foot
     const feet = [];
     for (let side = 0; side < 2; side++) {
       const s = side ? 1 : -1;
@@ -549,7 +525,6 @@ void main() {
       }
     }
 
-    // soft contact shadows
     const hb = REST_H + b.y;
     blobs.push([b.x, b.z, 1.0, 0.55 * clamp(1.15 - (hb - REST_H) * 1.6, 0.2, 1.1)]);
     for (const f of feet) blobs.push([f[0], f[2], 0.12, 0.5 * clamp(1 - f[1] * 6, 0, 1)]);
@@ -565,7 +540,6 @@ void main() {
     return { out, blobs, fx, up };
   }
 
-  // ---------- 2D effects drawn over the render ----------
   function star4(ctx, x, y, r, rot) {
     ctx.beginPath();
     for (let k = 0; k < 8; k++) {
@@ -648,7 +622,6 @@ void main() {
     ctx.restore();
   }
 
-  // ---------- GL ----------
   let gl = null, glc = null, prog = null, gprog = null, failed = false;
   const U = {}, GU = {}, meshes = {};
 
@@ -765,7 +738,6 @@ void main() {
     drawFX(ctx, P, fx, toScreen, bh, t);
   }
 
-  // ---------- instances and the loop ----------
   const insts = new Set();
   let raf = 0, reduce = false, mq = null, frozen = null;
 

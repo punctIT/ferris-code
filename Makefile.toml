@@ -1,28 +1,13 @@
-# Task-uri cargo-make pentru workspace-ul rust-code.
-#
-#   cargo make              -> build pentru toate crate-urile (debug)
-#   cargo make release      -> build release pentru toate
-#   cargo make ci           -> fmt-check + clippy + build + test
-#   cargo make run-service | run-gui | run-cui | run-all
-#
-# Instalare: cargo install cargo-make
-
 [config]
-# Rulează task-urile o singură dată, la rădăcina workspace-ului (nu per crate).
 default_to_workspace = false
-# Folosim doar task-urile definite aici, nu pe cele built-in ale cargo-make.
 skip_core_tasks = true
 
 [env]
 CARGO_TERM_COLOR = "always"
 
-# ---------------------------------------------------------------- default ----
-
 [tasks.default]
 description = "Build debug pentru toate crate-urile."
 dependencies = ["build"]
-
-# ------------------------------------------------------------------ build ----
 
 [tasks.build]
 description = "Build debug pentru tot workspace-ul."
@@ -54,8 +39,6 @@ description = "Build doar pentru rust-code-cui."
 command = "cargo"
 args = ["build", "-p", "rust-code-cui"]
 
-# -------------------------------------------------------------------- run ----
-
 [tasks.run-service]
 description = "Rulează service."
 command = "cargo"
@@ -74,8 +57,6 @@ args = ["run", "-p", "rust-code-cui"]
 [tasks.run-all]
 description = "Rulează pe rând toate cele 3 binare."
 dependencies = ["run-service", "run-gui", "run-cui"]
-
-# ---------------------------------------------------------------- quality ----
 
 [tasks.fmt]
 description = "Formatează tot codul."

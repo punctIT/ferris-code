@@ -1,5 +1,3 @@
-//! Răspunsurile scriptate ale backend-ului fals: o listă de evenimente cu pauze între ele.
-
 use std::collections::HashMap;
 
 use common::{
@@ -10,21 +8,16 @@ use common::{
 
 use super::mock::World;
 
-/// Evenimente, fiecare cu pauza (ms) dinaintea lui.
 pub type Script = Vec<(u64, ServerEvent)>;
 
-/// Răspunsul la un mesaj: scriptul lui și comenzile pornite în fundal (fiecare cu scriptul ei,
-/// ca Esc să oprească doar răspunsul, nu și comenzile).
 pub struct Reply {
     pub script: Script,
     pub background: Vec<(ProcessId, Script)>,
 }
 
-/// Construiește un script pas cu pas.
 pub struct Builder {
     session: SessionId,
     steps: Script,
-    /// Câte blocuri are fiecare mesaj (ca să știm indexul blocurilor noi).
     blocks: HashMap<MessageId, usize>,
 }
 
@@ -37,7 +30,6 @@ impl Builder {
         }
     }
 
-    /// Pentru un mesaj care există deja și are `count` blocuri.
     pub fn existing(mut self, message: MessageId, count: usize) -> Self {
         self.blocks.insert(message, count);
         self
@@ -47,7 +39,6 @@ impl Builder {
         self.steps
     }
 
-    /// Cât durează scriptul până acum (ms).
     pub fn total_ms(&self) -> u64 {
         self.steps.iter().map(|(d, _)| d).sum()
     }
@@ -73,7 +64,6 @@ impl Builder {
         );
     }
 
-    /// Adaugă un bloc și întoarce indexul lui.
     pub fn block(&mut self, delay_ms: u64, message: MessageId, block: Block) -> usize {
         let count = self.blocks.entry(message).or_default();
         let index = *count;
@@ -103,7 +93,6 @@ impl Builder {
         );
     }
 
-    /// Un paragraf nou care "curge" cuvânt cu cuvânt.
     pub fn stream(&mut self, delay_ms: u64, message: MessageId, text: &str) {
         self.block(delay_ms, message, Block::Text(String::new()));
         let session = self.session;
@@ -120,7 +109,6 @@ impl Builder {
         }
     }
 
-    /// O comandă care scoate linii una câte una, apoi trece.
     pub fn command(&mut self, delay_ms: u64, message: MessageId, cmd: &str, lines: &[&str]) {
         let call = |status, lines: &[&str]| {
             Block::Tool(ToolCall {
@@ -143,8 +131,6 @@ impl Builder {
     }
 }
 
-/// O comandă în fundal: pornește după `start_ms`, scrie liniile (fiecare după pauza ei, în ms),
-/// apoi se termină cu `end`.
 pub fn background(
     session: SessionId,
     id: ProcessId,
@@ -196,7 +182,6 @@ pub fn tool(kind: ToolKind, target: &str, status: ToolStatus, output: ToolOutput
     })
 }
 
-/// Liniile unui fișier nou, toate adăugate.
 pub fn added(text: &str) -> ToolOutput {
     ToolOutput::Diff(
         text.lines()
@@ -220,7 +205,6 @@ fn short(text: &str, max: usize) -> String {
     }
 }
 
-/// Răspunsul la un mesaj nou.
 pub fn reply(
     world: &mut World,
     session: SessionId,
@@ -246,6 +230,7 @@ pub fn reply(
 
     match (kind, mode) {
         (SessionKind::Chat, _) => {
+            b.activity(0, Activity::Working);
             b.stream(
                 0,
                 reply_id,

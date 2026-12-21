@@ -1,9 +1,8 @@
-//! Datele de pornire ale backend-ului fals: sesiunile și modelele din design.
-
 use common::{
     Activity, Block, DiffLine, DiffLineKind, FileChange, FileView, Message, MessageId, ModelInfo,
-    Process, ProcessId, ProcessStatus, ProviderKind, Role, SessionDetails, SessionId, SessionKind,
-    SessionSummary, TaskState, ToolKind, ToolOutput, ToolStatus, Workspace,
+    Process, ProcessId, ProcessStatus, ProviderInfo, ProviderKind, ProviderStatus, Role,
+    SessionDetails, SessionId, SessionKind, SessionSummary, TaskState, ToolKind, ToolOutput,
+    ToolStatus, Workspace,
 };
 
 use super::mock::{MockSession, World};
@@ -60,6 +59,39 @@ fn models() -> Vec<ModelInfo> {
             true,
             None,
         ),
+        m("gpt-5", ProviderKind::OpenAi, "GPT-5", "gpt-5", false, None),
+        m(
+            "gpt-5-mini",
+            ProviderKind::OpenAi,
+            "GPT-5 mini",
+            "gpt-5-mini",
+            false,
+            None,
+        ),
+        m(
+            "mistral-large",
+            ProviderKind::Mistral,
+            "Mistral Large",
+            "mistral-large",
+            false,
+            None,
+        ),
+        m(
+            "deepseek-chat",
+            ProviderKind::DeepSeek,
+            "DeepSeek Chat",
+            "deepseek",
+            false,
+            None,
+        ),
+        m(
+            "openrouter-auto",
+            ProviderKind::OpenRouter,
+            "Auto (OpenRouter)",
+            "or-auto",
+            false,
+            None,
+        ),
         m(
             "ollama",
             ProviderKind::Local,
@@ -69,6 +101,30 @@ fn models() -> Vec<ModelInfo> {
             Some("Not running"),
         ),
     ]
+}
+
+fn providers() -> Vec<ProviderInfo> {
+    ProviderKind::ALL
+        .into_iter()
+        .map(|kind| {
+            let mut p = ProviderInfo::new(kind);
+            match kind {
+                ProviderKind::Anthropic => {
+                    p.key_hint = Some("sk-ant…7f3a".into());
+                    p.status = ProviderStatus::Connected { models: 3 };
+                }
+                ProviderKind::Google => {
+                    p.key_hint = Some("AIzaSy…Q9kc".into());
+                    p.status = ProviderStatus::Connected { models: 2 };
+                }
+                ProviderKind::Local => {
+                    p.status = ProviderStatus::Failed(format!("Can't reach {}", p.base_url));
+                }
+                _ => {}
+            }
+            p
+        })
+        .collect()
 }
 
 fn ws(folder: &str) -> Option<Workspace> {
@@ -82,7 +138,6 @@ fn text(s: &str) -> Block {
     Block::Text(s.into())
 }
 
-/// Ajută la numerotarea sesiunilor și mesajelor.
 struct Ids(u64);
 
 impl Ids {
@@ -98,11 +153,9 @@ struct Spec {
     pinned: bool,
     activity: Activity,
     workspace: Option<Workspace>,
-    /// (rol, blocuri)
     messages: Vec<(Role, Vec<Block>)>,
     changes: Vec<(&'static str, u32)>,
     context: f32,
-    /// (comanda, starea, secunde, ieșirea)
     processes: Vec<(&'static str, ProcessStatus, u64, &'static [&'static str])>,
 }
 
@@ -204,7 +257,6 @@ args = ["test", "--workspace"]
 [tasks.ci]
 dependencies = ["fmt-check", "clippy", "build", "test"]"#;
 
-/// Sesiunea principală din design, cu un script care termină ultimul pas când e deschisă.
 fn scaffold(ids: &mut Ids) -> MockSession {
     let mut spec = Spec::new(SessionKind::Code, "Scaffold rust-code workspace");
     spec.workspace = ws("rust-code");
@@ -308,7 +360,6 @@ fn scaffold(ids: &mut Ids) -> MockSession {
     ];
     let mut session = spec.build(ids);
 
-    // când o deschizi, termină ultimul pas
     let sid = session.summary.id;
     let reply = session.messages[1].id;
     let count = session.messages[1].blocks.len();
@@ -349,7 +400,6 @@ pub fn world() -> World {
     let mut ids = Ids(0);
     let mut sessions = Vec::new();
 
-    // --- code ---
     let mut p = Spec::new(SessionKind::Code, "Provider trait design");
     p.pinned = true;
     p.workspace = ws("rust-code");
@@ -497,7 +547,6 @@ pub fn world() -> World {
     ];
     sessions.push(s.build(&mut ids));
 
-    // --- chat ---
     let mut c = Spec::new(SessionKind::Chat, "Rust ownership notes");
     c.pinned = true;
     c.messages = vec![
@@ -579,7 +628,7 @@ pub fn world() -> World {
     ];
     sessions.push(c.build(&mut ids));
 
-    World::new(sessions, models(), ids.0)
+    World::new(sessions, models(), providers(), ids.0)
 }
 
 const WORKSPACE_TOML: &str = r#"[workspace]
@@ -607,7 +656,6 @@ lto = "thin"
 codegen-units = 1
 strip = true"#;
 
-/// Liniile cu `+` / `-` la început sunt modificări; restul încep cu un spațiu.
 const COMMON_LIB: &str = " //! Tipurile comune dintre frontend-uri și service.
 
  pub mod ids;
@@ -624,7 +672,6 @@ const GITIGNORE: &str = "/target
 **/*.rs.bk
 .DS_Store";
 
-/// Un fișier din workspace, pentru previzualizare. `changed`: e în lista de modificări a sesiunii.
 pub fn file(path: &str, changed: bool) -> FileView {
     let (text, marked) = match path {
         "Cargo.toml" => (WORKSPACE_TOML, false),
@@ -674,7 +721,7 @@ pub fn file(path: &str, changed: bool) -> FileView {
     }
     FileView {
         path: path.to_owned(),
-        lang: FileView::lang_of(path).to_owned(),
+        lang: FileView::lang_of(path),
         lines,
     }
 }

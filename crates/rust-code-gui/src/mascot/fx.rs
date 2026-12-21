@@ -1,5 +1,3 @@
-//! Efectele 2D desenate peste mascotă: balonul de gândire, "!", zzz, scânteile și stelele.
-
 use eframe::egui::{Color32, Mesh, Painter, Pos2, Shape, Stroke, pos2, vec2};
 use glam::Vec3;
 
@@ -10,14 +8,12 @@ fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, (a.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
-/// O linie groasă cu capete rotunde.
 fn round_line(p: &Painter, a: Pos2, b: Pos2, width: f32, color: Color32) {
     p.line_segment([a, b], Stroke::new(width, color));
     p.circle_filled(a, width / 2.0, color);
     p.circle_filled(b, width / 2.0, color);
 }
 
-/// Un cerc care se stinge spre margine (gradient radial).
 fn glow(p: &Painter, c: Pos2, r: f32, inner: Color32, outer: Color32) {
     let mut mesh = Mesh::default();
     mesh.colored_vertex(c, inner);
@@ -32,7 +28,6 @@ fn glow(p: &Painter, c: Pos2, r: f32, inner: Color32, outer: Color32) {
     p.add(Shape::mesh(mesh));
 }
 
-/// O stea cu patru colțuri (triunghiuri din centru, deci merge și pentru forme concave).
 fn star4(p: &Painter, c: Pos2, r: f32, rot: f32, color: Color32) {
     let mut mesh = Mesh::default();
     mesh.colored_vertex(c, color);
@@ -47,7 +42,6 @@ fn star4(p: &Painter, c: Pos2, r: f32, rot: f32, color: Color32) {
     p.add(Shape::mesh(mesh));
 }
 
-/// Desenează efectul pozei. `s` = înălțimea cutiei mascotei, `project` = 3D → ecran.
 pub fn paint(
     p: &Painter,
     pose: &Pose,

@@ -1,21 +1,15 @@
-//! Ce știe GUI-ul despre date: copia locală a ce a trimis backend-ul.
-//! Se schimbă doar prin [`Store::apply`], cu evenimentele de la backend.
-
 use std::collections::HashMap;
 
 use common::{
-    Activity, Block, FileView, Message, MessageId, ModelInfo, Process, ProcessId, ServerEvent,
-    SessionDetails, SessionId, SessionKind, SessionSummary,
+    Activity, Block, FileView, Message, MessageId, ModelInfo, Process, ProcessId, ProviderInfo,
+    ProviderKind, ServerEvent, SessionDetails, SessionId, SessionKind, SessionSummary,
 };
 
-/// Sesiunea deschisă acum.
 pub struct OpenSession {
     pub summary: SessionSummary,
     pub messages: Vec<Message>,
     pub details: SessionDetails,
-    /// Momentul (timpul egui, în secunde) de când lucrează agentul, pentru "12s".
     pub busy_since: Option<f64>,
-    /// Când am primit ultima stare a fiecărei comenzi (timpul egui), ca să numărăm mai departe.
     process_seen: HashMap<ProcessId, f64>,
 }
 
@@ -24,7 +18,6 @@ impl OpenSession {
         is_busy(self.summary.activity)
     }
 
-    /// De cât timp rulează (sau a rulat) o comandă, în secunde.
     pub fn elapsed(&self, p: &Process, now: f64) -> u64 {
         let extra = match (p.status.is_running(), self.process_seen.get(&p.id)) {
             (true, Some(seen)) => (now - seen).max(0.0) as u64,
@@ -54,17 +47,14 @@ pub fn is_busy(activity: Activity) -> bool {
 pub struct Store {
     pub sessions: Vec<SessionSummary>,
     pub models: Vec<ModelInfo>,
+    pub providers: Vec<ProviderInfo>,
     pub open: Option<OpenSession>,
-    /// Ultima eroare, afișată până la următoarea acțiune.
     pub error: Option<String>,
-    /// Fișierele citite pentru previzualizare.
     pub files: HashMap<(SessionId, String), FileView>,
 }
 
-/// Ce trebuie să afle aplicația după un eveniment.
 pub enum Applied {
     Nothing,
-    /// O sesiune nouă, cerută de noi.
     SessionCreated(SessionId),
 }
 
@@ -73,9 +63,12 @@ impl Store {
         self.sessions.iter().find(|s| s.id == id)
     }
 
-    /// Sesiunile unui fel (code / chat), în ordinea din listă.
     pub fn sessions_of(&self, kind: SessionKind) -> impl Iterator<Item = &SessionSummary> {
         self.sessions.iter().filter(move |s| s.kind == kind)
+    }
+
+    pub fn provider(&self, kind: ProviderKind) -> Option<&ProviderInfo> {
+        self.providers.iter().find(|p| p.kind == kind)
     }
 
     pub fn model(&self, id: &str) -> Option<&ModelInfo> {
@@ -94,11 +87,11 @@ impl Store {
         self.open.as_mut().filter(|o| o.summary.id == id)
     }
 
-    /// Aplică un eveniment. `now` e timpul egui, în secunde.
     pub fn apply(&mut self, ev: ServerEvent, now: f64) -> Applied {
         match ev {
             ServerEvent::Sessions(list) => self.sessions = list,
             ServerEvent::Models(list) => self.models = list,
+            ServerEvent::Providers(list) => self.providers = list,
             ServerEvent::SessionCreated(summary) => {
                 let id = summary.id;
                 self.sessions.insert(0, summary);

@@ -1,6 +1,3 @@
-//! Iconițele din design: aceleași desene SVG (pe o grilă de 24×24), desenate cu painter-ul egui,
-//! ca să nu depindem de un font de iconițe.
-
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
@@ -32,12 +29,16 @@ pub enum Icon {
     ArrowUp,
     Stop,
     Close,
-    /// Listă cu puncte (panoul cu detalii).
     List,
+    Palette,
+    Key,
+    Keyboard,
+    Info,
+    Eye,
+    EyeOff,
 }
 
 impl Icon {
-    /// Grosimea liniei din SVG-ul original (în unități de 24).
     fn stroke_width(self) -> f32 {
         match self {
             Self::ChevronDown | Self::ChevronRight | Self::Check => 2.4,
@@ -50,7 +51,6 @@ impl Icon {
     }
 }
 
-/// Desenează iconița în `rect` (de obicei pătrat).
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let side = rect.width().min(rect.height());
     let scale = side / 24.0;
@@ -64,7 +64,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     pen.draw(icon);
 }
 
-/// Un "creion" pe grila de 24×24.
 struct Pen<'a> {
     painter: &'a Painter,
     origin: Pos2,
@@ -102,7 +101,6 @@ impl Pen<'_> {
             .circle_filled(self.p(cx, cy), r * self.scale, self.color);
     }
 
-    /// Un dreptunghi cu colțuri rotunjite (doar conturul).
     fn rrect(&self, x: f32, y: f32, w: f32, h: f32, r: f32) {
         let mut pts = Vec::new();
         let corners = [
@@ -138,7 +136,6 @@ impl Pen<'_> {
             }
             Icon::ChevronDown => self.line(&[(6.0, 9.0), (12.0, 15.0), (18.0, 9.0)]),
             Icon::Chat => {
-                // un cerc cu o "coadă" în stânga jos
                 let a0 = (4.1f32).atan2(-6.9);
                 let a1 = (7.1f32).atan2(-3.7) + TAU;
                 let mut pts = arc(12.0, 11.5, 8.0, a0, a1, 28);
@@ -157,6 +154,49 @@ impl Pen<'_> {
             Icon::Plus => {
                 self.line(&[(12.0, 5.0), (12.0, 19.0)]);
                 self.line(&[(5.0, 12.0), (19.0, 12.0)]);
+            }
+            Icon::Palette => {
+                self.circle(12.0, 12.0, 8.5);
+                self.dot(8.5, 10.0, 1.3);
+                self.dot(12.0, 7.6, 1.3);
+                self.dot(15.6, 10.0, 1.3);
+                self.dot(10.5, 15.2, 1.6);
+            }
+            Icon::Key => {
+                self.circle(8.0, 16.0, 3.8);
+                self.line(&[(10.7, 13.3), (19.5, 4.5)]);
+                self.line(&[(16.2, 7.8), (18.6, 10.2)]);
+                self.line(&[(13.9, 10.1), (15.6, 11.8)]);
+            }
+            Icon::Keyboard => {
+                self.rrect(3.0, 6.0, 18.0, 12.0, 2.5);
+                for x in [7.0, 10.3, 13.7, 17.0] {
+                    self.dot(x, 10.2, 0.95);
+                }
+                self.line(&[(8.0, 14.4), (16.0, 14.4)]);
+            }
+            Icon::Info => {
+                self.circle(12.0, 12.0, 8.8);
+                self.line(&[(12.0, 11.0), (12.0, 16.4)]);
+                self.dot(12.0, 7.9, 1.15);
+            }
+            Icon::Eye | Icon::EyeOff => {
+                let n = 16;
+                let mut pts: Vec<(f32, f32)> = (0..=n)
+                    .map(|i| {
+                        let a = PI * i as f32 / n as f32;
+                        (12.0 - 9.5 * a.cos(), 12.0 - 6.2 * a.sin())
+                    })
+                    .collect();
+                pts.extend((1..n).map(|i| {
+                    let a = PI * i as f32 / n as f32;
+                    (12.0 + 9.5 * a.cos(), 12.0 + 6.2 * a.sin())
+                }));
+                self.path(pts, true);
+                self.circle(12.0, 12.0, 2.8);
+                if icon == Icon::EyeOff {
+                    self.line(&[(4.0, 4.5), (20.0, 19.5)]);
+                }
             }
             Icon::Search => {
                 self.circle(11.0, 11.0, 6.5);
@@ -182,7 +222,6 @@ impl Pen<'_> {
                 self.dot(19.0, 12.0, 1.6);
             }
             Icon::Settings => {
-                // roată dințată: 8 dinți în jurul unui cerc
                 let mut pts = Vec::new();
                 for k in 0..8 {
                     let a = k as f32 * TAU / 8.0;
@@ -252,7 +291,6 @@ impl Pen<'_> {
     }
 }
 
-/// Puncte pe un arc de cerc (unghiuri în coordonate ecran: y în jos).
 fn arc(cx: f32, cy: f32, r: f32, a0: f32, a1: f32, n: usize) -> Vec<(f32, f32)> {
     (0..=n)
         .map(|i| {
@@ -262,7 +300,6 @@ fn arc(cx: f32, cy: f32, r: f32, a0: f32, a1: f32, n: usize) -> Vec<(f32, f32)> 
         .collect()
 }
 
-/// Un punct pe grila iconițelor, pentru desene mici din afara modulului.
 pub fn grid_point(rect: Rect, x: f32, y: f32) -> Pos2 {
     let side = rect.width().min(rect.height());
     rect.center() + (pos2(x, y) - pos2(12.0, 12.0)) * (side / 24.0)

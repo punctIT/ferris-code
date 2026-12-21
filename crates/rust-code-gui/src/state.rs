@@ -1,30 +1,23 @@
-//! Starea interfeței (ce e deschis, ce scrie utilizatorul) și acțiunile cerute de ecrane.
-//!
-//! Ecranele citesc [`crate::store::Store`] și [`UiState`] și pun în listă [`Action`]-uri;
-//! aplicația le execută la finalul frame-ului (trimite cereri la backend, schimbă ecranul).
-
 use std::collections::HashSet;
 
-use common::{MessageId, PermissionMode, ProcessId, SessionId, SessionKind, Workspace};
+use common::{
+    MessageId, PermissionMode, ProcessId, ProviderKind, ProviderUpdate, SessionId, SessionKind,
+    Workspace,
+};
 
-/// Ce arată zona din mijloc.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
-    /// "What are we building?" (o sesiune nouă).
     NewSession,
     Session(SessionId),
 }
 
-/// Ce a scris utilizatorul în composer și ce a ales.
 pub struct ComposerState {
     pub text: String,
     pub model: String,
     pub mode: PermissionMode,
-    /// Folderul pentru sesiunile noi de cod.
     pub workspace: Workspace,
 }
 
-/// Un apel de unealtă dintr-un mesaj, ca să ținem minte dacă e deschis sau închis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ToolKey {
     pub session: SessionId,
@@ -32,17 +25,13 @@ pub struct ToolKey {
     pub block: usize,
 }
 
-/// Ce poate arăta panoul de previzualizare.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PreviewKind {
-    /// Toate modificările din sesiune.
     Changes,
     File(String),
-    /// Ieșirea unei comenzi din fundal.
     Process(ProcessId),
 }
 
-/// Un tab din panoul de previzualizare (fiecare sesiune are tab-urile ei).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PreviewTab {
     pub session: SessionId,
@@ -53,7 +42,6 @@ pub struct PreviewState {
     pub open: bool,
     pub tabs: Vec<PreviewTab>,
     pub active: Option<PreviewTab>,
-    /// Lățimea panoului; se schimbă trăgând de marginea din stânga.
     pub width: f32,
 }
 
@@ -65,7 +53,6 @@ impl PreviewState {
         self.tabs.iter().filter(move |t| t.session == session)
     }
 
-    /// Tab-ul arătat pentru o sesiune: cel ales, altfel primul.
     pub fn active_of(&self, session: SessionId) -> Option<&PreviewTab> {
         self.active
             .as_ref()
@@ -73,7 +60,6 @@ impl PreviewState {
             .or_else(|| self.tabs_of(session).next())
     }
 
-    /// Deschide (sau alege) un tab și arată panoul.
     pub fn show(&mut self, tab: PreviewTab) {
         if !self.tabs.contains(&tab) {
             self.tabs.push(tab.clone());
@@ -82,7 +68,6 @@ impl PreviewState {
         self.open = true;
     }
 
-    /// Închide un tab; alege vecinul lui, sau închide panoul dacă era ultimul al sesiunii.
     pub fn close(&mut self, tab: &PreviewTab) {
         let Some(pos) = self.tabs.iter().position(|t| t == tab) else {
             return;
@@ -106,24 +91,99 @@ impl PreviewState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsPage {
+    #[default]
+    General,
+    Appearance,
+    Providers,
+    Shortcuts,
+    About,
+}
+
+impl SettingsPage {
+    pub const ALL: [Self; 5] = [
+        Self::General,
+        Self::Appearance,
+        Self::Providers,
+        Self::Shortcuts,
+        Self::About,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Appearance => "Appearance",
+            Self::Providers => "Providers",
+            Self::Shortcuts => "Shortcuts",
+            Self::About => "About",
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct SettingsState {
+    pub open: bool,
+    pub page: SettingsPage,
+    pub editing: Option<ProviderKind>,
+    pub key: String,
+    pub url: String,
+    pub show_key: bool,
+}
+
+impl SettingsState {
+    pub fn edit(&mut self, kind: Option<ProviderKind>, url: &str) {
+        self.editing = kind;
+        self.key.clear();
+        self.url = url.to_owned();
+        self.show_key = false;
+    }
+}
+
+#[derive(Default)]
+pub struct SearchState {
+    pub open: bool,
+    pub query: String,
+    pub selected: usize,
+    pub focus: bool,
+}
+
+pub struct Prefs {
+    pub show_mascot: bool,
+    pub mascot_naps: bool,
+    pub send_with_enter: bool,
+    pub close_to_tray: bool,
+    pub desktop_ferris: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            show_mascot: true,
+            mascot_naps: true,
+            send_with_enter: true,
+            close_to_tray: true,
+            desktop_ferris: true,
+        }
+    }
+}
+
 pub struct UiState {
-    /// Ce listă arată sidebar-ul (Code sau Chat).
     pub kind: SessionKind,
     pub view: View,
     history: Vec<View>,
     history_pos: usize,
     pub sidebar_open: bool,
     pub details_open: bool,
-    pub settings_open: bool,
-    pub search_open: bool,
-    pub search: String,
+    pub settings: SettingsState,
+    pub search: SearchState,
+    pub prefs: Prefs,
     pub composer: ComposerState,
     pub collapsed_groups: HashSet<String>,
-    /// Uneltele deschise / închise de mână (altfel se folosește starea implicită).
     pub tool_toggles: HashSet<ToolKey>,
     pub reduce_motion: bool,
+    pub tray: bool,
     pub preview: PreviewState,
-    /// Ultima dată (timpul egui) când a mișcat utilizatorul ceva; Ferris adoarme după un timp.
     pub last_input: f64,
 }
 
@@ -136,9 +196,9 @@ impl Default for UiState {
             history_pos: 0,
             sidebar_open: true,
             details_open: true,
-            settings_open: false,
-            search_open: false,
-            search: String::new(),
+            settings: SettingsState::default(),
+            search: SearchState::default(),
+            prefs: Prefs::default(),
             composer: ComposerState {
                 text: String::new(),
                 model: "claude-opus-5-5".into(),
@@ -151,6 +211,7 @@ impl Default for UiState {
             collapsed_groups: HashSet::new(),
             tool_toggles: HashSet::new(),
             reduce_motion: false,
+            tray: false,
             preview: PreviewState {
                 open: false,
                 tabs: Vec::new(),
@@ -163,7 +224,6 @@ impl Default for UiState {
 }
 
 impl UiState {
-    /// Schimbă ecranul și îl ține minte pentru Înapoi / Înainte.
     pub fn navigate(&mut self, view: View) {
         if self.view == view {
             return;
@@ -182,7 +242,6 @@ impl UiState {
         self.history_pos + 1 < self.history.len()
     }
 
-    /// Mută în istoric; întoarce ecranul nou, dacă s-a mutat.
     pub fn step_history(&mut self, forward: bool) -> Option<View> {
         let pos = if forward {
             (self.history_pos + 1 < self.history.len()).then(|| self.history_pos + 1)?
@@ -194,7 +253,6 @@ impl UiState {
         Some(self.view)
     }
 
-    /// Scoate din istoric o sesiune care nu mai există.
     pub fn forget(&mut self, id: SessionId) {
         self.history.retain(|v| *v != View::Session(id));
         if self.history.is_empty() {
@@ -204,42 +262,38 @@ impl UiState {
         self.view = self.history[self.history_pos];
     }
 
-    /// Dacă un apel de unealtă e deschis: implicit da pentru diff-uri scurte și comenzi.
     pub fn tool_expanded(&self, key: ToolKey, default_open: bool) -> bool {
         default_open != self.tool_toggles.contains(&key)
     }
 }
 
-/// Ce pot cere ecranele.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     NewSession,
     OpenSession(SessionId),
     SetKind(SessionKind),
-    History {
-        forward: bool,
-    },
+    History { forward: bool },
     ToggleSidebar,
     ToggleDetails,
-    /// Arată / ascunde panoul de previzualizare (îl umple cu "Changes" dacă e gol).
     TogglePreview,
-    /// Deschide un tab în previzualizare (citește fișierul de la backend, dacă e nevoie).
     OpenPreview(PreviewKind),
     ClosePreview(PreviewTab),
-    /// Oprește o comandă din fundal a sesiunii deschise.
     StopProcess(ProcessId),
     ToggleSearch,
-    OpenSettings,
-    /// Trimite textul din composer.
+    OpenSettings(Option<SettingsPage>),
+    SetZoom(f32),
+    Quit,
+    SetMode(PermissionMode),
+    UpdateProvider(ProviderUpdate),
+    ForgetProviderKey(ProviderKind),
+    TestProvider(ProviderKind),
     Send,
-    /// Oprește ce face agentul.
     Interrupt,
     SelectModel(String),
     CycleMode,
     ToggleGroup(String),
     ToggleTool(ToolKey),
     Copy(String),
-    /// Trimite din nou ultimul mesaj al utilizatorului.
     Retry,
 }
 
@@ -256,7 +310,6 @@ mod tests {
         assert_eq!(ui.step_history(false), Some(View::NewSession));
         assert_eq!(ui.step_history(false), None);
         assert_eq!(ui.step_history(true), Some(View::Session(SessionId(1))));
-        // un ecran nou taie ce era "înainte"
         ui.navigate(View::Session(SessionId(3)));
         assert!(!ui.can_go_forward());
     }
@@ -275,13 +328,11 @@ mod tests {
             ui.preview.active_of(s),
             Some(&tab(PreviewKind::File("a.rs".into())))
         );
-        // închide tab-ul activ: trece la cel de după el
         ui.preview.close(&tab(PreviewKind::File("a.rs".into())));
         assert_eq!(
             ui.preview.active_of(s),
             Some(&tab(PreviewKind::File("b.rs".into())))
         );
-        // altă sesiune nu vede tab-urile astea
         assert_eq!(ui.preview.active_of(SessionId(2)), None);
         ui.preview.close(&tab(PreviewKind::File("b.rs".into())));
         ui.preview.close(&tab(PreviewKind::Changes));

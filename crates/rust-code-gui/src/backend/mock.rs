@@ -1,16 +1,12 @@
-//! Un backend fals, pentru GUI până e gata `service`.
-//!
-//! Rulează pe un thread separat, ca un service adevărat: ține sesiunile în memorie și
-//! "răspunde" cu scripturi (text care curge, pași, fișiere scrise, comenzi rulate).
-
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use common::{
-    Activity, Block, ClientRequest, Message, MessageId, ProcessId, ProcessStatus, ServerEvent,
-    SessionDetails, SessionId, SessionKind, SessionSummary,
+    Activity, Block, ClientRequest, Message, MessageId, ProcessId, ProcessStatus, ProviderInfo,
+    ProviderKind, ProviderStatus, ServerEvent, SessionDetails, SessionId, SessionKind,
+    SessionSummary, key_hint,
 };
 
 use super::{Backend, Waker, mock_data, mock_script};
@@ -21,13 +17,13 @@ pub struct MockBackend {
 }
 
 impl MockBackend {
-    /// Pornește thread-ul. `wake` e chemat după fiecare eveniment trimis.
     pub fn spawn(wake: Waker) -> Self {
         let (req_tx, req_rx) = mpsc::channel();
         let (ev_tx, ev_rx) = mpsc::channel();
         let worker = Worker {
             world: mock_data::world(),
             runs: Vec::new(),
+            checks: Vec::new(),
             out: ev_tx,
             wake,
         };
@@ -44,7 +40,6 @@ impl MockBackend {
 
 impl Backend for MockBackend {
     fn send(&self, request: ClientRequest) {
-        // dacă thread-ul s-a oprit, nu avem ce face; GUI-ul merge mai departe
         let _ = self.requests.send(request);
     }
 
@@ -53,26 +48,28 @@ impl Backend for MockBackend {
     }
 }
 
-/// O sesiune ținută de backend.
 pub struct MockSession {
     pub summary: SessionSummary,
     pub messages: Vec<Message>,
     pub details: SessionDetails,
-    /// Un script care pornește prima dată când e deschisă sesiunea (ca să se vadă ceva mișcând).
     pub on_open: Option<mock_script::Script>,
 }
 
-/// Toate datele backend-ului.
 pub struct World {
     pub sessions: Vec<MockSession>,
     pub models: Vec<common::ModelInfo>,
+    pub providers: Vec<ProviderInfo>,
     pub next_id: u64,
-    /// Când a pornit fiecare comandă care rulează (ca timpul să curgă și cât sesiunea e închisă).
     started: HashMap<ProcessId, Instant>,
 }
 
 impl World {
-    pub fn new(sessions: Vec<MockSession>, models: Vec<common::ModelInfo>, next_id: u64) -> Self {
+    pub fn new(
+        sessions: Vec<MockSession>,
+        models: Vec<common::ModelInfo>,
+        providers: Vec<ProviderInfo>,
+        next_id: u64,
+    ) -> Self {
         let now = Instant::now();
         let started = sessions
             .iter()
@@ -80,15 +77,48 @@ impl World {
             .filter(|p| p.status.is_running())
             .map(|p| (p.id, now - Duration::from_secs(p.elapsed_secs)))
             .collect();
-        Self {
+        let mut world = Self {
             sessions,
             models,
+            providers,
             next_id,
             started,
+        };
+        world.sync_models();
+        world
+    }
+
+    fn provider_mut(&mut self, kind: ProviderKind) -> &mut ProviderInfo {
+        if let Some(i) = self.providers.iter().position(|p| p.kind == kind) {
+            return &mut self.providers[i];
+        }
+        self.providers.push(ProviderInfo::new(kind));
+        self.providers.last_mut().expect("just pushed")
+    }
+
+    fn sync_models(&mut self) {
+        for m in &mut self.models {
+            let Some(p) = self.providers.iter().find(|p| p.kind == m.provider) else {
+                continue;
+            };
+            m.available = p.is_connected();
+            m.note = match (&p.status, p.enabled) {
+                (_, false) => Some("Disabled".into()),
+                (ProviderStatus::Connected { .. }, true) => None,
+                (ProviderStatus::Checking, true) => Some("Checking…".into()),
+                (ProviderStatus::NotConfigured, true) => Some("No API key".into()),
+                (ProviderStatus::Failed(_), true) if p.kind == ProviderKind::Local => {
+                    Some("Not running".into())
+                }
+                (ProviderStatus::Failed(_), true) => Some("Key rejected".into()),
+            };
         }
     }
 
-    /// Detaliile unei sesiuni, cu timpul la zi pentru comenzile care rulează.
+    fn models_of(&self, kind: ProviderKind) -> u32 {
+        self.models.iter().filter(|m| m.provider == kind).count() as u32
+    }
+
     fn details(&self, id: SessionId) -> Option<SessionDetails> {
         let mut details = self
             .sessions
@@ -113,9 +143,10 @@ impl World {
         self.sessions.iter_mut().find(|s| s.summary.id == id)
     }
 
-    /// Ține minte efectul unui eveniment, ca sesiunea redeschisă să arate la fel.
     fn record(&mut self, ev: &ServerEvent) {
         match ev {
+            ServerEvent::Providers(list) => self.providers.clone_from(list),
+            ServerEvent::Models(list) => self.models.clone_from(list),
             ServerEvent::MessageStarted { session, message } => {
                 if let Some(s) = self.session_mut(*session) {
                     s.messages.push(message.clone());
@@ -192,14 +223,12 @@ impl World {
     }
 }
 
-/// Ce fel de script rulează: răspunsul unei sesiuni sau o comandă din fundal.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RunKey {
     Reply(SessionId),
     Process(ProcessId),
 }
 
-/// Un script care rulează: evenimentele lui, fiecare cu momentul la care pleacă.
 struct Run {
     key: RunKey,
     steps: VecDeque<(Instant, ServerEvent)>,
@@ -208,6 +237,7 @@ struct Run {
 struct Worker {
     world: World,
     runs: Vec<Run>,
+    checks: Vec<(Instant, ProviderKind, ProviderStatus)>,
     out: Sender<ServerEvent>,
     wake: Waker,
 }
@@ -231,11 +261,36 @@ impl Worker {
         self.runs
             .iter()
             .filter_map(|r| r.steps.front().map(|(t, _)| *t))
+            .chain(self.checks.iter().map(|(t, ..)| *t))
             .min()
     }
 
+    fn publish_providers(&mut self) {
+        self.world.sync_models();
+        self.emit(ServerEvent::Providers(self.world.providers.clone()));
+        self.emit(ServerEvent::Models(self.world.models.clone()));
+    }
+
+    fn check_provider(&mut self, kind: ProviderKind, key_ok: Option<bool>) {
+        let models = self.world.models_of(kind);
+        let p = self.world.provider_mut(kind);
+        let result = if !kind.needs_key() {
+            ProviderStatus::Failed(format!("Can't reach {}", p.base_url))
+        } else if p.key_hint.is_none() {
+            ProviderStatus::NotConfigured
+        } else if key_ok == Some(false) {
+            ProviderStatus::Failed("The key was rejected (401 Unauthorized)".into())
+        } else {
+            ProviderStatus::Connected { models }
+        };
+        p.status = ProviderStatus::Checking;
+        self.checks.retain(|(_, k, _)| *k != kind);
+        self.checks
+            .push((Instant::now() + Duration::from_millis(900), kind, result));
+        self.publish_providers();
+    }
+
     fn emit(&mut self, mut ev: ServerEvent) {
-        // scripturile nu știu ce comenzi au pornit între timp: lista de procese e a lumii
         if let ServerEvent::DetailsChanged { session, details } = &mut ev
             && let Some(current) = self.world.details(*session)
         {
@@ -247,7 +302,6 @@ impl Worker {
         }
     }
 
-    /// Trimite pașii scripturilor care au ajuns la timp.
     fn advance(&mut self) {
         let now = Instant::now();
         let mut due = Vec::new();
@@ -262,10 +316,18 @@ impl Worker {
         for ev in due {
             self.emit(ev);
         }
+        let (ready, waiting): (Vec<_>, Vec<_>) =
+            self.checks.drain(..).partition(|(t, ..)| *t <= now);
+        self.checks = waiting;
+        if !ready.is_empty() {
+            for (_, kind, status) in ready {
+                self.world.provider_mut(kind).status = status;
+            }
+            self.publish_providers();
+        }
     }
 
     fn start(&mut self, key: RunKey, script: mock_script::Script) {
-        // un singur script pentru fiecare răspuns / comandă
         self.runs.retain(|r| r.key != key);
         let mut at = Instant::now();
         let steps = script
@@ -289,6 +351,31 @@ impl Worker {
                     .collect();
                 self.emit(ServerEvent::Sessions(list));
                 self.emit(ServerEvent::Models(self.world.models.clone()));
+                self.emit(ServerEvent::Providers(self.world.providers.clone()));
+            }
+            ClientRequest::UpdateProvider(update) => {
+                let key = update.api_key.filter(|k| !k.trim().is_empty());
+                let p = self.world.provider_mut(update.kind);
+                p.enabled = update.enabled;
+                p.base_url = update.base_url;
+                if let Some(k) = &key {
+                    p.key_hint = Some(key_hint(k));
+                }
+                if update.enabled && (key.is_some() || !update.kind.needs_key()) {
+                    let ok = key
+                        .map(|k| k.trim().len() >= 16 && !k.trim().contains(char::is_whitespace));
+                    self.check_provider(update.kind, ok);
+                } else {
+                    self.publish_providers();
+                }
+            }
+            ClientRequest::TestProvider(kind) => self.check_provider(kind, None),
+            ClientRequest::ForgetProviderKey(kind) => {
+                let p = self.world.provider_mut(kind);
+                p.key_hint = None;
+                p.status = ProviderStatus::NotConfigured;
+                self.checks.retain(|(_, k, _)| *k != kind);
+                self.publish_providers();
             }
             ClientRequest::OpenSession(id) => {
                 let Some(s) = self.world.session_mut(id) else {
@@ -372,7 +459,6 @@ impl Worker {
                 }
             }
             ClientRequest::Interrupt(session) => {
-                // oprește doar răspunsul; comenzile din fundal merg mai departe
                 let key = RunKey::Reply(session);
                 let was_running = self.runs.iter().any(|r| r.key == key);
                 self.runs.retain(|r| r.key != key);

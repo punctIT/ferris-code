@@ -1,6 +1,3 @@
-//! O sesiune deschisă: mesajele, starea agentului și composer-ul jos
-//! (titlul și butoanele panourilor sunt în bara de sus).
-
 use std::time::Duration;
 
 use eframe::egui::{CentralPanel, Frame, Margin, Panel, RichText, ScrollArea, Sense, Ui, Vec2};
@@ -15,10 +12,8 @@ use crate::store::OpenSession;
 use crate::theme::{self, color};
 use crate::widgets::{self, IconButton};
 
-/// Lățimea maximă a conversației.
 pub const COLUMN: f32 = 760.0;
 
-/// Ce scrie lângă mascotă cât lucrează agentul (se schimbă la 2.2 s).
 const VERBS: &[&str] = &[
     "Scuttling…",
     "Borrow-checking…",
@@ -73,7 +68,7 @@ fn loading(ui: &mut Ui, cx: &Ctx<'_>) {
             cx.state.reduce_motion,
         );
     });
-    ui.ctx().request_repaint();
+    crate::pace::next_frame(ui.ctx(), crate::pace::LIVELY);
 }
 
 fn messages(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
@@ -122,12 +117,23 @@ fn elapsed(secs: u64) -> String {
     }
 }
 
-/// Mascota care lucrează, verbul și cât timp a trecut.
 fn status_line(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     ui.horizontal(|ui| {
         ui.set_min_height(40.0);
         ui.spacing_mut().item_spacing.x = 12.0;
-        ui.add(Mascot::new(MascotState::from(open.summary.activity)).size(60.0));
+        if cx.state.prefs.show_mascot {
+            ui.add(Mascot::new(MascotState::from(open.summary.activity)).size(60.0));
+        } else {
+            let (rect, _) = ui
+                .allocate_exact_size(eframe::egui::vec2(20.0, 30.0), eframe::egui::Sense::hover());
+            widgets::spinner(
+                ui.painter(),
+                rect.center(),
+                7.0,
+                cx.time,
+                cx.state.reduce_motion,
+            );
+        }
         let verb = if cx.state.reduce_motion {
             VERBS[0]
         } else {
@@ -148,7 +154,6 @@ fn status_line(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     ui.ctx().request_repaint_after(Duration::from_millis(500));
 }
 
-/// Copiază / reîncearcă, sub ultimul răspuns din chat.
 fn answer_actions(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     ui.add_space(-12.0);
     ui.horizontal(|ui| {

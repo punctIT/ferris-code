@@ -1,6 +1,3 @@
-//! Mesajele dintr-o conversație. Un mesaj e o listă de blocuri
-//! (text, cod, apeluri de unelte, listă de pași).
-
 use serde::{Deserialize, Serialize};
 
 use crate::MessageId;
@@ -19,7 +16,6 @@ pub struct Message {
 }
 
 impl Message {
-    /// Un mesaj de la utilizator cu un singur bloc de text.
     pub fn user(id: MessageId, text: impl Into<String>) -> Self {
         Self {
             id,
@@ -28,7 +24,6 @@ impl Message {
         }
     }
 
-    /// Tot textul simplu din mesaj (pentru copiere).
     pub fn plain_text(&self) -> String {
         let mut out = String::new();
         for block in &self.blocks {
@@ -47,16 +42,11 @@ impl Message {
     }
 }
 
-/// O bucată dintr-un mesaj.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Block {
-    /// Text; porțiunile între `backticks` se afișează ca cod inline.
     Text(String),
-    /// Un bloc de cod cu limbajul lui.
     Code { lang: String, code: String },
-    /// Un apel de unealtă (scriere de fișier, comandă etc.).
     Tool(ToolCall),
-    /// Lista de pași a agentului.
     Tasks(Vec<Task>),
 }
 
@@ -91,14 +81,12 @@ pub enum ToolStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolCall {
     pub kind: ToolKind,
-    /// Fișierul sau comanda.
     pub target: String,
     pub status: ToolStatus,
     pub output: ToolOutput,
 }
 
 impl ToolCall {
-    /// Câte linii adaugă / scoate (pentru `+12` din dreapta rândului).
     pub fn diff_stats(&self) -> Option<(usize, usize)> {
         match &self.output {
             ToolOutput::Diff(lines) => Some((
@@ -120,7 +108,6 @@ impl ToolCall {
 pub enum ToolOutput {
     None,
     Diff(Vec<DiffLine>),
-    /// Liniile scoase de o comandă.
     Terminal(Vec<String>),
 }
 
@@ -134,7 +121,6 @@ pub enum DiffLineKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiffLine {
     pub kind: DiffLineKind,
-    /// Numărul liniei în fișierul nou (sau vechi, pentru cele scoase).
     pub number: u32,
     pub text: String,
 }

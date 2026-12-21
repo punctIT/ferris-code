@@ -1,6 +1,3 @@
-//! Formele lui Ferris, generate din cod: carapacea cu țepi, sfera (ochi, palme)
-//! și capsula (picioare, brațe, degete), pe care shader-ul o întinde și o îndoaie.
-
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
@@ -11,7 +8,6 @@ use super::math::{PI, TAU, nrm};
 pub struct Vertex {
     pub pos: [f32; 3],
     pub nrm: [f32; 3],
-    /// Pentru capsulă: 0..1 de-a lungul ei.
     pub t: f32,
 }
 
@@ -28,7 +24,6 @@ fn v(pos: Vec3, nrm: Vec3, t: f32) -> Vertex {
     }
 }
 
-/// Indicii pentru o grilă de `rows` × `cols` (cu coloana de capăt dublată).
 fn grid_indices(rows: u32, cols: u32) -> Vec<u32> {
     let mut idx = Vec::with_capacity((rows * cols * 6) as usize);
     for j in 0..rows {
@@ -58,8 +53,6 @@ pub fn sphere(nu: u32, nv: u32) -> MeshData {
     }
 }
 
-/// Capsula unitară de-a lungul lui +Y. `pos.xz` = direcția inelului × cos(unghiul capacului),
-/// `pos.y` = cât iese capacul (în raze), `t` = 0..1 de-a lungul lungimii.
 pub fn capsule(nr: u32, ny: u32, nc: u32) -> MeshData {
     let mut rings: Vec<(f32, f32, f32)> = Vec::new();
     for k in (1..=nc).rev() {
@@ -89,7 +82,6 @@ pub fn capsule(nr: u32, ny: u32, nc: u32) -> MeshData {
 const SPIKE_A: f32 = 0.2;
 const SPIKE_H: f32 = 0.26;
 
-/// Direcțiile țepilor: trei inele pe laterale, spate și sus; fața rămâne netedă.
 fn spikes() -> Vec<Vec3> {
     let mut list = Vec::new();
     let mut ring = |ph: f32, n: u32, off: f32, keep_face: f32| {
@@ -131,7 +123,6 @@ fn shell_point(spikes: &[Vec3], th: f32, ph: f32) -> Vec3 {
     p * (1.0 + SPIKE_H * d)
 }
 
-/// Carapacea: o cupolă cu o coroană de țepi, cu dedesubtul turtit.
 pub fn shell() -> MeshData {
     let (nu, nv) = (240u32, 110u32);
     let spikes = spikes();
@@ -165,7 +156,6 @@ pub fn shell() -> MeshData {
         idx.extend([last + i, last + (i + 1) % nu, top]);
     }
 
-    // normale netede din fețe; semnul după volum, ca să iasă în afară
     let mut normals = vec![Vec3::ZERO; pos.len()];
     let mut volume = 0.0;
     for tri in idx.as_chunks::<3>().0 {
@@ -192,7 +182,6 @@ pub fn shell() -> MeshData {
     }
 }
 
-/// Un pătrat mare pe sol, pentru umbre.
 pub fn ground() -> MeshData {
     let corners = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)];
     MeshData {
@@ -220,7 +209,6 @@ mod tests {
     #[test]
     fn shell_normals_point_out() {
         let m = shell();
-        // vârful de sus: normala în sus
         let top = m.vertices.last().unwrap();
         assert!(top.nrm[1] > 0.9);
     }

@@ -1,9 +1,5 @@
-//! Sidebar-ul: rândurile principale, sesiunile pe grupuri și Settings jos de tot.
-//! (Meniul, navigarea și Chat / Code sunt în bara de sus, [`super::titlebar`].)
-
 use eframe::egui::{
-    self, Align2, CursorIcon, Frame, Margin, Pos2, Rect, Role, ScrollArea, Sense, Stroke, TextEdit,
-    Ui, Vec2, WidgetInfo,
+    self, Align2, CursorIcon, Pos2, Rect, Role, ScrollArea, Sense, Stroke, Ui, Vec2, WidgetInfo,
 };
 
 use common::{Activity, SessionKind, SessionSummary};
@@ -20,9 +16,6 @@ pub const WIDTH: f32 = 288.0;
 pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>) {
     super::gap(ui, 6.0);
     nav(ui, cx);
-    if cx.state.search_open {
-        search_box(ui, cx);
-    }
     super::gap(ui, 12.0);
 
     let footer_height = 50.0;
@@ -50,40 +43,11 @@ fn nav(ui: &mut Ui, cx: &mut Ctx<'_>) {
         .on_hover_text("More (coming soon)");
 }
 
-fn search_box(ui: &mut Ui, cx: &mut Ctx<'_>) {
-    super::gap(ui, 6.0);
-    Frame::new()
-        .fill(color::SURFACE)
-        .stroke(Stroke::new(1.0, color::INPUT_BORDER))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(10, 6))
-        .show(ui, |ui| {
-            let id = ui.make_persistent_id("sidebar-search");
-            let resp = ui.add(
-                TextEdit::singleline(&mut cx.state.search)
-                    .id(id)
-                    .frame(Frame::NONE)
-                    .hint_text("Search sessions")
-                    .font(theme::sans(14.0))
-                    .desired_width(f32::INFINITY),
-            );
-            if !resp.has_focus() && cx.state.search.is_empty() && !resp.lost_focus() {
-                resp.request_focus();
-            }
-            if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                cx.act(Action::ToggleSearch);
-            }
-        });
-}
-
-/// Grupurile de sesiuni: "pinned" întâi, apoi în ordinea în care apar.
 fn groups<'a>(
     list: impl Iterator<Item = &'a SessionSummary>,
-    filter: &str,
 ) -> Vec<(String, Vec<&'a SessionSummary>)> {
-    let filter = filter.trim().to_lowercase();
     let mut out: Vec<(String, Vec<&SessionSummary>)> = Vec::new();
-    for s in list.filter(|s| filter.is_empty() || s.title.to_lowercase().contains(&filter)) {
+    for s in list {
         let label = s.group_label();
         match out.iter_mut().find(|(l, _)| *l == label) {
             Some((_, items)) => items.push(s),
@@ -99,13 +63,9 @@ fn sessions(ui: &mut Ui, cx: &mut Ctx<'_>) {
         View::Session(id) => Some(id),
         View::NewSession => None,
     };
-    let groups = groups(cx.store.sessions_of(cx.state.kind), &cx.state.search);
+    let groups = groups(cx.store.sessions_of(cx.state.kind));
     if groups.is_empty() {
-        let text = if cx.state.search.trim().is_empty() {
-            "No sessions yet"
-        } else {
-            "Nothing matches"
-        };
+        let text = "No sessions yet";
         ui.add_space(8.0);
         ui.label(
             egui::RichText::new(text)
@@ -206,7 +166,6 @@ fn session_row(
         x += 15.0 + 10.0;
     }
 
-    // ce e în dreapta: meniul pentru rândul activ, altfel starea sesiunii
     let mut right = rect.right() - 8.0;
     if on {
         icons::paint(
@@ -259,7 +218,7 @@ fn footer(ui: &mut Ui, cx: &mut Ctx<'_>) {
                 if widgets::nav_row(ui, Icon::Settings, color::SECONDARY, "Settings", None)
                     .clicked()
                 {
-                    cx.act(Action::OpenSettings);
+                    cx.act(Action::OpenSettings(None));
                 }
             },
         );
@@ -301,10 +260,9 @@ mod tests {
             s(3, "c", false, Some("~/p/playground")),
             s(4, "d", false, Some("~/p/rust-code")),
         ];
-        let g = groups(list.iter(), "");
+        let g = groups(list.iter());
         let labels: Vec<&str> = g.iter().map(|(l, _)| l.as_str()).collect();
         assert_eq!(labels, ["pinned", "rust-code/", "playground/"]);
         assert_eq!(g[1].1.len(), 2);
-        assert_eq!(groups(list.iter(), "C").len(), 1);
     }
 }

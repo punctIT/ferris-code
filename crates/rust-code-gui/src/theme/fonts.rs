@@ -1,23 +1,13 @@
-//! Fonturile. Designul folosește IBM Plex Sans și IBM Plex Mono.
-//!
-//! Le căutăm în `assets/fonts/` (lângă executabil sau în workspace). Dacă nu sunt acolo,
-//! folosim fonturile sistemului (Segoe UI și Cascadia Mono pe Windows), apoi pe cele din egui.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily};
 
-/// Familia pentru textul medium (egui nu are grosimi, așa că e o familie separată).
 pub const MEDIUM: &str = "medium";
 
-/// Un font: mai multe fișiere posibile, încercate pe rând.
 struct Candidates {
-    /// Numele sub care îl înregistrăm în egui.
     key: &'static str,
-    /// Fișiere din `assets/fonts/`.
     assets: &'static [&'static str],
-    /// Fișiere de sistem (căi absolute).
     system: &'static [&'static str],
 }
 
@@ -51,7 +41,6 @@ const MONO: Candidates = Candidates {
     ],
 };
 
-/// Folderele în care căutăm `fonts/`.
 fn asset_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(exe_dir) = std::env::current_exe()
@@ -60,7 +49,6 @@ fn asset_dirs() -> Vec<PathBuf> {
     {
         dirs.push(exe_dir.join("assets"));
     }
-    // în dezvoltare: <workspace>/assets
     dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets"));
     dirs
 }
@@ -75,13 +63,11 @@ fn load(c: &Candidates) -> Option<(Vec<u8>, PathBuf)> {
         .find_map(|path| std::fs::read(&path).ok().map(|bytes| (bytes, path)))
 }
 
-/// Înregistrează fonturile în egui.
 pub fn install(ctx: &egui::Context) {
     let mut defs = FontDefinitions::default();
     add(&mut defs, &SANS, &[FontFamily::Proportional]);
     add(&mut defs, &MONO, &[FontFamily::Monospace]);
 
-    // "medium": fontul medium, apoi tot ce are textul normal (pentru simboluri lipsă)
     let mut medium_list = defs
         .families
         .get(&FontFamily::Proportional)
@@ -96,7 +82,6 @@ pub fn install(ctx: &egui::Context) {
     ctx.set_fonts(defs);
 }
 
-/// Adaugă un font (dacă îl găsește) în fața familiilor date.
 fn add(defs: &mut FontDefinitions, c: &Candidates, families: &[FontFamily]) -> bool {
     let Some((bytes, path)) = load(c) else {
         eprintln!(

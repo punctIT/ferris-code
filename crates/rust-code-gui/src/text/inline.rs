@@ -1,5 +1,3 @@
-//! Text cu marcaje simple: `cod inline` și **îngroșat**.
-
 use eframe::egui::{
     Color32, FontId,
     text::{LayoutJob, TextFormat},
@@ -7,7 +5,6 @@ use eframe::egui::{
 
 use crate::theme::{self, color};
 
-/// Stilul unui paragraf.
 #[derive(Clone, Copy)]
 pub struct Style {
     pub size: f32,
@@ -16,14 +13,12 @@ pub struct Style {
 }
 
 impl Style {
-    /// Textul răspunsurilor (15px, înălțime 1.65).
     pub const BODY: Self = Self {
         size: 15.0,
         line_height: 1.65,
         color: color::TEXT,
     };
 
-    /// Textul din bula utilizatorului (15px, înălțime 1.55).
     pub const BUBBLE: Self = Self {
         size: 15.0,
         line_height: 1.55,
@@ -31,7 +26,6 @@ impl Style {
     };
 }
 
-/// Transformă textul într-un `LayoutJob` care se împarte pe rânduri la `wrap_width`.
 pub fn layout(text: &str, style: Style, wrap_width: f32) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = wrap_width;
@@ -61,7 +55,6 @@ pub fn layout(text: &str, style: Style, wrap_width: f32) -> LayoutJob {
             continue;
         }
         if i % 2 == 1 {
-            // spații subțiri ca să nu se lipească fundalul de text
             job.append(&format!("\u{2009}{part}\u{2009}"), 0.0, code.clone());
             continue;
         }

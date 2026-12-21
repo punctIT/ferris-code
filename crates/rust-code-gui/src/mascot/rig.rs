@@ -1,22 +1,14 @@
-//! Scheletul și animațiile: o "poză" pentru fiecare stare și moment, apoi lista de piese
-//! de desenat (carapace, ochi, brațe, clești, picioare), umbrele și punctele pentru efecte.
-
 use glam::{Mat3, Mat4, Vec3, Vec4, vec3};
 
 use super::MascotState;
 use super::math::{PI, TAU, bump, clamp, frac, hash1, mix, nrm, rot_axis, sstep, wander};
 
-// ---------- materiale ----------
-
-/// Culorile sunt sRGB: partea luminată e exact portocaliul lui Ferris.
 #[derive(Clone, Copy, Debug)]
 pub struct Material {
     pub col: [f32; 3],
     pub shade: [f32; 3],
-    /// [mărimea reflexiei, tăria ei, lumina de contur, umbra de dedesubt]
     pub m: [f32; 4],
     pub spec2: f32,
-    /// 1 = are gura desenată pe ea
     pub decal: f32,
 }
 
@@ -57,13 +49,8 @@ pub const EYE: Material = Material {
     decal: 0.0,
 };
 
-// ---------- scheletul ----------
-
-/// Centrul corpului deasupra solului.
 const REST_H: f32 = 0.42;
-/// Cât de departe de centru stau picioarele.
 const FOOT_R: f32 = 1.05;
-/// Șoldul (pentru partea +x) și unghiul piciorului față de înainte.
 const LEGS: [(Vec3, f32); 3] = [
     (Vec3::new(0.55, -0.1, 0.25), 1.05),
     (Vec3::new(0.62, -0.1, 0.0), 1.5),
@@ -77,7 +64,6 @@ pub const CAM_EYE: Vec3 = Vec3::new(0.0, 1.25, 4.3);
 const CAM_TARGET: Vec3 = Vec3::new(0.0, 0.66, 0.0);
 const CAM_FOV: f32 = 22.0 * PI / 180.0;
 
-/// Cât din "scenă" e în afara cutiei mascotei (în lățimi / înălțimi de cutie).
 pub const MARGIN_X: f32 = 0.15;
 pub const MARGIN_TOP: f32 = 1.1;
 pub const MARGIN_BOTTOM: f32 = 0.15;
@@ -90,15 +76,12 @@ struct Body {
     yaw: f32,
     pitch: f32,
     roll: f32,
-    /// turtire (1 = normal)
     sq: f32,
 }
 
 #[derive(Clone, Copy)]
 struct Claw {
-    /// încheietura, în coordonatele corpului
     w: Vec3,
-    /// direcția cleștelui
     d: Vec3,
     open: f32,
     roll: f32,
@@ -126,7 +109,6 @@ struct Gait {
     lift: f32,
 }
 
-/// O lovitură de ciocan (scântei).
 #[derive(Clone, Copy, Debug)]
 pub struct Impact {
     pub id: f32,
@@ -134,7 +116,6 @@ pub struct Impact {
     at: Vec3,
 }
 
-/// Efectul 2D desenat peste mascotă.
 #[derive(Clone, Debug)]
 pub enum Fx {
     None,
@@ -193,14 +174,10 @@ fn base_pose() -> Pose {
     }
 }
 
-/// Partea: -1 pentru stânga (index 0), +1 pentru dreapta.
 fn side(i: usize) -> f32 {
     if i == 1 { 1.0 } else { -1.0 }
 }
 
-// ---------- animațiile ----------
-
-/// Poza pentru o stare la momentul `t` (secunde).
 pub fn pose(state: MascotState, t: f32) -> Pose {
     let mut p = base_pose();
     match state {
@@ -210,11 +187,12 @@ pub fn pose(state: MascotState, t: f32) -> Pose {
         MascotState::Waiting => waiting(t, &mut p),
         MascotState::Done => done(t, &mut p),
         MascotState::Sleeping => sleeping(t, &mut p),
+        MascotState::Walking { right } => walking(t, right, &mut p),
+        MascotState::Held => held(t, &mut p),
     }
     p
 }
 
-/// Respiră, se uită în jur, clipește, face cu mâna, se întoarce, ciupește aerul.
 fn idle(t: f32, p: &mut Pose) {
     let cyc = t.rem_euclid(12.0);
     let turn = sstep(7.0, 9.4, cyc);
@@ -254,11 +232,11 @@ fn idle(t: f32, p: &mut Pose) {
     p.mouth = 0.5;
 }
 
-/// Se scarpină în cap, se uită în sus.
 fn thinking(t: f32, p: &mut Pose) {
-    p.body.yaw = -0.42 + 0.08 * (t * 0.6).sin();
-    p.body.roll = 0.06 * (t * 0.8).sin();
-    p.body.y = 0.01 * (t * 1.6).sin();
+    p.body.yaw = -0.42 + 0.22 * (t * 0.9).sin();
+    p.body.roll = 0.1 * (t * 1.1).sin();
+    p.body.y = 0.035 * (t * 2.2).sin().abs();
+    p.body.sq = 1.0 + 0.02 * (t * 2.2).sin();
     let tap = (t * TAU * 1.6).sin().max(0.0);
     p.claw[1] = Claw {
         w: vec3(0.9, 0.45 + 0.03 * tap, 0.15),
@@ -273,15 +251,15 @@ fn thinking(t: f32, p: &mut Pose) {
         roll: 0.0,
     };
     for (e, eye) in p.eye.iter_mut().enumerate() {
-        eye.pitch = -0.8 + 0.1 * wander(t * 0.5, e as f32 + 3.0);
-        eye.yaw = 0.6 + 0.3 * wander(t * 0.4, e as f32 + 7.0);
+        eye.pitch = -0.8 + 0.25 * wander(t * 0.9, e as f32 + 3.0);
+        eye.yaw = 0.5 + 0.5 * wander(t * 0.7, e as f32 + 7.0);
+        eye.open = 1.0 - 0.92 * bump(frac(t / 3.1), 0.0, 0.05);
     }
     p.tap[0] = 0.07 * (t * TAU * 1.9).sin().max(0.0);
     p.mouth = 0.12;
     p.fx = Fx::Think;
 }
 
-/// Merge într-o parte și în alta și bate cu cleștii ca un ciocan.
 fn working(t: f32, p: &mut Pose) {
     let vx = (t * 1.1).cos();
     p.body.x = 0.18 * (t * 1.1).sin();
@@ -331,7 +309,6 @@ fn working(t: f32, p: &mut Pose) {
     p.fx = Fx::Sparks(impacts);
 }
 
-/// Sare pe loc și face cu mâna: are nevoie de tine.
 fn waiting(t: f32, p: &mut Pose) {
     let ph = frac(t / 1.5);
     let (mut y, mut sq, mut air) = (0.0, 1.0, 0.0);
@@ -369,7 +346,6 @@ fn waiting(t: f32, p: &mut Pose) {
     p.fx = Fx::Alert { hop: y.max(0.0) };
 }
 
-/// Se ghemuiește, sare cu o piruetă, aterizează și dansează.
 fn done(t: f32, p: &mut Pose) {
     const T: f32 = 3.0;
     let ph = t.rem_euclid(T);
@@ -430,7 +406,6 @@ fn done(t: f32, p: &mut Pose) {
     };
 }
 
-/// Doarme: ochii închiși, cleștii strânși.
 fn sleeping(t: f32, p: &mut Pose) {
     let br = (t * TAU * 0.25).sin();
     p.body.y = -0.1 + 0.012 * br;
@@ -454,7 +429,60 @@ fn sleeping(t: f32, p: &mut Pose) {
     p.fx = Fx::Zzz;
 }
 
-// ---------- de la poză la piese ----------
+fn walking(t: f32, right: bool, p: &mut Pose) {
+    let dir = if right { 1.0 } else { -1.0 };
+    let step = t * 1.9;
+    p.body.yaw = -0.06 * dir;
+    p.gait = Some(Gait {
+        phase: step,
+        amp: 0.13,
+        dir: GaitDir::Side,
+        sign: dir,
+        lift: 0.11,
+    });
+    p.body.y = 0.028 * (step * TAU).sin().abs();
+    p.body.roll = 0.05 * (step * TAU).sin();
+    p.body.sq = 1.0 + 0.015 * (step * TAU * 2.0).sin();
+    for (c, claw) in p.claw.iter_mut().enumerate() {
+        let swing = (step * TAU + c as f32 * PI).sin();
+        claw.w.y += 0.05 * swing;
+        claw.w.z += 0.04 * swing;
+        claw.open = 0.4 + 0.2 * (t * 2.3 + c as f32).sin();
+    }
+    for eye in &mut p.eye {
+        eye.yaw = 0.75 * dir;
+        eye.pitch = 0.05;
+        eye.open = 1.0 - 0.92 * bump(frac(t / 3.7), 0.0, 0.045);
+    }
+    p.mouth = 0.55;
+}
+
+fn held(t: f32, p: &mut Pose) {
+    let lift = 0.3 + 0.025 * (t * 4.2).sin();
+    p.body.y = lift;
+    p.air = lift;
+    p.spread = 0.82;
+    p.body.roll = 0.14 * (t * 2.4).sin();
+    p.body.yaw = -0.08 + 0.06 * (t * 1.3).sin();
+    p.body.sq = 1.05;
+    for (i, tap) in p.tap.iter_mut().enumerate() {
+        *tap = 0.07 * (t * 13.0 + i as f32 * 1.7).sin();
+    }
+    for (c, claw) in p.claw.iter_mut().enumerate() {
+        let s = side(c);
+        let flail = (t * 9.0 + c as f32 * PI).sin();
+        claw.w = vec3(s * 1.08, 0.6 + 0.06 * flail, 0.38);
+        claw.d = nrm(vec3(s * (0.25 + 0.35 * flail), 1.0, 0.2));
+        claw.open = 0.35 + 0.35 * (t * 11.0 + c as f32).sin().max(0.0);
+    }
+    for (e, eye) in p.eye.iter_mut().enumerate() {
+        eye.open = 1.15;
+        eye.pitch = -0.25;
+        eye.yaw = 0.25 * (t * 3.1 + e as f32).sin();
+    }
+    p.mouth = 0.9;
+    p.fx = Fx::Alert { hop: 0.0 };
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MeshKind {
@@ -463,31 +491,26 @@ pub enum MeshKind {
     Capsule,
 }
 
-/// O piesă de desenat.
 #[derive(Clone, Copy, Debug)]
 pub struct Part {
     pub mesh: MeshKind,
     pub model: Mat4,
     pub normal: Mat3,
-    /// Pentru capsule: [raza de la început, raza de la capăt, lungimea, turtirea].
     pub limb: Option<[f32; 4]>,
     pub bend: f32,
     pub mat: Material,
 }
 
-/// Punctele de care se leagă efectele 2D.
 pub struct Anchors {
     pub head: Vec3,
     pub above: Vec3,
     pub top: Vec3,
     pub center: Vec3,
-    /// (id, vârstă, poziție)
     pub impacts: Vec<(f32, f32, Vec3)>,
 }
 
 pub struct Scene {
     pub parts: Vec<Part>,
-    /// Umbre pe sol: [x, z, rază, tărie].
     pub blobs: Vec<[f32; 4]>,
     pub anchors: Anchors,
     pub up: Vec3,
@@ -501,7 +524,6 @@ fn basis(x: Vec3, y: Vec3, z: Vec3, o: Vec3) -> Mat4 {
     Mat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), o.extend(1.0))
 }
 
-/// Două segmente (umăr-cot-mână sau șold-genunchi-gleznă): unde e "cotul".
 fn ik2(a: Vec3, target: Vec3, la: f32, lb: f32, pole: Vec3) -> Vec3 {
     let d = target - a;
     let dist0 = if d.length() > 0.0 { d.length() } else { 1e-4 };
@@ -566,7 +588,6 @@ fn ellipsoid(out: &mut Vec<Part>, c: Vec3, x: Vec3, y: Vec3, z: Vec3, r: Vec3, m
     });
 }
 
-/// Cât se mută un picior când merge și cât se ridică.
 fn gait_offset(g: Option<Gait>, i: usize, s: f32, foot: Vec3) -> (Vec3, f32) {
     let Some(g) = g.filter(|g| g.amp > 0.0) else {
         return (Vec3::ZERO, 0.0);
@@ -614,7 +635,6 @@ pub fn scene(p: &Pose) -> Scene {
         mat: SHELL,
     });
 
-    // ochii mari: alunecă puțin când se uită în jur, se turtesc când clipește
     for (e, eye) in p.eye.iter().enumerate() {
         let s = side(e);
         let x = s * 0.22 + 0.05 * clamp(eye.yaw, -1.0, 1.0);
@@ -631,7 +651,6 @@ pub fn scene(p: &Pose) -> Scene {
         );
     }
 
-    // cleștii: braț din două segmente, o palmă rotundă și două degete groase în formă de C
     let mut tips = Vec::new();
     for (c, claw) in p.claw.iter().enumerate() {
         let s = side(c);
@@ -646,7 +665,6 @@ pub fn scene(p: &Pose) -> Scene {
         if u.length() < 0.2 {
             u = up - d * up.dot(d);
         }
-        // U se uită spre cameră, ca C-ul să se deschidă spre noi, ca în logo
         let u = rot_axis(nrm(u), d, s * claw.roll);
         let sv = u.cross(d);
         let palm = ww + d * 0.17;
@@ -671,7 +689,6 @@ pub fn scene(p: &Pose) -> Scene {
         tips.push(lo + ld * 0.3);
     }
 
-    // picioare scurte: IK până la gleznă, apoi un vârf subțire până la talpă
     let mut feet = Vec::new();
     for sidx in 0..2 {
         let s = side(sidx);
@@ -697,7 +714,6 @@ pub fn scene(p: &Pose) -> Scene {
         }
     }
 
-    // umbre moi
     let hb = REST_H + b.y;
     let mut blobs = vec![[
         b.x,
@@ -732,7 +748,6 @@ pub fn scene(p: &Pose) -> Scene {
     }
 }
 
-/// Perspectivă cu adâncime 0..1 (wgpu), pentru o fereastră nesimetrică.
 fn frustum(l: f32, r: f32, b: f32, t: f32, n: f32, f: f32) -> Mat4 {
     Mat4::from_cols(
         Vec4::new(2.0 * n / (r - l), 0.0, 0.0, 0.0),
@@ -742,7 +757,6 @@ fn frustum(l: f32, r: f32, b: f32, t: f32, n: f32, f: f32) -> Mat4 {
     )
 }
 
-/// Camera: cutia mascotei (2:1) plus marginile din jur, ca efectele să aibă loc.
 pub fn view_proj() -> Mat4 {
     let n = 0.5;
     let t0 = n * (CAM_FOV / 2.0).tan();
@@ -782,7 +796,6 @@ mod tests {
     fn feet_touch_the_ground_when_idle() {
         let s = scene(&pose(MascotState::Idle, 1.2));
         let vp = view_proj();
-        // centrul corpului cade în cutie (x în [-1, 1] după margini)
         let c = vp * Vec3::new(0.0, REST_H, 0.0).extend(1.0);
         assert!((c.x / c.w).abs() < 0.8);
         assert!(!s.anchors.head.is_nan());

@@ -7,31 +7,36 @@ members = [
     "crates/rust-code-cui",
 ]
 
-# Metadate comune, moștenite de fiecare crate cu `xxx.workspace = true`.
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
 
-# Versiunile dependențelor partajate stau aici o singură dată.
-# Fiecare crate le cere explicit în propriul Cargo.toml cu `nume.workspace = true`,
-# deci fiecare crate are doar dependențele lui.
 [workspace.dependencies]
-# Crate-uri interne
 common = { path = "crates/common" }
 
-# Externe
 serde = { version = "1", features = ["derive"] }
 eframe = "0.38"
 glam = "0.34"
 bytemuck = { version = "1", features = ["derive"] }
+syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
+two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+tray-icon = "0.24"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [workspace.lints.rust]
 unsafe_code = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

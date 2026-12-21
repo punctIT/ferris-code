@@ -1,5 +1,3 @@
-//! Composer-ul: câmpul de text, folderul și branch-ul, modul de permisiuni, modelul și Send.
-
 use eframe::egui::{
     self, Align, Align2, Color32, CursorIcon, Frame, Key, Layout, Margin, Modifiers, Popup,
     PopupCloseBehavior, Pos2, Rect, RectAlign, RichText, Role, Sense, Shadow, Stroke, TextEdit, Ui,
@@ -10,19 +8,15 @@ use common::{ModelInfo, PermissionMode, ProviderKind, SessionKind, Workspace};
 
 use super::{Ctx, popup_frame};
 use crate::icons::{self, Icon};
-use crate::state::Action;
+use crate::state::{Action, SettingsPage};
 use crate::theme::{self, color};
 use crate::widgets::{self, IconButton};
 
 pub struct Options<'a> {
     pub kind: SessionKind,
-    /// Câte rânduri are câmpul de text gol.
     pub rows: usize,
-    /// Meniul de modele se deschide în jos (pe ecranul gol) sau în sus (în conversație).
     pub menu_down: bool,
-    /// Agentul lucrează: Send devine Stop.
     pub busy: bool,
-    /// Folderul sesiunii; `None` pentru chat.
     pub workspace: Option<&'a Workspace>,
 }
 
@@ -56,9 +50,13 @@ pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>, opts: Options<'_>) {
 
 fn input(ui: &mut Ui, cx: &mut Ctx<'_>, placeholder: &str, rows: usize, busy: bool) {
     let id = ui.make_persistent_id("composer-input");
-    // Enter trimite, Shift+Enter face rând nou
     let focused = ui.memory(|m| m.has_focus(id));
-    if focused && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) && !busy {
+    let send = if cx.state.prefs.send_with_enter {
+        Modifiers::NONE
+    } else {
+        Modifiers::COMMAND
+    };
+    if focused && ui.input_mut(|i| i.consume_key(send, Key::Enter)) && !busy {
         cx.act(Action::Send);
     }
     let resp = ui.add(
@@ -74,14 +72,12 @@ fn input(ui: &mut Ui, cx: &mut Ctx<'_>, placeholder: &str, rows: usize, busy: bo
             .lock_focus(true),
     );
     resp.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Message rust-code"));
-    // focus pe câmp când nu e altceva activ
     if !ui.memory(|m| m.focused().is_some()) && !resp.lost_focus() {
         resp.request_focus();
     }
 }
 
 fn footer(ui: &mut Ui, cx: &mut Ctx<'_>, opts: &Options<'_>) {
-    // când e îngust (panouri deschise în dreapta), renunțăm întâi la branch, apoi la folder
     let width = ui.available_width();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -165,7 +161,6 @@ fn model_picker(ui: &mut Ui, cx: &mut Ctx<'_>, menu_down: bool) {
         .layout_no_wrap(current, theme::mono(12.5), color::SECONDARY);
     let size = Vec2::new(10.0 + galley.size().x + 5.0 + 11.0 + 8.0, 30.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    // un buton (nu ComboBox): așa îl pot deschide și cititoarele de ecran / UI Automation
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Choose a model"));
     let popup_id = ui.make_persistent_id("model-menu");
     let open = Popup::is_id_open(ui.ctx(), popup_id);
@@ -199,16 +194,16 @@ fn model_picker(ui: &mut Ui, cx: &mut Ctx<'_>, menu_down: bool) {
 
 fn model_menu(ui: &mut Ui, cx: &mut Ctx<'_>) {
     ui.spacing_mut().item_spacing.y = 1.0;
-    for provider in [
-        ProviderKind::Anthropic,
-        ProviderKind::Google,
-        ProviderKind::Local,
-    ] {
+    for provider in ProviderKind::ALL {
+        let shown = cx
+            .store
+            .provider(provider)
+            .is_none_or(|p| p.enabled && (p.key_hint.is_some() || !provider.needs_key()));
         let models: Vec<&ModelInfo> = cx
             .store
             .models
             .iter()
-            .filter(|m| m.provider == provider)
+            .filter(|m| m.provider == provider && shown)
             .collect();
         if models.is_empty() {
             continue;
@@ -232,8 +227,8 @@ fn model_menu(ui: &mut Ui, cx: &mut Ctx<'_>) {
         }
     }
     widgets::divider(ui, 6.0);
-    if super::menu_item(ui, "Manage API keys", None).clicked() {
-        cx.act(Action::OpenSettings);
+    if super::menu_item(ui, "Manage providers", None).clicked() {
+        cx.act(Action::OpenSettings(Some(SettingsPage::Providers)));
         ui.close();
     }
 }

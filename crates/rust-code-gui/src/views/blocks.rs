@@ -1,13 +1,11 @@
-//! Cum arată mesajele: bula utilizatorului, paragrafele, blocurile de cod, uneltele și pașii.
-
 use eframe::egui::{
     self, Align2, CornerRadius, Frame, Label, Margin, Pos2, Rect, ScrollArea, Sense, Stroke,
     StrokeKind, Ui, Vec2, WidgetText,
 };
 
 use common::{
-    Block, DiffLine, DiffLineKind, Message, Task, TaskState, ToolCall, ToolKind, ToolOutput,
-    ToolStatus,
+    Block, DiffLine, DiffLineKind, FileView, Message, Task, TaskState, ToolCall, ToolKind,
+    ToolOutput, ToolStatus,
 };
 
 use super::Ctx;
@@ -17,7 +15,6 @@ use crate::text::{inline, syntax};
 use crate::theme::{self, color};
 use crate::widgets::{self, IconButton};
 
-/// Bula din dreapta, cu mesajul utilizatorului.
 pub fn user_message(ui: &mut Ui, msg: &Message) {
     let text = msg.plain_text();
     let full = ui.available_width();
@@ -44,7 +41,6 @@ pub fn user_message(ui: &mut Ui, msg: &Message) {
         .galley(rect.min + Vec2::new(16.0, 10.0), galley, color::TEXT);
 }
 
-/// Blocurile unui răspuns. Uneltele consecutive stau lipite, ca o listă.
 pub fn assistant_message(ui: &mut Ui, cx: &mut Ctx<'_>, session: common::SessionId, msg: &Message) {
     let mut i = 0;
     while i < msg.blocks.len() {
@@ -133,7 +129,6 @@ fn code_block(ui: &mut Ui, cx: &mut Ctx<'_>, lang: &str, code: &str) {
         });
 }
 
-/// Rândul unei unelte (Write, Bash...) și, dacă e deschis, ce a făcut.
 fn tool_call(ui: &mut Ui, cx: &mut Ctx<'_>, key: ToolKey, call: &ToolCall) {
     let default_open = match &call.output {
         ToolOutput::Diff(lines) => lines.len() <= 14,
@@ -191,15 +186,13 @@ fn tool_call(ui: &mut Ui, cx: &mut Ctx<'_>, key: ToolKey, call: &ToolCall) {
     }
     if open {
         match &call.output {
-            ToolOutput::Diff(lines) => diff_box(ui, lines),
+            ToolOutput::Diff(lines) => diff_box(ui, lines, &FileView::lang_of(&call.target)),
             ToolOutput::Terminal(lines) => terminal_box(ui, lines),
             ToolOutput::None => {}
         }
     }
 }
 
-/// Partea din dreapta a rândului: +N pentru fișiere, starea pentru comenzi.
-/// Întoarce unde începe (x), ca restul textului să se oprească înainte.
 fn status(p: &egui::Painter, rect: Rect, call: &ToolCall, time: f64, reduce: bool) -> f32 {
     let cy = rect.center().y;
     let right = rect.right() - 8.0;
@@ -250,7 +243,6 @@ fn status(p: &egui::Painter, rect: Rect, call: &ToolCall, time: f64, reduce: boo
     }
 }
 
-/// Cutia în care stau liniile unui diff sau ale unei comenzi (indentată sub rând).
 fn output_box(ui: &mut Ui, height: f32, paint: impl FnOnce(&egui::Painter, Rect)) {
     let (outer, _) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), height + 8.0),
@@ -274,8 +266,9 @@ fn output_box(ui: &mut Ui, height: f32, paint: impl FnOnce(&egui::Painter, Rect)
 
 const LINE: f32 = 21.0;
 
-pub(super) fn diff_box(ui: &mut Ui, lines: &[DiffLine]) {
+pub(super) fn diff_box(ui: &mut Ui, lines: &[DiffLine], lang: &str) {
     let height = 12.0 + LINE * lines.len() as f32;
+    let spans = syntax::lines(lang, lines.iter().map(|l| l.text.as_str()));
     output_box(ui, height, |p, rect| {
         for (i, line) in lines.iter().enumerate() {
             let top = rect.top() + 6.0 + LINE * i as f32;
@@ -309,18 +302,19 @@ pub(super) fn diff_box(ui: &mut Ui, lines: &[DiffLine]) {
                 theme::mono(12.5),
                 gutter,
             );
-            p.text(
-                Pos2::new(row.left() + 14.0 + 16.0 + 14.0, row.center().y),
-                Align2::LEFT_CENTER,
-                &line.text,
-                theme::mono(12.5),
-                fg,
-            );
+            let fade = if line.kind == DiffLineKind::Removed {
+                0.7
+            } else {
+                1.0
+            };
+            let line_spans = spans.get(i).map_or(&[][..], |s| s);
+            let galley = p.layout_job(syntax::line_job(&line.text, line_spans, 12.5, fade));
+            let y = row.center().y - galley.size().y / 2.0;
+            p.galley(Pos2::new(row.left() + 14.0 + 16.0 + 14.0, y), galley, fg);
         }
     });
 }
 
-/// Cuvintele cu care începe o linie de la cargo, colorate în verde.
 const CARGO_VERBS: &[&str] = &[
     "Checking",
     "Compiling",
@@ -341,7 +335,6 @@ fn terminal_box(ui: &mut Ui, lines: &[String]) {
     });
 }
 
-/// O linie de terminal: verbele cargo verzi, erorile roșii. `at`: stânga, la mijlocul liniei.
 pub(super) fn terminal_line(p: &egui::Painter, at: Pos2, line: &str) {
     let trimmed = line.trim_start();
     let verb = CARGO_VERBS.iter().find(|v| trimmed.starts_with(*v));

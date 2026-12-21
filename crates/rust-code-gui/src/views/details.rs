@@ -1,6 +1,3 @@
-//! Panoul cu detalii: mediul, providerii, contextul, comenzile din fundal și fișierele schimbate.
-//! Un clic pe o comandă sau pe un fișier îl deschide în previzualizare.
-
 use std::time::Duration;
 
 use eframe::egui::{
@@ -18,7 +15,6 @@ use crate::widgets;
 
 pub const WIDTH: f32 = 300.0;
 
-/// Câte fișiere arătăm înainte de "Show more".
 const FIRST_FILES: usize = 6;
 
 pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
@@ -51,7 +47,6 @@ pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
 
     processes(ui, cx, open);
 
-    // Changes
     let count = d.changes.len();
     section_header(
         ui,
@@ -118,7 +113,6 @@ pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     }
 }
 
-/// Titlul unei secțiuni, cu o notă în dreapta.
 fn section_header(ui: &mut Ui, title: &str, note: &str) {
     ui.add_space(20.0);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
@@ -140,7 +134,6 @@ fn section_header(ui: &mut Ui, title: &str, note: &str) {
     ui.add_space(6.0);
 }
 
-/// Comenzile din fundal: cele care rulează (cu timpul care curge) și cele terminate.
 fn processes(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     let list = &open.details.processes;
     let running = list.iter().filter(|p| p.status.is_running()).count();
@@ -166,7 +159,6 @@ fn processes(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
         process_row(ui, cx, open, p);
     }
     if running > 0 {
-        // timpul din dreapta se schimbă în fiecare secundă
         ui.ctx().request_repaint_after(Duration::from_millis(500));
     }
 }
@@ -218,7 +210,6 @@ fn process_row(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession, p: &Process) {
         }
     }
 
-    // dreapta: timpul / codul de ieșire, sau butonul Stop la hover
     let elapsed = duration(open.elapsed(p, cx.time));
     let (status, status_color): (String, Color32) = match p.status {
         ProcessStatus::Running => (elapsed, color::MUTED),
@@ -276,7 +267,6 @@ fn process_row(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession, p: &Process) {
     }
 }
 
-/// 42s, 3m 07s, 1h 04m
 pub fn duration(secs: u64) -> String {
     match secs {
         0..60 => format!("{secs}s"),
@@ -285,7 +275,6 @@ pub fn duration(secs: u64) -> String {
     }
 }
 
-/// Un rând "Nume  >            valoare".
 fn info_row(
     ui: &mut Ui,
     label: &str,
@@ -316,7 +305,6 @@ fn info_row(
     });
 }
 
-/// Text mono aliniat la dreapta; întoarce unde începe.
 fn value(p: &eframe::egui::Painter, right: f32, cy: f32, text: &str) -> f32 {
     value_colored(p, right, cy, text, color::MUTED)
 }

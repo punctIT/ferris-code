@@ -11,6 +11,13 @@ common.workspace = true
 eframe.workspace = true
 glam.workspace = true
 bytemuck.workspace = true
+syntect.workspace = true
+two-face.workspace = true
+image.workspace = true
+tray-icon.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
 
 [lints]
 workspace = true

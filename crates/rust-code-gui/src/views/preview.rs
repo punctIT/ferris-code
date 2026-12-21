@@ -1,9 +1,3 @@
-//! Panoul de previzualizare, separat de cel cu detalii: arată tab-ul ales în bara de sus.
-//!
-//! - **Changes**: toate modificările făcute de agent în sesiune, fișier cu fișier;
-//! - un **fișier**, întreg, cu liniile schimbate marcate;
-//! - **ieșirea unei comenzi** din fundal, care curge cât timp rulează.
-
 use eframe::egui::{
     Align2, Color32, CursorIcon, Rect, Role, ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
@@ -46,7 +40,6 @@ fn note(ui: &mut Ui, text: &str) {
     );
 }
 
-/// Rândul de sus: iconiță, un titlu mono și, în dreapta, ce desenează `right` (întoarce unde începe).
 fn header(ui: &mut Ui, icon: Icon, title: &str, right: impl FnOnce(&mut Ui, Rect) -> f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::hover());
     let right_start = right(ui, rect);
@@ -76,7 +69,6 @@ fn egui_stroke() -> eframe::egui::Stroke {
     eframe::egui::Stroke::new(1.0, color::BORDER)
 }
 
-/// Text mono aliniat la dreapta; întoarce unde începe.
 fn right_text(ui: &Ui, right: f32, cy: f32, text: &str, fg: Color32) -> f32 {
     ui.painter()
         .text(
@@ -89,9 +81,6 @@ fn right_text(ui: &Ui, right: f32, cy: f32, text: &str, fg: Color32) -> f32 {
         .left()
 }
 
-// ---------- Changes ----------
-
-/// Apelurile de unelte care au schimbat fișiere, în ordinea din conversație.
 fn edits(open: &OpenSession) -> Vec<&ToolCall> {
     open.messages
         .iter()
@@ -190,14 +179,12 @@ fn changes(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
                     cx.act(Action::OpenPreview(PreviewKind::File(call.target.clone())));
                 }
                 if let ToolOutput::Diff(lines) = &call.output {
-                    blocks::diff_box(ui, lines);
+                    blocks::diff_box(ui, lines, &FileView::lang_of(&call.target));
                 }
                 ui.add_space(8.0);
             }
         });
 }
-
-// ---------- un fișier ----------
 
 fn file(ui: &mut Ui, cx: &Ctx<'_>, open: &OpenSession, path: &str) {
     let loaded = cx.store.file(open.summary.id, path);
@@ -208,7 +195,8 @@ fn file(ui: &mut Ui, cx: &Ctx<'_>, open: &OpenSession, path: &str) {
                 let count = |k| f.lines.iter().filter(|l| l.kind == k).count();
                 let (a, r) = (count(DiffLineKind::Added), count(DiffLineKind::Removed));
                 if a + r == 0 {
-                    right_text(ui, rect.right() - 8.0, cy, &f.lang, color::MUTED)
+                    let name = syntax::language_name(&f.lang).unwrap_or("Plain text");
+                    right_text(ui, rect.right() - 8.0, cy, name, color::MUTED)
                 } else {
                     let x = right_text(ui, rect.right() - 8.0, cy, &format!("-{r}"), color::RED);
                     right_text(ui, x - 6.0, cy, &format!("+{a}"), color::GREEN)
@@ -233,13 +221,12 @@ fn file(ui: &mut Ui, cx: &Ctx<'_>, open: &OpenSession, path: &str) {
             theme::sans(13.5),
             color::NOTE,
         );
-        ui.ctx().request_repaint();
+        crate::pace::next_frame(ui.ctx(), crate::pace::LIVELY);
         return;
     };
     code_view(ui, f);
 }
 
-/// Fișierul cu numere de linie, colorat, cu fundal verde / roșu pe liniile schimbate.
 fn code_view(ui: &mut Ui, f: &FileView) {
     let char_w = ui
         .painter()
@@ -263,6 +250,7 @@ fn code_view(ui: &mut Ui, f: &FileView) {
         .max()
         .unwrap_or(0) as f32;
     let content_w = gutter + sign_w + longest * char_w + 24.0;
+    let spans = syntax::lines(&f.lang, f.lines.iter().map(|l| l.text.as_str()));
 
     ScrollArea::both()
         .id_salt(("preview-file", &f.path))
@@ -270,7 +258,8 @@ fn code_view(ui: &mut Ui, f: &FileView) {
         .show_rows(ui, ROW, f.lines.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let width = ui.available_width().max(content_w);
-            for line in &f.lines[range] {
+            for i in range {
+                let line = &f.lines[i];
                 let (rect, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
                 let p = ui.painter();
                 let (bg, gutter_fg, sign) = match line.kind {
@@ -294,23 +283,21 @@ fn code_view(ui: &mut Ui, f: &FileView) {
                     theme::mono(12.5),
                     gutter_fg,
                 );
-                let job = syntax::highlight(&line.text, &f.lang, 12.5, 1.0);
-                let g = p.layout_job(job);
-                let fg = if line.kind == DiffLineKind::Removed {
-                    color::DIFF_DEL_TEXT
+                let fade = if line.kind == DiffLineKind::Removed {
+                    0.7
                 } else {
-                    color::CODE_TEXT
+                    1.0
                 };
+                let line_spans = spans.get(i).map_or(&[][..], |s| s);
+                let g = p.layout_job(syntax::line_job(&line.text, line_spans, 12.5, fade));
                 p.galley(
                     pos2(rect.left() + gutter + sign_w, cy - g.size().y / 2.0),
                     g,
-                    fg,
+                    color::CODE_TEXT,
                 );
             }
         });
 }
-
-// ---------- ieșirea unei comenzi ----------
 
 fn process(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession, p: &Process) {
     let elapsed = details::duration(open.elapsed(p, cx.time));

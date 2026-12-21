@@ -1,12 +1,10 @@
-//! Ecranele aplicației. Fiecare modul desenează o zonă și pune în listă ce acțiuni a cerut
-//! utilizatorul; nu vorbește direct cu backend-ul.
-
 pub mod blocks;
 pub mod composer;
 pub mod conversation;
 pub mod details;
 pub mod empty;
 pub mod preview;
+pub mod search;
 pub mod settings;
 pub mod sidebar;
 pub mod titlebar;
@@ -21,12 +19,10 @@ use crate::store::Store;
 use crate::theme::{self, color};
 use crate::widgets;
 
-/// Ce primește fiecare ecran.
 pub struct Ctx<'a> {
     pub store: &'a Store,
     pub state: &'a mut UiState,
     pub actions: &'a mut Vec<Action>,
-    /// Timpul egui, în secunde.
     pub time: f64,
 }
 
@@ -36,7 +32,6 @@ impl Ctx<'_> {
     }
 }
 
-/// O coloană de cel mult `max_width`, centrată în spațiul rămas.
 pub fn centered<R>(ui: &mut Ui, max_width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     let outer = ui.available_rect_before_wrap();
     let width = outer.width().min(max_width).max(0.0);
@@ -56,7 +51,6 @@ pub fn centered<R>(ui: &mut Ui, max_width: f32, add: impl FnOnce(&mut Ui) -> R) 
     .inner
 }
 
-/// Fundalul meniurilor și popup-urilor.
 pub fn popup_frame() -> Frame {
     Frame::new()
         .fill(color::SURFACE)
@@ -71,7 +65,6 @@ pub fn popup_frame() -> Frame {
         })
 }
 
-/// Un rând dintr-un meniu: text, poate o notă sau scurtătură în dreapta.
 pub fn menu_item(ui: &mut Ui, text: &str, note: Option<&str>) -> Response {
     widgets::row(ui, 36.0, text, |p, rect, _| {
         p.text(
@@ -93,7 +86,6 @@ pub fn menu_item(ui: &mut Ui, text: &str, note: Option<&str>) -> Response {
     })
 }
 
-/// Spațiu gol de o anumită înălțime.
 pub fn gap(ui: &mut Ui, height: f32) {
     ui.allocate_exact_size(Vec2::new(0.0, height), eframe::egui::Sense::hover());
 }

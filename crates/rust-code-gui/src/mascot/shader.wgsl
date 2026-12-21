@@ -1,11 +1,7 @@
-// Ferris, toon shading. Port direct al shader-elor din assets/mascot/ferris3d.js.
-// Culorile sunt sRGB și rămân așa: egui amestecă și el în spațiul gamma, ca browser-ul.
-
 struct Globals {
     vp: mat4x4<f32>,
     cam: vec4<f32>,
     up: vec4<f32>,
-    // x: gura (0..1), y: câte umbre sunt
     misc: vec4<f32>,
     blobs: array<vec4<f32>, 12>,
 };
@@ -18,11 +14,8 @@ struct Draw {
     n2: vec4<f32>,
     col: vec4<f32>,
     shade: vec4<f32>,
-    // [mărimea reflexiei, tăria ei, lumina de contur, umbra de dedesubt]
     mat: vec4<f32>,
-    // capsule: [raza de început, raza de capăt, lungimea, turtirea]
     limb: vec4<f32>,
-    // x: e capsulă, y: îndoire, z: are gura, w: a doua reflexie (ochi)
     flags: vec4<f32>,
 };
 @group(1) @binding(0) var<uniform> d: Draw;
@@ -45,7 +38,6 @@ fn vs_toon(v: VIn) -> VOut {
     var p = v.pos;
     var n = v.nrm;
     if (d.flags.x > 0.5) {
-        // capsula se întinde, se subțiază și se îndoaie aici
         let L = d.limb;
         let bend = d.flags.y;
         let r = mix(L.x, L.y, v.t);
@@ -73,12 +65,10 @@ fn fs_toon(i: VOut) -> @location(0) vec4<f32> {
     let ndl = dot(N, L);
     let col = d.col.xyz;
 
-    // două trepte de lumină, ca la desene animate
     var c = mix(d.shade.xyz, col, smoothstep(-0.12, 0.22, ndl));
     c = mix(c, min(col * 1.16 + vec3<f32>(0.035), vec3<f32>(1.0)), smoothstep(0.6, 0.78, ndl) * 0.6);
     c = c * mix(1.0 - d.mat.w, 1.0, smoothstep(-0.8, 0.1, dot(N, g.up.xyz)));
 
-    // gura: o jumătate de elipsă pe fața carapacei
     let y0 = 0.1;
     let mh = 0.02 + 0.055 * g.misc.x;
     let qx = i.opos.x / 0.085;
@@ -89,12 +79,10 @@ fn fs_toon(i: VOut) -> @location(0) vec4<f32> {
     m = m * d.flags.z * step(0.3, i.opos.z);
     c = mix(c, vec3<f32>(0.25, 0.05, 0.0), m);
 
-    // lumină caldă pe contur
     let fr = 1.0 - max(dot(N, V), 0.0);
     let rim = smoothstep(0.55, 0.8, fr) * smoothstep(-0.3, 0.3, dot(N, normalize(vec3<f32>(0.35, 0.5, -0.8))) + 0.25);
     c = c + vec3<f32>(1.0, 0.62, 0.35) * rim * d.mat.z;
 
-    // reflexii tari (a doua doar pe ochi)
     let H = normalize(L + V);
     let s1 = smoothstep(1.0 - d.mat.x - 0.01, 1.0 - d.mat.x + 0.01, dot(N, H)) * d.mat.y;
     let H2 = normalize(normalize(vec3<f32>(0.6, -0.15, 0.8)) + V);
@@ -117,7 +105,6 @@ fn vs_ground(v: VIn) -> GOut {
     return o;
 }
 
-// umbre moi pe sol: negru semi-transparent (alpha premultiplicat)
 @fragment
 fn fs_ground(i: GOut) -> @location(0) vec4<f32> {
     var sh = 0.0;

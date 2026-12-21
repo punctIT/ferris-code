@@ -1,32 +1,25 @@
-//! Aspectul aplicației: paleta, fonturile și stilul egui (după designul din Claude Design).
-
 pub mod fonts;
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, TextStyle, Vec2,
 };
 
-/// Paleta. Numele spun la ce se folosește culoarea, nu cum arată.
 pub mod color {
     use eframe::egui::Color32;
 
-    // fundaluri, de la cel mai închis la cel mai deschis
     pub const SIDEBAR: Color32 = Color32::from_rgb(0x0E, 0x0D, 0x0C);
     pub const CODE_BG: Color32 = Color32::from_rgb(0x0E, 0x0D, 0x0C);
     pub const BG: Color32 = Color32::from_rgb(0x14, 0x13, 0x12);
-    /// Panoul de previzualizare (puțin mai închis decât conversația).
     pub const PREVIEW_BG: Color32 = Color32::from_rgb(0x10, 0x0F, 0x0E);
     pub const TASKS_BG: Color32 = Color32::from_rgb(0x17, 0x16, 0x15);
     pub const SURFACE: Color32 = Color32::from_rgb(0x1C, 0x1A, 0x19);
     pub const SELECTED: Color32 = Color32::from_rgb(0x24, 0x21, 0x1F);
     pub const SEGMENT_ON: Color32 = Color32::from_rgb(0x2A, 0x26, 0x24);
 
-    // linii
     pub const DIVIDER: Color32 = Color32::from_rgb(0x1F, 0x1D, 0x1B);
     pub const BORDER: Color32 = Color32::from_rgb(0x2A, 0x27, 0x25);
     pub const INPUT_BORDER: Color32 = Color32::from_rgb(0x34, 0x31, 0x2E);
 
-    // text
     pub const TEXT: Color32 = Color32::from_rgb(0xED, 0xE9, 0xE4);
     pub const TEXT_ROW: Color32 = Color32::from_rgb(0xCF, 0xC9, 0xC2);
     pub const SECONDARY: Color32 = Color32::from_rgb(0xB5, 0xAF, 0xA8);
@@ -35,7 +28,6 @@ pub mod color {
     pub const DISABLED: Color32 = Color32::from_rgb(0x7F, 0x79, 0x73);
     pub const CODE_TEXT: Color32 = Color32::from_rgb(0xE6, 0xE1, 0xDA);
 
-    // accent (Ferris)
     pub const ACCENT: Color32 = Color32::from_rgb(0xE8, 0x64, 0x2C);
     pub const ACCENT_TEXT: Color32 = Color32::from_rgb(0xF0, 0x85, 0x52);
     pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xF6, 0xA2, 0x7A);
@@ -43,7 +35,6 @@ pub mod color {
     pub const INLINE_CODE: Color32 = Color32::from_rgb(0xF0, 0xA2, 0x7E);
     pub const FERRIS: Color32 = Color32::from_rgb(0xF7, 0x4C, 0x00);
 
-    // stări
     pub const GREEN: Color32 = Color32::from_rgb(0x8F, 0xCB, 0x7F);
     pub const GREEN_BADGE: Color32 = Color32::from_rgb(0x22, 0x36, 0x1F);
     pub const DIFF_ADD_BG: Color32 = Color32::from_rgb(0x17, 0x22, 0x17);
@@ -56,24 +47,21 @@ pub mod color {
     pub const BLUE: Color32 = Color32::from_rgb(0x8D, 0xBD, 0xE8);
     pub const YELLOW: Color32 = Color32::from_rgb(0xF2, 0xB5, 0x3B);
     pub const NUMBER: Color32 = Color32::from_rgb(0xE8, 0xC0, 0x7D);
+    pub const FUNCTION: Color32 = Color32::from_rgb(0xC9, 0xAE, 0xF2);
 }
 
-/// Fontul de text (IBM Plex Sans sau înlocuitorul lui).
 pub fn sans(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
 }
 
-/// Varianta medium, pentru titluri și etichete.
 pub fn medium(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(fonts::MEDIUM.into()))
 }
 
-/// Fontul monospace (IBM Plex Mono sau înlocuitorul lui).
 pub fn mono(size: f32) -> FontId {
     FontId::new(size, FontFamily::Monospace)
 }
 
-/// Încarcă fonturile și aplică stilul. Se cheamă o dată, la pornire.
 pub fn install(ctx: &egui::Context) {
     fonts::install(ctx);
     ctx.set_theme(egui::Theme::Dark);
