@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/common",
+    "crates/service",
+    "crates/rust-code-gui",
+    "crates/rust-code-cui",
+]
+
+# Metadate comune, moștenite de fiecare crate cu `xxx.workspace = true`.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+
+# Versiunile dependențelor partajate stau aici o singură dată.
+# Fiecare crate le cere explicit în propriul Cargo.toml cu `nume.workspace = true`,
+# deci fiecare crate are doar dependențele lui.
+[workspace.dependencies]
+# Crate-uri interne
+common = { path = "crates/common" }
+
+# Externe
+serde = { version = "1", features = ["derive"] }
+eframe = "0.38"
+glam = "0.34"
+bytemuck = { version = "1", features = ["derive"] }
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

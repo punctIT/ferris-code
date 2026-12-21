@@ -1,0 +1,13 @@
+[package]
+name = "rust-code-cui"
+description = "Interfața din terminal (CUI) pentru rust-code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+common.workspace = true
+
+[lints]
+workspace = true

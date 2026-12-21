@@ -1,0 +1,13 @@
+[package]
+name = "service"
+description = "Backend-ul rust-code: vorbește cu API-urile modelelor (Claude, Gemini, ...)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+common.workspace = true
+
+[lints]
+workspace = true

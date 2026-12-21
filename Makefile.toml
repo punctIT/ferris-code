@@ -1,0 +1,112 @@
+# Task-uri cargo-make pentru workspace-ul rust-code.
+#
+#   cargo make              -> build pentru toate crate-urile (debug)
+#   cargo make release      -> build release pentru toate
+#   cargo make ci           -> fmt-check + clippy + build + test
+#   cargo make run-service | run-gui | run-cui | run-all
+#
+# Instalare: cargo install cargo-make
+
+[config]
+# Rulează task-urile o singură dată, la rădăcina workspace-ului (nu per crate).
+default_to_workspace = false
+# Folosim doar task-urile definite aici, nu pe cele built-in ale cargo-make.
+skip_core_tasks = true
+
+[env]
+CARGO_TERM_COLOR = "always"
+
+# ---------------------------------------------------------------- default ----
+
+[tasks.default]
+description = "Build debug pentru toate crate-urile."
+dependencies = ["build"]
+
+# ------------------------------------------------------------------ build ----
+
+[tasks.build]
+description = "Build debug pentru tot workspace-ul."
+command = "cargo"
+args = ["build", "--workspace"]
+
+[tasks.release]
+description = "Build release pentru tot workspace-ul."
+command = "cargo"
+args = ["build", "--workspace", "--release"]
+
+[tasks.build-common]
+description = "Build doar pentru common (bibliotecă)."
+command = "cargo"
+args = ["build", "-p", "common"]
+
+[tasks.build-service]
+description = "Build doar pentru service."
+command = "cargo"
+args = ["build", "-p", "service"]
+
+[tasks.build-gui]
+description = "Build doar pentru rust-code-gui."
+command = "cargo"
+args = ["build", "-p", "rust-code-gui"]
+
+[tasks.build-cui]
+description = "Build doar pentru rust-code-cui."
+command = "cargo"
+args = ["build", "-p", "rust-code-cui"]
+
+# -------------------------------------------------------------------- run ----
+
+[tasks.run-service]
+description = "Rulează service."
+command = "cargo"
+args = ["run", "-p", "service"]
+
+[tasks.run-gui]
+description = "Rulează rust-code-gui."
+command = "cargo"
+args = ["run", "-p", "rust-code-gui"]
+
+[tasks.run-cui]
+description = "Rulează rust-code-cui."
+command = "cargo"
+args = ["run", "-p", "rust-code-cui"]
+
+[tasks.run-all]
+description = "Rulează pe rând toate cele 3 binare."
+dependencies = ["run-service", "run-gui", "run-cui"]
+
+# ---------------------------------------------------------------- quality ----
+
+[tasks.fmt]
+description = "Formatează tot codul."
+command = "cargo"
+args = ["fmt", "--all"]
+
+[tasks.fmt-check]
+description = "Verifică formatarea fără să modifice fișiere."
+command = "cargo"
+args = ["fmt", "--all", "--", "--check"]
+
+[tasks.check]
+description = "cargo check pe tot workspace-ul."
+command = "cargo"
+args = ["check", "--workspace", "--all-targets"]
+
+[tasks.clippy]
+description = "Clippy pe tot workspace-ul; warning-urile sunt erori."
+command = "cargo"
+args = ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
+
+[tasks.test]
+description = "Rulează testele din tot workspace-ul."
+command = "cargo"
+args = ["test", "--workspace"]
+
+[tasks.ci]
+description = "Tot ce ar rula un CI: fmt-check, clippy, build, test."
+dependencies = ["fmt-check", "clippy", "build", "test"]
+
+[tasks.clean]
+description = "Șterge folderul target/."
+command = "cargo"
+args = ["clean"]
