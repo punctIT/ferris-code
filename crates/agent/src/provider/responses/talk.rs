@@ -24,9 +24,8 @@ pub(super) fn request(question: &Question<'_>) -> Value {
     if !system.is_empty() {
         request["instructions"] = system.into();
     }
-    if let Some(on) = question.thinking {
-        let effort = if on { "medium" } else { "none" };
-        request["reasoning"] = json!({ "effort": effort });
+    if let Some(thought) = question.thought {
+        request["reasoning"] = json!({ "effort": thought.effort() });
     }
     if !question.tools.is_empty() {
         request["tools"] = question.tools.iter().map(tool).collect();
@@ -111,7 +110,7 @@ mod tests {
             messages: &talk,
             tools: &[],
             longest_answer: None,
-            thinking: None,
+            thought: None,
         });
         assert_eq!(request["instructions"], "Be brief.");
         assert_eq!(request["store"], false);

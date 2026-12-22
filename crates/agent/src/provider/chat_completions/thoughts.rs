@@ -3,14 +3,8 @@ use common::Thinking;
 const OPEN: &str = "<think>";
 const CLOSE: &str = "</think>";
 
-const ALWAYS: [&str; 6] = [
-    "gpt-oss",
-    "deepseek-r1",
-    "qwq",
-    "magistral",
-    "minimax-m2",
-    "thinking",
-];
+const REDUCIBLE: &str = "gpt-oss";
+const ALWAYS: [&str; 5] = ["deepseek-r1", "qwq", "magistral", "minimax-m2", "thinking"];
 const NEVER: [&str; 2] = ["coder", "instruct"];
 const OPTIONAL: [&str; 8] = [
     "qwen3", "gemma-4", "gemma4", "glm-4.5", "glm-4.6", "glm-4.7", "glm-5", "smollm3",
@@ -19,7 +13,9 @@ const OPTIONAL: [&str; 8] = [
 pub(super) fn of_local(id: &str) -> Thinking {
     let id = id.to_lowercase().replace('_', ".");
     let one_of = |list: &[&str]| list.iter().any(|part| id.contains(part));
-    if one_of(&ALWAYS) {
+    if id.contains(REDUCIBLE) {
+        Thinking::Reducible
+    } else if one_of(&ALWAYS) {
         Thinking::Always
     } else if one_of(&OPTIONAL) && !one_of(&NEVER) {
         Thinking::Optional
@@ -124,7 +120,7 @@ mod tests {
             ("GLM-4_7-Flash", Thinking::Optional),
             ("qwen3-coder-30b", Thinking::Never),
             ("qwen3-4b-thinking-2507", Thinking::Always),
-            ("gpt-oss-20b", Thinking::Always),
+            ("gpt-oss-20b", Thinking::Reducible),
             ("llama3.2:3b", Thinking::Never),
         ] {
             assert_eq!(of_local(id), thinking, "{id}");

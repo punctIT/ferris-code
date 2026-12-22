@@ -12,7 +12,7 @@ use crate::views::preview::{ROW, header, right_text};
 
 pub(super) fn file(ui: &mut Ui, cx: &ViewContext<'_>, open: &OpenSession, path: &str) {
     let loaded = cx.store.file(open.summary.id, path);
-    header(ui, Icon::FileCode, path, |ui, rect| {
+    header(ui, Some(Icon::FileCode), path, |ui, rect| {
         let cy = rect.center().y;
         match loaded {
             Some(f) => {

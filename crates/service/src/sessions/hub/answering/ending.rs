@@ -1,11 +1,10 @@
 use agent::provider::{ChatMessage, Failure};
 use agent::turn::Outcome;
-use common::{Activity, Block, Notice, Role, ServerEvent, SessionId};
+use common::{Activity, Block, Notice, Role, SessionId, SubagentState};
 
 use crate::sessions::archive::Record;
 use crate::sessions::hub::Hub;
 use crate::sessions::hub::answering::Job;
-use crate::sessions::hub::publishing::To;
 use crate::sessions::session::{Run, answer_every_call};
 use crate::sessions::wording;
 
@@ -20,21 +19,33 @@ impl Hub {
             return;
         };
         let (kind, most, job) = (run.provider, run.most_tokens.max(1), run.job);
+        let (began, helper) = (run.began, self.is_helper(id));
         let said = |mut notice: Notice| {
-            if job == Job::Summarize {
+            if job == Job::Summarize || helper {
                 notice.remedy = None;
             }
             notice
         };
         match ending {
             Ending::Finished(Ok(outcome)) => {
-                self.close_answer(id, run, outcome.halt.map(wording::halted).map(said));
+                let how = match outcome.halt {
+                    Some(_) => SubagentState::Failed,
+                    None => SubagentState::Done,
+                };
+                let why = if helper {
+                    outcome.halt.map(wording::helper_halted)
+                } else {
+                    outcome.halt.map(wording::halted)
+                };
+                self.close_answer(id, run, why.map(said));
+                self.helper_ended(id, began, how);
                 if let Some(tokens) = outcome.context {
                     self.used(id, tokens as f32 / most as f32);
                 }
-                let after = match job {
-                    Job::Answer => Activity::Done,
-                    Job::Summarize => Activity::Idle,
+                let after = if job == Job::Answer && !helper {
+                    Activity::Done
+                } else {
+                    Activity::Idle
                 };
                 self.set_activity(id, after);
             }
@@ -45,6 +56,7 @@ impl Hub {
                 }
                 let why = wording::explain(&failure, self.providers.name(kind));
                 self.close_answer(id, run, Some(said(why)));
+                self.helper_ended(id, began, SubagentState::Failed);
                 self.set_activity(id, Activity::Idle);
             }
             Ending::NoFolder => {
@@ -64,21 +76,26 @@ impl Hub {
     }
 
     pub(in crate::sessions::hub) fn interrupt(&mut self, id: SessionId) {
+        let Some(run) = self.session(id).and_then(|s| s.run.as_ref()) else {
+            return;
+        };
+        run.stop();
+        for helper in self.helpers_of(id) {
+            self.interrupt(helper);
+        }
         if let Some(run) = self.session_mut(id).and_then(|s| s.run.take()) {
-            run.task.abort();
+            let began = run.began;
             self.close_answer(id, run, None);
+            self.helper_ended(id, began, SubagentState::Stopped);
             self.set_activity(id, Activity::Idle);
         }
     }
 
     fn close_answer(&mut self, id: SessionId, mut run: Run, notice: Option<Notice>) {
         for (ask, _) in run.asks.drain(..) {
-            let closed = ServerEvent::AskClosed {
-                session: id,
-                ask: ask.id,
-            };
-            self.emit(To::Everyone, &closed);
+            self.ask_closed(id, &ask);
         }
+        self.close_asks_from(id);
         let said = run.unsaid.trim();
         if !said.is_empty() {
             run.history.push(ChatMessage::assistant(said));

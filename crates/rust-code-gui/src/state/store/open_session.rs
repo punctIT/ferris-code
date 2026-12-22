@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use common::{
     Activity, Ask, Block, Message, MessageId, Process, ProcessId, Role, ServerEvent,
-    SessionDetails, SessionSummary,
+    SessionDetails, SessionId, SessionSummary, Subagent,
 };
 
 pub struct OpenSession {
@@ -50,6 +50,21 @@ impl OpenSession {
 
     pub fn process(&self, id: ProcessId) -> Option<&Process> {
         self.details.processes.iter().find(|p| p.id == id)
+    }
+
+    pub fn agents(&self) -> Vec<&Subagent> {
+        let blocks = self.messages.iter().flat_map(|message| &message.blocks);
+        let agents = blocks.filter_map(|block| match block {
+            Block::Agent(agent) => Some(agent),
+            _ => None,
+        });
+        let (over, mut agents): (Vec<_>, Vec<_>) = agents.partition(|agent| agent.state.is_over());
+        agents.extend(over.into_iter().rev());
+        agents
+    }
+
+    pub fn agent(&self, id: SessionId) -> Option<&Subagent> {
+        self.agents().into_iter().find(|agent| agent.session == id)
     }
 
     pub fn seconds_to_wait(&self, now: f64) -> Option<u32> {

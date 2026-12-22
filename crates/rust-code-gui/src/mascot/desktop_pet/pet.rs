@@ -18,6 +18,7 @@ const BESIDE: f32 = 90.0;
 const ABOVE: f32 = 66.0;
 const BUBBLE_TIP: f32 = 52.0;
 const SCREEN_GAP: f32 = 8.0;
+const DOUBLE_CLICK: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -49,6 +50,7 @@ pub(super) struct Pet {
     seed: u32,
     last: Option<f64>,
     press: Option<Press>,
+    poked: Option<f64>,
     was_down: bool,
     cursor: Option<Pos2>,
     hover: bool,
@@ -104,6 +106,7 @@ impl Pet {
             seed: 0x9E37_79B9,
             last: None,
             press: None,
+            poked: None,
             was_down: false,
             cursor: None,
             hover: false,
@@ -215,19 +218,28 @@ impl Pet {
         }
     }
 
-    fn clicked(&mut self, news: Option<&Notice>) {
+    fn clicked(&mut self, news: Option<&Notice>, on_bubble: bool, now: f64) {
+        let twice = |before: f64| now - before <= DOUBLE_CLICK;
+        if !on_bubble && !self.poked.take().is_some_and(twice) {
+            self.poked = Some(now);
+            if news.is_none() && self.mode != Mode::Fall {
+                self.set(Mode::Party, now, mascot::CELEBRATION);
+            }
+            return;
+        }
         match news {
             Some(notice) => self.notices.lock().open(notice.session),
             None => self.open = true,
         }
     }
 
+    fn on_bubble(&self, cursor: Pos2, ppp: f32) -> bool {
+        let at = Pos2::ZERO + (cursor - self.pos) / ppp + stage_in_window();
+        self.bubble.is_some_and(|bubble| bubble.contains(at))
+    }
+
     fn touches(&self, cursor: Pos2, ppp: f32) -> bool {
-        let in_bubble = |bubble: Rect| {
-            let at = Pos2::ZERO + (cursor - self.pos) / ppp + stage_in_window();
-            bubble.contains(at)
-        };
-        self.body(ppp).contains(cursor) || self.bubble.is_some_and(in_bubble)
+        self.body(ppp).contains(cursor) || self.on_bubble(cursor, ppp)
     }
 
     fn feel(&mut self, cursor: Option<Pos2>, ppp: f32) {
@@ -267,8 +279,9 @@ impl Pet {
         let down = self
             .press
             .is_some_and(|p| os_down || (ui_down && !p.os_seen));
+        let on_bubble = cursor.is_some_and(|c| self.on_bubble(c, ppp));
         if self.input(cursor, ui_pressed || os_pressed, down, dt, ppp, now) {
-            self.clicked(news.as_ref().map(|(notice, _)| notice));
+            self.clicked(news.as_ref().map(|(notice, _)| notice), on_bubble, now);
             ctx.request_repaint_of(ViewportId::ROOT);
         }
         if let Some(press) = self.press.as_mut() {
@@ -290,10 +303,13 @@ impl Pet {
             }
             self.passthrough = Some(passthrough);
         }
-        if self.press.is_some_and(|p| p.dragging) {
-            ctx.set_cursor_icon(CursorIcon::Grabbing);
-        } else if self.hover {
-            ctx.set_cursor_icon(CursorIcon::PointingHand);
+        if self.press.is_some() || self.hover {
+            let dragging = self.press.is_some_and(|p| p.dragging);
+            ctx.set_cursor_icon(if on_bubble && !dragging {
+                CursorIcon::PointingHand
+            } else {
+                CursorIcon::Move
+            });
         }
 
         let window = ui.max_rect().min.to_vec2();
@@ -492,12 +508,20 @@ mod tests {
     }
 
     #[test]
-    fn a_click_opens_the_app() {
+    fn only_a_double_click_opens_the_app() {
         let mut pet = resting_pet();
         let c = pet.body(1.0).center();
-        assert!(!at(&mut pet, c, true, 0.0));
-        assert!(at(&mut pet, c, false, 0.1));
-        assert_eq!(pet.mode, Mode::Rest);
+        let click = |pet: &mut Pet, now: f64| {
+            assert!(!at(pet, c, true, now));
+            assert!(at(pet, c, false, now + 0.05));
+            pet.clicked(None, false, now + 0.05);
+            std::mem::take(&mut pet.open)
+        };
+        assert!(!click(&mut pet, 0.0));
+        assert_eq!(pet.mode, Mode::Party);
+        assert!(!click(&mut pet, 1.0));
+        assert!(click(&mut pet, 1.3));
+        assert!(!click(&mut pet, 1.5));
     }
 
     #[test]
@@ -608,7 +632,10 @@ mod tests {
         assert!(!at(&mut pet, c, true, 8.0));
         assert!(at(&mut pet, c, false, 8.1));
         let (notice, _) = pet.listen(8.1).unwrap();
-        pet.clicked(Some(&notice));
+        pet.clicked(Some(&notice), false, 8.1);
+        assert_eq!(pet.notices.lock().take_opened(), None);
+        assert_eq!(pet.mode, Mode::Tell);
+        pet.clicked(Some(&notice), true, 9.0);
         assert_eq!(pet.notices.lock().take_opened(), Some(SessionId(2)));
         assert!(!pet.open);
         assert_eq!(hear(&mut pet, 1.0), None);
@@ -619,13 +646,14 @@ mod tests {
     fn the_bubble_is_part_of_him() {
         let mut pet = resting_pet();
         let above = pet.pos + vec2(stage_size().x / 2.0, -30.0);
-        assert!(!pet.touches(above, 1.0));
+        assert!(!pet.touches(above, 1.0) && !pet.on_bubble(above, 1.0));
         let middle = window_size().x / 2.0;
         pet.bubble = Some(Rect::from_center_size(
             pos2(middle, ABOVE - 30.0),
             vec2(100.0, 40.0),
         ));
-        assert!(pet.touches(above, 1.0));
+        assert!(pet.touches(above, 1.0) && pet.on_bubble(above, 1.0));
+        assert!(!pet.on_bubble(pet.body(1.0).center(), 1.0));
         assert!(!pet.touches(above - vec2(60.0, 0.0), 1.0));
     }
 

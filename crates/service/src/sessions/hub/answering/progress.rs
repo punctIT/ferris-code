@@ -48,6 +48,11 @@ impl Hub {
                 self.settle(id);
             }
             Progress::ToolStarted(call) => {
+                let doing = format!("{} {}", call.kind.label(), call.target);
+                self.change_card(id, |agent| {
+                    agent.steps += 1;
+                    agent.doing = Some(doing);
+                });
                 let place = self.add_block(id, Block::Tool(call));
                 if let Some(run) = self.session_mut(id).and_then(|s| s.run.as_mut()) {
                     run.tool = place;
@@ -64,12 +69,15 @@ impl Hub {
                 }
                 if changed {
                     self.publish_details(id);
+                    if let Some(lead) = self.lead_of(id) {
+                        self.publish_details(lead);
+                    }
                 }
             }
         }
     }
 
-    fn settle(&mut self, id: SessionId) {
+    pub(super) fn settle(&mut self, id: SessionId) {
         let Some(session) = self.session_mut(id) else {
             return;
         };

@@ -1,5 +1,6 @@
 use eframe::egui::{
-    CornerRadius, Frame, Label, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2,
+    Align2, CornerRadius, Frame, Label, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind,
+    Ui, Vec2,
 };
 
 use common::{Block, Message, Notice, Remedy};
@@ -11,9 +12,19 @@ use crate::ui::text::inline;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
+use crate::views::conversation::agent_card::agent_cards;
 use crate::views::conversation::answer_text::{answer_text, code_block};
 use crate::views::conversation::task_list::task_list;
 use crate::views::conversation::tool_call::tool_call;
+
+pub fn task_label(ui: &mut Ui) {
+    let size = Vec2::new(ui.available_width(), 16.0);
+    let (row, _) = ui.allocate_exact_size(size, Sense::hover());
+    let text = "The task it was given";
+    let (end, font) = (row.right_center(), theme::sans(12.5));
+    (ui.painter()).text(end, Align2::RIGHT_CENTER, text, font, color::muted());
+    ui.add_space(-10.0);
+}
 
 pub fn user_message(ui: &mut Ui, msg: &Message) {
     let text = msg.plain_text();
@@ -39,13 +50,11 @@ pub fn user_message(ui: &mut Ui, msg: &Message) {
         .galley(rect.min + Vec2::new(16.0, 10.0), galley, color::text());
 }
 
-pub fn assistant_message(
-    ui: &mut Ui,
-    cx: &mut ViewContext<'_>,
-    session: common::SessionId,
-    msg: &Message,
-    last: bool,
-) {
+pub fn assistant_message(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, msg: &Message) {
+    let session = open.summary.id;
+    let newest = open.messages.last().is_some_and(|last| last.id == msg.id);
+    let last = newest && !open.is_busy();
+
     let mut i = 0;
     while i < msg.blocks.len() {
         match &msg.blocks[i] {
@@ -69,12 +78,20 @@ pub fn assistant_message(
                 });
                 continue;
             }
+            Block::Agent(_) => {
+                let rest = &msg.blocks[i..];
+                let agents = |block: &&Block| matches!(block, Block::Agent(_));
+                let count = rest.iter().take_while(agents).count();
+                agent_cards(ui, cx, &rest[..count]);
+                i += count;
+                continue;
+            }
             Block::Text(text) => answer_text(ui, cx, text),
             Block::Code { lang, code } => {
                 ui.push_id(i, |ui| code_block(ui, cx, lang, code));
             }
             Block::Tasks(tasks) => {
-                let going = last && cx.store.open.as_ref().is_some_and(OpenSession::is_busy);
+                let going = newest && open.is_busy();
                 let time = going.then_some(cx.time);
                 task_list(ui, tasks, time, cx.state.reduce_motion);
             }

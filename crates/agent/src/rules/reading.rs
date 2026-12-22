@@ -1,11 +1,8 @@
-use std::fs::File;
-use std::io::Read;
 use std::path::PathBuf;
 
-use crate::markdown::FrontMatter;
+use crate::markdown::{self, FrontMatter};
 use crate::workspace::{Boundary, may_hold_secrets};
 
-const BIGGEST_FILE: u64 = 256 * 1024;
 const MOST_HOPS: usize = 4;
 const PUNCTUATION: [char; 6] = ['.', ',', ';', ':', ')', '!'];
 
@@ -22,11 +19,7 @@ impl<'a> Source<'a> {
     }
 
     pub fn read(&self, path: &str) -> Option<String> {
-        let mut bytes = Vec::new();
-        let file = File::open(self.place(path)?).ok()?;
-        file.take(BIGGEST_FILE + 1).read_to_end(&mut bytes).ok()?;
-        let small = bytes.len() as u64 <= BIGGEST_FILE;
-        String::from_utf8(bytes).ok().filter(|_| small)
+        markdown::read(&self.place(path)?)
     }
 }
 

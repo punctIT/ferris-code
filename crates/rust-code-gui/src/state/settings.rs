@@ -9,17 +9,19 @@ pub enum SettingsPage {
     Appearance,
     Providers,
     Usage,
+    Agents,
     Skills,
     Shortcuts,
     About,
 }
 
 impl SettingsPage {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::General,
         Self::Appearance,
         Self::Providers,
         Self::Usage,
+        Self::Agents,
         Self::Skills,
         Self::Shortcuts,
         Self::About,
@@ -31,10 +33,15 @@ impl SettingsPage {
             Self::Appearance => "Appearance",
             Self::Providers => "Providers",
             Self::Usage => "Usage",
+            Self::Agents => "Agents",
             Self::Skills => "Skills",
             Self::Shortcuts => "Shortcuts",
             Self::About => "About",
         }
+    }
+
+    pub fn shows_prompts(self) -> bool {
+        matches!(self, Self::Agents | Self::Skills)
     }
 }
 

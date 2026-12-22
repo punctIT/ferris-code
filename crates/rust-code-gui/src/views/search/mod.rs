@@ -33,7 +33,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
         return;
     }
     let store = cx.store;
-    let results = matches(store.sessions.iter(), &cx.state.search.query);
+    let results = matches(store.conversations(), &cx.state.search.query);
     let (down, up, enter) = ctx.input_mut(|i| {
         (
             i.consume_key(Modifiers::NONE, Key::ArrowDown),

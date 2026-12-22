@@ -240,24 +240,19 @@ pub(super) fn status(ui: &mut Ui, cx: &ViewContext<'_>, info: &ProviderInfo) {
 fn model_row(ui: &mut Ui, model: &ModelInfo, last: bool) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
     let p = ui.painter();
-    p.text(
-        rect.left_center(),
-        Align2::LEFT_CENTER,
-        &model.name,
-        theme::sans(13.5),
-        if model.available {
-            color::text()
-        } else {
-            color::muted()
-        },
-    );
-    p.text(
-        rect.right_center(),
-        Align2::RIGHT_CENTER,
-        &model.id,
-        theme::mono(12.0),
-        color::muted(),
-    );
+    let room = (rect.width() - 16.0) / 2.0;
+    let cut = |text: &str, font, tint| widgets::truncated(p, text, font, tint, room);
+    let tint = if model.available {
+        color::text()
+    } else {
+        color::muted()
+    };
+    let name = cut(&model.name, theme::sans(13.5), tint);
+    let middle = rect.center().y;
+    p.galley(pos2(rect.left(), middle - name.size().y / 2.0), name, tint);
+    let id = cut(&model.id, theme::mono(12.0), color::muted());
+    let at = pos2(rect.right() - id.size().x, middle - id.size().y / 2.0);
+    p.galley(at, id, color::muted());
     if !last {
         hairline(p, rect);
     }

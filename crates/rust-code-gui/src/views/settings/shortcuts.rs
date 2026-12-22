@@ -14,7 +14,7 @@ pub(super) fn show(ui: &mut Ui, cx: &ViewContext<'_>) {
     } else {
         &["Enter"]
     };
-    let rows: [(&str, &[&str]); 10] = [
+    let rows: [(&str, &[&str]); 12] = [
         ("Search sessions", &["Ctrl", "K"]),
         ("New session", &["Ctrl", "N"]),
         ("Rename the session", &["F2"]),
@@ -22,6 +22,8 @@ pub(super) fn show(ui: &mut Ui, cx: &ViewContext<'_>) {
         ("Open settings", &["Ctrl", ","]),
         ("Send a message", send),
         ("New line in a message", newline),
+        ("Ask for an agent in a message", &["@"]),
+        ("Commands and skills", &["/"]),
         ("Cycle permission mode", &["Shift", "Tab"]),
         ("Stop the agent", &["Esc"]),
         ("Quit", &["Ctrl", "Q"]),

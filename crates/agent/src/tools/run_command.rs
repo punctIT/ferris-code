@@ -26,8 +26,8 @@ pub struct RunCommand {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: ABOUT,
+        name: NAME.into(),
+        description: ABOUT.into(),
         parameters: json!({
             "type": "object",
             "properties": {

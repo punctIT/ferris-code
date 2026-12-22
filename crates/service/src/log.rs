@@ -38,7 +38,7 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::StopProcess { process, .. } => format!("stop process {}", process.0),
         ClientRequest::ReadFolder(path) => format!("read folder {path}"),
         ClientRequest::TrustFolder(path) => format!("trust folder {path}"),
-        ClientRequest::ReadSkills(_) => "read skills".into(),
+        ClientRequest::ReadPrompts(_) => "read skills and agents".into(),
         ClientRequest::ReadFile { path, .. } => format!("read file {path}"),
         ClientRequest::UpdateProvider(update) => format!("save provider {:?}", update.kind),
         ClientRequest::ForgetProviderKey(kind) => format!("remove the key of {kind:?}"),

@@ -73,7 +73,7 @@ impl MascotState {
 impl From<Activity> for MascotState {
     fn from(a: Activity) -> Self {
         match a {
-            Activity::Idle => Self::Idle,
+            Activity::Idle | Activity::Queued => Self::Idle,
             Activity::Thinking => Self::Thinking,
             Activity::Working => Self::Working,
             Activity::NeedsInput => Self::Waiting,

@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use common::{Concern, PermissionMode};
 
+use crate::mcp::ServedTool;
 use crate::workspace::Place;
 pub use grants::{Grants, Reach};
 
@@ -27,6 +28,7 @@ pub struct Permissions {
     pub grants: Grants,
     mode: Mutex<PermissionMode>,
     commands: Mutex<BTreeSet<String>>,
+    served: Mutex<BTreeSet<String>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -43,7 +45,7 @@ impl Permissions {
     }
 
     pub fn only_plans(&self) -> bool {
-        self.mode() == PermissionMode::Plan
+        self.mode().only_plans()
     }
 
     pub fn set_commands(&self, always_allowed: BTreeSet<String>) {
@@ -52,6 +54,24 @@ impl Permissions {
 
     pub fn always_allow(&self, command: &str) {
         lock(&self.commands).insert(command.to_owned());
+    }
+
+    pub fn set_served(&self, always_allowed: BTreeSet<String>) {
+        *lock(&self.served) = always_allowed;
+    }
+
+    pub fn always_allow_served(&self, tool: &ServedTool) {
+        lock(&self.served).insert(tool.title());
+    }
+
+    pub fn serve(&self, tool: &ServedTool) -> Verdict {
+        if self.only_plans() && !tool.only_reads {
+            Verdict::Never(ONLY_PLANS)
+        } else if lock(&self.served).contains(&tool.title()) {
+            Verdict::Fine
+        } else {
+            Verdict::Ask(Concern::UsesServer)
+        }
     }
 
     pub fn read(&self, place: &Place) -> Verdict {

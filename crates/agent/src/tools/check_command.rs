@@ -20,8 +20,8 @@ pub struct CheckCommand {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "See what a command left in the background has written, or stop it.",
+        name: NAME.into(),
+        description: "See what a command left in the background has written, or stop it.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

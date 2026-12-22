@@ -69,6 +69,7 @@ impl RustCodeApp {
     fn connected(&mut self) {
         self.choose_model();
         self.refresh_branches();
+        self.agent_asked_for = None;
         self.reopen_session();
     }
 

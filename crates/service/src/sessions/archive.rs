@@ -20,6 +20,8 @@ pub struct Header {
     pub workspace: Option<Workspace>,
     #[serde(default)]
     pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<SessionId>,
 }
 
 impl Header {
@@ -30,6 +32,7 @@ impl Header {
             title,
             workspace,
             pinned: false,
+            parent: None,
         }
     }
 }

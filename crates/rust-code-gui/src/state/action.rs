@@ -1,12 +1,12 @@
 use common::{
     AskId, AskReply, MessageId, PermissionMode, ProcessId, ProviderKind, ProviderUpdate, SessionId,
-    SessionKind, Workspace,
+    SessionKind, SubagentKind, Workspace,
 };
 
-use crate::state::commands::AppCommand;
 use crate::state::composer::Pick;
 use crate::state::preview::{PreviewKind, PreviewTab};
 use crate::state::settings::SettingsPage;
+use crate::state::suggestions::AppCommand;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ToolKey {
@@ -41,6 +41,11 @@ pub enum Action {
     OpenPreview(PreviewKind),
     ClosePreview(PreviewTab),
     StopProcess(ProcessId),
+    StopAgent(SessionId),
+    SetAgentModel {
+        kind: SubagentKind,
+        model: Option<String>,
+    },
     AskToUndo(MessageId),
     Undo {
         session: SessionId,
@@ -56,7 +61,7 @@ pub enum Action {
     TestProvider(ProviderKind),
     Send,
     Run(AppCommand),
-    ReadSkills,
+    ReadPrompts,
     ReadUsage,
     Compact(SessionId),
     Interrupt,

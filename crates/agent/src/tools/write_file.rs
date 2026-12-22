@@ -13,8 +13,8 @@ pub struct WriteFile {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "Create a file, or replace everything in one you have read. To change a part of a file use edit_file.",
+        name: NAME.into(),
+        description: "Create a file, or replace everything in one you have read. To change a part of a file use edit_file.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

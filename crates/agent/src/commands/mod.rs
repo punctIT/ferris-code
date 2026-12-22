@@ -13,7 +13,9 @@ use std::time::Duration;
 use common::{Process, ProcessId};
 use tokio::time::sleep;
 
+pub(crate) use family::Family;
 pub use running::Running;
+pub(crate) use shell::quietly;
 
 const MOST_AT_ONCE: usize = 8;
 const MOST_FINISHED: usize = 12;

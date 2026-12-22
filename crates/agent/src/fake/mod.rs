@@ -1,4 +1,5 @@
 mod folder;
+pub mod mcp;
 mod reply;
 
 use std::collections::VecDeque;
@@ -29,6 +30,7 @@ impl Asked {
 #[derive(Default)]
 struct Shared {
     replies: Mutex<VecDeque<Reply>>,
+    for_some: Mutex<Vec<(String, Reply)>>,
     models: Mutex<Option<Reply>>,
     asked: Mutex<Vec<Asked>>,
     hung_up: AtomicUsize,
@@ -77,6 +79,10 @@ impl FakeModel {
         lock(&self.shared.replies).push_back(reply);
     }
 
+    pub fn reply_to(&self, words: &str, reply: Reply) {
+        lock(&self.shared.for_some).push((words.into(), reply));
+    }
+
     pub fn set_models(&self, reply: Reply) {
         *lock(&self.shared.models) = Some(reply);
     }
@@ -120,8 +126,15 @@ fn serve(stream: &TcpStream, shared: &Shared) {
     {
         lock(&shared.models).clone()
     } else {
+        let mut for_some = lock(&shared.for_some);
+        let wanted = for_some
+            .iter()
+            .position(|(words, _)| asked.body.contains(words));
         lock(&shared.asked).push(asked);
-        lock(&shared.replies).pop_front()
+        match wanted {
+            Some(place) => Some(for_some.remove(place).1),
+            None => lock(&shared.replies).pop_front(),
+        }
     };
     let reply = reply.unwrap_or_else(|| Reply::status(500, ""));
     if answer(stream, &reply).is_err() {

@@ -3,6 +3,7 @@ mod change;
 mod command;
 mod look;
 mod plan;
+mod serve;
 mod talk;
 
 use tokio::task::spawn_blocking;
@@ -12,6 +13,7 @@ use crate::provider::Call;
 use crate::tools::{Action, Toolbox, most_bytes};
 use crate::turn::{Host, Progress};
 
+#[derive(Clone)]
 pub struct Done {
     pub content: String,
     pub failed: bool,
@@ -19,7 +21,7 @@ pub struct Done {
 }
 
 impl Done {
-    fn well(content: impl Into<String>) -> Self {
+    pub(crate) fn well(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
             failed: false,
@@ -27,7 +29,7 @@ impl Done {
         }
     }
 
-    fn badly(content: impl Into<String>) -> Self {
+    pub(crate) fn badly(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
             failed: true,
@@ -35,7 +37,7 @@ impl Done {
         }
     }
 
-    fn unclear(content: impl Into<String>) -> Self {
+    pub(crate) fn unclear(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
             failed: true,
@@ -59,7 +61,7 @@ pub async fn take(call: &Call, tools: Option<&Toolbox>, budget: Budget, host: &i
         most_bytes: most_bytes(budget.most),
         host,
     };
-    match Action::read(call) {
+    match tools.read(call) {
         Err(why) => Done::unclear(why),
         Ok(Action::Look(look)) => desk.look(look).await,
         Ok(Action::Change(change)) => desk.change(change).await,
@@ -68,6 +70,8 @@ pub async fn take(call: &Call, tools: Option<&Toolbox>, budget: Budget, host: &i
         Ok(Action::Ask(question)) => desk.ask(question).await,
         Ok(Action::Propose(plan)) => desk.propose(plan).await,
         Ok(Action::Skill(wanted)) => desk.start_skill(&wanted),
+        Ok(Action::FindServed(wanted)) => desk.find_served(&wanted.words),
+        Ok(Action::UseServed(tool, input)) => desk.use_served(&tool, &input).await,
         Ok(Action::Tasks(tasks)) => {
             host.report(Progress::Tasks(tasks));
             Done::well("The user sees the list.")

@@ -58,18 +58,14 @@ impl Panels {
     }
 }
 
-pub(super) fn details_have_room(window: f32, state: &UiState, preview: bool) -> bool {
-    let sidebar = if state.sidebar.open { SIDEBAR.min } else { 0.0 };
-    !preview || window >= sidebar + DETAILS.min + PREVIEW.min + CENTER_LEAST
-}
-
-pub(super) fn details_and_preview_fit(window: f32, state: &UiState) -> bool {
+pub(super) fn details_shown(window: f32, state: &UiState, preview: bool) -> bool {
     let sidebar = if state.sidebar.open {
-        state.sidebar.width
+        SIDEBAR.usual
     } else {
         0.0
     };
-    window >= sidebar + state.details.width + PREVIEW.min + CENTER_COMFORT
+    let for_both = sidebar + DETAILS.usual + PREVIEW.min + CENTER_COMFORT;
+    state.details.open && (!preview || window >= for_both)
 }
 
 #[cfg(test)]
@@ -105,17 +101,6 @@ mod tests {
     }
 
     #[test]
-    fn details_step_aside_when_the_preview_needs_the_room() {
-        let mut state = UiState::default();
-        assert!(details_have_room(900.0, &state, false));
-        assert!(!details_have_room(900.0, &state, true));
-        assert!(!details_have_room(1100.0, &state, true));
-        assert!(details_have_room(1440.0, &state, true));
-        state.sidebar.open = false;
-        assert!(details_have_room(1100.0, &state, true));
-    }
-
-    #[test]
     fn panels_never_get_narrower_than_their_minimum() {
         let p = arrange(900.0, SIDEBAR.max, DETAILS.max, 1.0);
         assert_eq!(p.sidebar.width, SIDEBAR.min);
@@ -124,12 +109,18 @@ mod tests {
     }
 
     #[test]
-    fn details_and_preview_need_a_wide_window() {
+    fn details_step_aside_until_the_preview_is_closed() {
         let mut state = UiState::default();
-        assert!(details_and_preview_fit(1500.0, &state));
-        state.details.width = DETAILS.max;
-        assert!(!details_and_preview_fit(1500.0, &state));
+        for window in [900.0, 1440.0] {
+            assert!(details_shown(window, &state, false));
+            assert!(!details_shown(window, &state, true));
+        }
+        assert!(details_shown(1500.0, &state, true));
+        state.sidebar.width = SIDEBAR.max;
+        assert!(details_shown(1500.0, &state, true));
         state.sidebar.open = false;
-        assert!(details_and_preview_fit(1500.0, &state));
+        assert!(details_shown(1200.0, &state, true));
+        state.details.open = false;
+        assert!(!details_shown(1500.0, &state, false));
     }
 }

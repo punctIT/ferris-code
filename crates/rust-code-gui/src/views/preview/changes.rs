@@ -46,7 +46,7 @@ pub(super) fn changes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession)
         1 => "1 file changed".to_owned(),
         n => format!("{n} files changed"),
     };
-    header(ui, Icon::Diff, &title, |ui, rect| {
+    header(ui, Some(Icon::Diff), &title, |ui, rect| {
         let cy = rect.center().y;
         let x = right_text(
             ui,

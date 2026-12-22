@@ -24,8 +24,8 @@ pub struct ReadFile {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "Read a text file. Each line comes with its number. Long files come in parts: read only the part you need.",
+        name: NAME.into(),
+        description: "Read a text file. Each line comes with its number. Long files come in parts: read only the part you need.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

@@ -1,7 +1,7 @@
 mod action;
-pub mod commands;
 mod composer;
 mod dialog;
+mod greeting;
 pub mod notices;
 pub mod panels;
 mod preview;
@@ -9,13 +9,15 @@ mod reply;
 mod saved;
 mod settings;
 pub mod store;
+pub mod suggestions;
 
 use std::collections::HashSet;
 
 use common::{SessionId, SessionKind};
 
-use crate::state::commands::Scope;
+use crate::state::greeting::Greeting;
 use crate::state::store::Store;
+use crate::state::suggestions::Scope;
 
 pub use action::{Action, ToolKey};
 pub use composer::{ComposerState, FolderAnswer, Pick};
@@ -44,6 +46,7 @@ pub struct SearchState {
 pub struct UiState {
     pub kind: SessionKind,
     pub view: View,
+    pub greeting: Greeting,
     history: Vec<View>,
     history_pos: usize,
     pub sidebar: SidePanel,
@@ -68,6 +71,7 @@ impl Default for UiState {
         Self {
             kind: SessionKind::Code,
             view: View::NewSession,
+            greeting: Greeting::default(),
             history: vec![View::NewSession],
             history_pos: 0,
             sidebar: SidePanel::opened(&panels::SIDEBAR),
@@ -104,14 +108,19 @@ impl UiState {
         Some(&workspace.folder)
     }
 
-    pub fn scope(&self) -> Scope {
+    pub fn scope(&self, store: &Store) -> Scope {
         Scope {
             kind: self.kind,
             in_session: self.view != View::NewSession,
+            in_folder: self.folder(store).is_some(),
+            mode: self.composer.mode,
         }
     }
 
     pub fn navigate(&mut self, view: View) {
+        if view == View::NewSession {
+            self.greeting.change();
+        }
         if self.view == view {
             return;
         }
@@ -176,7 +185,9 @@ mod tests {
         ui.navigate(View::Session(SessionId(1)));
         ui.navigate(View::Session(SessionId(2)));
         assert_eq!(ui.step_history(false), Some(View::Session(SessionId(1))));
+        let greeting = ui.greeting.text();
         assert_eq!(ui.step_history(false), Some(View::NewSession));
+        assert_eq!(ui.greeting.text(), greeting);
         assert_eq!(ui.step_history(false), None);
         assert_eq!(ui.step_history(true), Some(View::Session(SessionId(1))));
         ui.navigate(View::Session(SessionId(3)));
@@ -197,6 +208,29 @@ mod tests {
         ui.forget(SessionId(2));
         assert_eq!((ui.view, ui.history.len()), (View::NewSession, 1));
         assert!(!ui.can_go_back() && !ui.can_go_forward());
+    }
+
+    #[test]
+    fn the_agent_to_show_is_the_one_in_the_open_tab() {
+        let mut preview = UiState::default().preview;
+        let lead = SessionId(1);
+        let tab = |kind| PreviewTab {
+            session: lead,
+            kind,
+        };
+        assert_eq!(preview.agent_of(lead), None);
+        for agent in [2, 3] {
+            preview.show(tab(PreviewKind::Agent(SessionId(agent))));
+        }
+        assert_eq!(preview.agent_of(lead), Some(SessionId(3)));
+        assert_eq!(preview.agent_of(SessionId(9)), None);
+        preview.close(&tab(PreviewKind::Agent(SessionId(3))));
+        assert_eq!(preview.agent_of(lead), Some(SessionId(2)));
+        preview.show(tab(PreviewKind::Changes));
+        assert_eq!(preview.agent_of(lead), None);
+        preview.show(tab(PreviewKind::Agent(SessionId(2))));
+        preview.open = false;
+        assert_eq!(preview.agent_of(lead), None);
     }
 
     #[test]

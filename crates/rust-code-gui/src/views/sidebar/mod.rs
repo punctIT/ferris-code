@@ -197,6 +197,7 @@ mod tests {
                 folder: f.into(),
                 branch: None,
             }),
+            parent: None,
         }
     }
 

@@ -3,8 +3,8 @@ mod open_session;
 use std::collections::HashMap;
 
 use common::{
-    Activity, FileView, FolderInfo, ModelInfo, ProviderInfo, ProviderKind, ProviderUsage,
-    ServerEvent, SessionId, SessionKind, SessionSummary, SkillInfo,
+    Activity, FileView, FolderInfo, ModelInfo, Prompts, ProviderInfo, ProviderKind, ProviderUsage,
+    ServerEvent, SessionId, SessionKind, SessionSummary,
 };
 
 pub use open_session::OpenSession;
@@ -41,10 +41,16 @@ pub struct Store {
     pub providers: Vec<ProviderInfo>,
     pub usage: Option<Vec<ProviderUsage>>,
     pub open: Option<OpenSession>,
+    pub agent: Option<OpenSession>,
     pub error: Option<String>,
     pub files: HashMap<(SessionId, String), FileView>,
-    skills: HashMap<Option<String>, Vec<SkillInfo>>,
+    prompts: HashMap<Option<String>, Prompts>,
 }
+
+static NO_PROMPTS: Prompts = Prompts {
+    skills: Vec::new(),
+    agents: Vec::new(),
+};
 
 pub enum Applied {
     Nothing,
@@ -81,7 +87,7 @@ impl Store {
         for s in &mut self.sessions {
             settle(&mut s.activity);
         }
-        if let Some(open) = &mut self.open {
+        for open in self.open.iter_mut().chain(&mut self.agent) {
             open.lose_service(now);
         }
     }
@@ -91,7 +97,11 @@ impl Store {
     }
 
     pub fn sessions_of(&self, kind: SessionKind) -> impl Iterator<Item = &SessionSummary> {
-        self.sessions.iter().filter(move |s| s.kind == kind)
+        self.conversations().filter(move |s| s.kind == kind)
+    }
+
+    pub fn conversations(&self) -> impl Iterator<Item = &SessionSummary> {
+        self.sessions.iter().filter(|s| s.parent.is_none())
     }
 
     pub fn provider(&self, kind: ProviderKind) -> Option<&ProviderInfo> {
@@ -106,9 +116,9 @@ impl Store {
         self.files.get(&(session, path.to_owned()))
     }
 
-    pub fn skills(&self, folder: Option<&str>) -> &[SkillInfo] {
-        let known = self.skills.get(&folder.map(str::to_owned));
-        known.map_or(&[], Vec::as_slice)
+    pub fn prompts(&self, folder: Option<&str>) -> &Prompts {
+        let known = self.prompts.get(&folder.map(str::to_owned));
+        known.unwrap_or(&NO_PROMPTS)
     }
 
     pub fn open_id(&self) -> Option<SessionId> {
@@ -116,7 +126,8 @@ impl Store {
     }
 
     fn open_mut(&mut self, id: SessionId) -> Option<&mut OpenSession> {
-        self.open.as_mut().filter(|o| o.summary.id == id)
+        let mut opened = self.open.iter_mut().chain(&mut self.agent);
+        opened.find(|open| open.summary.id == id)
     }
 
     pub fn apply(&mut self, ev: ServerEvent, now: f64) -> Applied {
@@ -161,7 +172,9 @@ impl Store {
             ServerEvent::SessionDeleted(id) => {
                 self.sessions.retain(|s| s.id != id);
                 self.files.retain(|(session, _), _| *session != id);
-                self.open.take_if(|open| open.summary.id == id);
+                for opened in [&mut self.open, &mut self.agent] {
+                    opened.take_if(|open| open.summary.id == id);
+                }
                 return Applied::SessionDeleted(id);
             }
             ServerEvent::SessionOpened {
@@ -169,12 +182,18 @@ impl Store {
                 messages,
                 details,
                 asks,
-            } => self.open = Some(OpenSession::new(summary, messages, details, asks, now)),
+            } => {
+                let place = match summary.parent {
+                    Some(_) => &mut self.agent,
+                    None => &mut self.open,
+                };
+                *place = Some(OpenSession::new(summary, messages, details, asks, now));
+            }
             ServerEvent::ActivityChanged { session, activity } => {
                 return self.activity_changed(session, activity, now);
             }
-            ServerEvent::SkillsRead { folder, skills } => {
-                self.skills.insert(folder, skills);
+            ServerEvent::PromptsRead { folder, prompts } => {
+                self.prompts.insert(folder, prompts);
             }
             ServerEvent::FileRead { session, file } => {
                 self.files.insert((session, file.path.clone()), file);
@@ -211,12 +230,13 @@ impl Store {
 
     fn activity_changed(&mut self, session: SessionId, activity: Activity, now: f64) -> Applied {
         let known = self.sessions.iter_mut().find(|s| s.id == session);
+        let helper = known.as_ref().is_some_and(|s| s.parent.is_some());
         let before = known.map(|s| std::mem::replace(&mut s.activity, activity));
         if let Some(open) = self.open_mut(session) {
             open.is_now(activity, now);
         }
         match activity {
-            _ if before.is_none_or(|before| before == activity) => Applied::Nothing,
+            _ if helper || before.is_none_or(|before| before == activity) => Applied::Nothing,
             Activity::Done => Applied::AnswerReady(session),
             Activity::NeedsInput => Applied::AnswerNeeded(session),
             _ => Applied::Nothing,
@@ -229,7 +249,7 @@ mod tests {
     use super::*;
     use common::{
         Ask, AskAbout, AskId, Block, FileChange, Message, MessageId, Process, ProcessId, Question,
-        Role, SessionDetails,
+        Role, SessionDetails, Subagent, SubagentKind, SubagentState,
     };
 
     fn summary(id: u64) -> SessionSummary {
@@ -240,6 +260,7 @@ mod tests {
             pinned: false,
             activity: Activity::Idle,
             workspace: None,
+            parent: None,
         }
     }
 
@@ -368,6 +389,88 @@ mod tests {
         assert!(!ready(2, Activity::Done));
     }
 
+    #[test]
+    fn an_agent_is_neither_listed_nor_announced() {
+        let mut store = Store::default();
+        let mut agent = summary(2);
+        agent.parent = Some(SessionId(1));
+        store.sessions = vec![summary(1), agent];
+        let listed: Vec<SessionId> = store.sessions_of(SessionKind::Code).map(|s| s.id).collect();
+        assert_eq!(listed, [SessionId(1)]);
+        for (id, announced) in [(1, true), (2, false)] {
+            let asks = ServerEvent::ActivityChanged {
+                session: SessionId(id),
+                activity: Activity::NeedsInput,
+            };
+            let applied = store.apply(asks, 0.0);
+            assert_eq!(matches!(applied, Applied::AnswerNeeded(_)), announced);
+        }
+    }
+
+    #[test]
+    fn the_conversation_of_an_agent_is_open_next_to_the_main_one() {
+        let mut store = Store::default();
+        opened(&mut store, vec![]);
+        let mut agent = summary(5);
+        agent.parent = Some(SessionId(1));
+        store.sessions.push(agent.clone());
+        let event = ServerEvent::SessionOpened {
+            summary: agent,
+            messages: vec![],
+            details: SessionDetails::default(),
+            asks: vec![],
+        };
+        store.apply(event, 0.0);
+        assert_eq!(store.open_id(), Some(SessionId(1)));
+        for session in [1, 5] {
+            let message = Message {
+                id: MessageId(session),
+                role: Role::Assistant,
+                blocks: vec![],
+            };
+            let session = SessionId(session);
+            store.apply(ServerEvent::MessageStarted { session, message }, 0.0);
+        }
+        let talk = store.agent.as_ref().unwrap();
+        assert_eq!((talk.summary.id, talk.messages.len()), (SessionId(5), 1));
+        assert_eq!(store.open.as_ref().unwrap().messages.len(), 1);
+        store.apply(ServerEvent::SessionDeleted(SessionId(5)), 0.0);
+        assert!(store.agent.is_none() && store.open.is_some());
+    }
+
+    #[test]
+    fn agents_at_work_come_first_then_the_newest() {
+        let agent = |id, state| {
+            Block::Agent(Subagent {
+                session: SessionId(id),
+                kind: SubagentKind::Explore,
+                title: "Look".into(),
+                model: None,
+                state,
+                doing: None,
+                steps: 0,
+                seconds: 0,
+            })
+        };
+        let (done, going) = (SubagentState::Done, SubagentState::Working);
+        let answer = |id, blocks| Message {
+            id: MessageId(id),
+            role: Role::Assistant,
+            blocks,
+        };
+        let mut store = Store::default();
+        opened(&mut store, vec![]);
+        let open = store.open.as_mut().unwrap();
+        open.messages = vec![
+            answer(1, vec![agent(2, done), agent(3, done)]),
+            answer(4, vec![agent(5, done), agent(6, going), agent(7, going)]),
+        ];
+        let order: Vec<u64> = open.agents().iter().map(|agent| agent.session.0).collect();
+        assert_eq!(order, [6, 7, 5, 3, 2]);
+        assert_eq!(open.agent(SessionId(3)).unwrap().state, done);
+        assert_eq!(open.agent(SessionId(9)), None);
+    }
+
     fn opened(store: &mut Store, asks: Vec<Ask>) {
         store.sessions = vec![summary(1), summary(2)];
         let event = ServerEvent::SessionOpened {
@@ -387,6 +490,7 @@ mod tests {
                 text: "Which one?".into(),
                 options: vec![],
             }),
+            from: None,
         };
         let mut store = Store::default();
         opened(&mut store, vec![ask(1)]);

@@ -2,13 +2,15 @@ mod models;
 mod stream;
 mod thoughts;
 mod wire;
+mod written;
 
 use common::{LimitOf, Thinking};
 use reqwest::Client;
 use serde_json::json;
 
+use crate::provider::chat_completions::written::Written;
 use crate::provider::http::{self, with_key};
-use crate::provider::{Answer, Endpoint, Failure, Heard, Question, RemoteModel};
+use crate::provider::{Answer, Endpoint, Failure, Heard, Question, RemoteModel, Thought};
 
 pub(super) use stream::Reader;
 pub(super) use wire::Request;
@@ -36,11 +38,19 @@ pub(super) async fn ask_local(
     hear: &mut (dyn FnMut(Heard) + Send),
 ) -> Result<Answer, Failure> {
     let mut request = Request::new(question);
-    if let Some(on) = question.thinking {
-        request.chat_template_kwargs = Some(json!({ "enable_thinking": on }));
-        request.reasoning_effort = (!on).then_some("none");
+    let how = match question.thought {
+        Some(Thought::Usual) => Some((json!({ "enable_thinking": true }), None)),
+        Some(Thought::Brief) => Some((json!({ "reasoning_effort": "low" }), Some("low"))),
+        Some(Thought::Off) => Some((json!({ "enable_thinking": false }), Some("none"))),
+        None => None,
+    };
+    if let Some((template, effort)) = how {
+        request.chat_template_kwargs = Some(template);
+        request.reasoning_effort = effort;
     }
-    send(http, endpoint, request, hear).await
+    let written = Written::new(question.tools, question.messages);
+    let reader = Reader::minding(written);
+    listen(http, endpoint, request, reader, hear).await
 }
 
 pub(super) async fn send(
@@ -49,9 +59,24 @@ pub(super) async fn send(
     request: Request<'_>,
     hear: &mut (dyn FnMut(Heard) + Send),
 ) -> Result<Answer, Failure> {
+    listen(http, endpoint, request, Reader::default(), hear).await
+}
+
+async fn listen(
+    http: &Client,
+    endpoint: &Endpoint,
+    request: Request<'_>,
+    mut reader: Reader<'_>,
+    hear: &mut (dyn FnMut(Heard) + Send),
+) -> Result<Answer, Failure> {
     let post = http.post(endpoint.url("chat/completions")).json(&request);
     let response = http::send(with_key(post, endpoint)).await?;
-    let mut reader = Reader::default();
     http::listen(response, LimitOf::RequestsPerDay, &mut reader, hear).await?;
-    reader.answer(request.model)
+    let heard = reader.heard();
+    let answer = reader.answer(request.model)?;
+    let last = &answer.content[heard..];
+    if !last.is_empty() {
+        hear(Heard::Text(last.to_owned()));
+    }
+    Ok(answer)
 }

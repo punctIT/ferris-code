@@ -62,7 +62,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         ui,
         "Ferris on the desktop",
         if walks {
-            "While rust-code is in the tray, Ferris walks along the bottom of your screen. Click him to open rust-code, drag him to move him."
+            "While rust-code is in the tray, Ferris walks along the bottom of your screen. Drag him to move him, double-click him to open rust-code."
         } else {
             "Needs “Keep running in the tray” from General."
         },

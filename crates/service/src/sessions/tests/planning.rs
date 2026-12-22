@@ -22,6 +22,7 @@ impl App {
         });
     }
 
+    #[track_caller]
     fn problem(&self) -> String {
         self.wait_for(|event| match event {
             ServerEvent::Error { message, .. } => Some(message),
@@ -29,6 +30,7 @@ impl App {
         })
     }
 
+    #[track_caller]
     fn details(&self, session: SessionId) -> SessionDetails {
         self.ask(ClientRequest::OpenSession(session));
         self.wait_for(|event| match event {

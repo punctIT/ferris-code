@@ -8,6 +8,10 @@ use crate::ui::theme::color;
 use crate::ui::widgets::{self, MenuRow};
 use crate::views::ViewContext;
 
+pub(super) fn width(ui: &Ui, cx: &ViewContext<'_>, with_text: bool) -> f32 {
+    widgets::picker_width(ui, true, text(cx.state.composer.mode, with_text))
+}
+
 pub(super) fn mode_picker(
     ui: &mut Ui,
     cx: &mut ViewContext<'_>,
@@ -17,9 +21,10 @@ pub(super) fn mode_picker(
     let current = cx.state.composer.mode;
     let id = ui.make_persistent_id("mode-menu");
     let open = Popup::is_id_open(ui.ctx(), id);
-    let text = if with_text { current.label() } else { "" };
+    let text = text(current, with_text);
     let label = format!("Permission mode: {} (Shift Tab)", current.label());
-    let button = widgets::picker(ui, Some(look(current)), text, &label, open);
+    let look_now = Some(look(current));
+    let button = widgets::picker(ui, look_now, text, &label, open, f32::INFINITY);
     widgets::dropdown(&button, id, place, 320.0, |ui| {
         widgets::menu_label(ui, "what the agent may do");
         for mode in PermissionMode::ALL {
@@ -36,6 +41,10 @@ pub(super) fn mode_picker(
             }
         }
     });
+}
+
+fn text(mode: PermissionMode, with_text: bool) -> &'static str {
+    if with_text { mode.label() } else { "" }
 }
 
 fn look(mode: PermissionMode) -> (Icon, Color32) {

@@ -110,6 +110,7 @@ mod tests {
             pinned: false,
             activity: Activity::Working,
             workspace: None,
+            parent: None,
         });
         becomes(&mut store, Activity::Done);
         let mut notices = Notices::default();

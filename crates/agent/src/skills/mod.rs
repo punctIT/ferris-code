@@ -5,22 +5,20 @@ mod find;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{SkillInfo, SkillOrigin};
+use common::{Origin, SkillInfo};
 
 use command::Command;
 
-use crate::markdown::shorten;
+use crate::markdown::{Shelf, catalog, shorten};
 use crate::permission::{Grants, Reach};
 use crate::workspace::{Boundary, plain};
-
-const LONGEST_NOTE: [usize; 3] = [300, 80, 0];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skill {
     pub name: String,
     pub description: String,
     pub hint: Option<String>,
-    pub origin: SkillOrigin,
+    pub origin: Origin,
     pub file: PathBuf,
     has_folder: bool,
     for_user: bool,
@@ -64,8 +62,8 @@ pub struct Skills(Vec<Skill>);
 impl Skills {
     pub fn find(project: Option<&Boundary>, home: Option<&Path>) -> Self {
         let mut skills: Vec<Skill> = Vec::new();
-        let personal = home.into_iter().flat_map(find::personal);
-        for skill in personal.chain(project.into_iter().flat_map(find::of_project)) {
+        let shelves = [home.map(Shelf::Personal), project.map(Shelf::Project)];
+        for skill in shelves.into_iter().flatten().flat_map(find::on) {
             if !skills.iter().any(|known| known.is_called(&skill.name)) {
                 skills.push(skill);
             }
@@ -111,36 +109,15 @@ impl Skills {
         self.of_model().next().is_some()
     }
 
-    fn of_model(&self) -> impl Iterator<Item = &Skill> {
+    fn of_model(&self) -> impl Iterator<Item = &Skill> + Clone {
         self.0.iter().filter(|skill| skill.for_model)
     }
 
     pub fn catalog(&self, most_bytes: usize) -> Option<String> {
-        if !self.any_for_model() {
-            return None;
-        }
-        let written = |longest| {
-            let lines = self.of_model().map(|skill| line(skill, longest));
-            lines.collect::<Vec<_>>().join("\n")
-        };
-        let whole = LONGEST_NOTE.map(written);
-        let fits = whole.iter().find(|text| text.len() <= most_bytes);
-        Some(match fits {
-            Some(text) => text.clone(),
-            None => shorten(&whole[LONGEST_NOTE.len() - 1], most_bytes),
-        })
+        let skills = self.of_model();
+        let skills = skills.map(|skill| (skill.name.as_str(), skill.description.as_str()));
+        catalog(skills, most_bytes)
     }
-}
-
-fn line(skill: &Skill, longest: usize) -> String {
-    let words: Vec<&str> = skill.description.split_whitespace().collect();
-    let words = words.join(" ");
-    if longest == 0 || words.is_empty() {
-        return format!("- {}", skill.name);
-    }
-    let cut = words.floor_char_boundary(longest);
-    let more = if cut < words.len() { "…" } else { "" };
-    format!("- {}: {}{more}", skill.name, &words[..cut])
 }
 
 #[cfg(test)]

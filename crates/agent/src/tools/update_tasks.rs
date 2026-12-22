@@ -34,8 +34,8 @@ enum State {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "Show the user your list of steps. Send the whole list each time something changes, with one active step.",
+        name: NAME.into(),
+        description: "Show the user your list of steps. Send the whole list each time something changes, with one active step.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

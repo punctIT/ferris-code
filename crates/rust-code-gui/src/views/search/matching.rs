@@ -65,6 +65,7 @@ mod tests {
             pinned: false,
             activity: Activity::Idle,
             workspace: None,
+            parent: None,
         }
     }
 

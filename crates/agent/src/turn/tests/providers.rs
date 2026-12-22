@@ -1,7 +1,7 @@
 use common::Thinking;
 
 use super::*;
-use crate::provider::Usage;
+use crate::provider::{Thought, Usage};
 
 #[test]
 fn claude_works_with_the_same_tools() {
@@ -120,11 +120,11 @@ fn claude_lists_its_models() {
     });
     model
         .set_models(Reply::status(200, &list.to_string()).header("content-type: application/json"));
-    let endpoint = task(Api::Claude, &model, Vec::new()).endpoint;
+    let endpoint = task(Api::Claude, &model, Vec::new()).model.endpoint;
     let provider = Provider::new().unwrap();
     let models = runtime().block_on(provider.models(&endpoint)).unwrap();
     assert_eq!(models.len(), 2);
-    assert_eq!(models[0].thinking, Thinking::Always);
+    assert_eq!(models[0].thinking, Thinking::Reducible);
     assert_eq!(models[1].thinking, Thinking::Optional);
     assert_eq!(models[0].name.as_deref(), Some("Claude Opus 5.6"));
     assert_eq!(models[0].context_window, Some(1_000_000));
@@ -227,7 +227,7 @@ fn a_wrong_google_key_is_told_apart_from_a_wrong_question() {
 
 #[test]
 fn thinking_is_switched_the_way_each_provider_wants() {
-    let sent = |api: Api, thinking: Option<bool>| {
+    let sent = |api: Api, thought: Option<Thought>| {
         let reply = match api {
             Api::Responses => {
                 let part = json!({ "type": "output_text", "text": "Yes" });
@@ -238,34 +238,42 @@ fn thinking_is_switched_the_way_each_provider_wants() {
             _ => Reply::answer(&["Yes"]),
         };
         let model = FakeModel::start(vec![reply]);
-        let task = Task {
-            thinking,
-            ..task(api, &model, vec![ChatMessage::user("Hi")])
-        };
+        let mut task = task(api, &model, vec![ChatMessage::user("Hi")]);
+        task.model.thought = thought;
         play(&task, &Person::default()).unwrap();
         body(&model, 0)
     };
-    let on = Some(true);
-    let off = Some(false);
+    let on = Some(Thought::Usual);
+    let brief = Some(Thought::Brief);
+    let off = Some(Thought::Off);
 
     let groq = sent(Api::Groq, on);
     assert_eq!(groq["reasoning_effort"], "medium");
     assert_eq!(groq["reasoning_format"], "parsed");
+    assert_eq!(sent(Api::Groq, brief)["reasoning_effort"], "low");
     assert_eq!(sent(Api::Groq, off)["reasoning_effort"], "none");
 
     let template = |body: Value| body["chat_template_kwargs"]["enable_thinking"].clone();
     assert_eq!(template(sent(Api::ChatCompletions, on)), true);
     assert_eq!(template(sent(Api::ChatCompletions, off)), false);
+    let less = sent(Api::ChatCompletions, brief);
+    assert_eq!(less["chat_template_kwargs"]["reasoning_effort"], "low");
+    assert_eq!(less["reasoning_effort"], "low");
 
     assert_eq!(sent(Api::Gemini, on)["reasoning_effort"], "medium");
+    assert_eq!(sent(Api::Gemini, brief)["reasoning_effort"], "low");
     assert_eq!(sent(Api::Gemini, off)["reasoning_effort"], "none");
 
     let effort = |body: Value| body["reasoning"]["effort"].clone();
     assert_eq!(effort(sent(Api::Responses, on)), "medium");
+    assert_eq!(effort(sent(Api::Responses, brief)), "low");
     assert_eq!(effort(sent(Api::Responses, off)), "none");
 
     assert_eq!(sent(Api::Claude, on)["thinking"]["type"], "adaptive");
     assert_eq!(sent(Api::Claude, off)["thinking"]["type"], "disabled");
+    let less = sent(Api::Claude, brief);
+    assert_eq!(less["output_config"]["effort"], "low");
+    assert!(less.get("thinking").is_none());
 
     for api in [
         Api::Groq,
@@ -275,7 +283,7 @@ fn thinking_is_switched_the_way_each_provider_wants() {
         Api::Claude,
     ] {
         let body = sent(api, None).to_string();
-        for word in ["reasoning", "thinking", "chat_template_kwargs"] {
+        for word in ["reasoning", "thinking", "effort", "chat_template_kwargs"] {
             assert!(!body.contains(word), "{api:?} {word}");
         }
     }

@@ -3,12 +3,14 @@ mod catalog;
 mod provider;
 mod saved;
 mod usage;
+mod wanted;
 
 use std::path::Path;
 use std::time::Instant;
 
 use agent::context::Budget;
-use agent::provider::{Endpoint, Failure, Key, RemoteModel};
+use agent::provider::{Endpoint, Failure, Key, RemoteModel, Thought};
+use agent::turn::Model;
 use common::{ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thinking};
 
 use crate::log;
@@ -16,6 +18,7 @@ use crate::providers::catalog::KNOWN;
 use crate::providers::provider::{Health, Provider};
 use crate::providers::saved::{FILE, Saved};
 pub use crate::providers::usage::Usage;
+pub use crate::providers::wanted::can_be_another;
 use crate::storage::Keys;
 use crate::storage::SavedFile;
 
@@ -27,11 +30,7 @@ pub struct Check {
 
 pub struct Chosen {
     pub kind: ProviderKind,
-    pub model: String,
-    pub endpoint: Endpoint,
-    pub budget: Budget,
-    pub longest_answer: Option<u32>,
-    pub thinking: Option<bool>,
+    pub model: Model,
 }
 
 pub struct Providers {
@@ -105,6 +104,13 @@ impl Providers {
         self.get(kind).map_or("The provider", |p| p.known.name)
     }
 
+    pub fn short_name(&self, kind: ProviderKind, model: &str) -> Option<String> {
+        let p = self.get(kind)?;
+        let id = format!("{}/{model}", p.known.slug);
+        let known = p.models().find(|model| model.id == id)?;
+        Some(known.short)
+    }
+
     pub fn choose(&self, id: &str, thinking: bool) -> Option<Chosen> {
         self.list.iter().find_map(|p| {
             let id = id.strip_prefix(p.known.slug)?.strip_prefix('/')?;
@@ -112,11 +118,14 @@ impl Providers {
             let limit = model.tokens_per_minute.or(p.known.first_limit);
             p.usable().then(|| Chosen {
                 kind: p.known.kind,
-                model: model.id.clone(),
-                endpoint: p.endpoint(),
-                budget: Budget::new(model.context_window, limit),
-                longest_answer: model.longest_answer,
-                thinking: (model.thinking == Thinking::Optional).then_some(thinking),
+                model: Model {
+                    endpoint: p.endpoint(),
+                    name: model.id.clone(),
+                    budget: Budget::new(model.context_window, limit),
+                    tokens_per_minute: limit.map(u64::from),
+                    longest_answer: model.longest_answer,
+                    thought: thought(model.thinking, thinking),
+                },
             })
         })
     }
@@ -247,6 +256,15 @@ impl Providers {
         if let Some(p) = self.get_mut(kind) {
             p.failed(&Failure::KeyRejected);
         }
+    }
+}
+
+fn thought(thinking: Thinking, wanted: bool) -> Option<Thought> {
+    match (thinking, wanted) {
+        (Thinking::Optional, true) => Some(Thought::Usual),
+        (Thinking::Optional, false) => Some(Thought::Off),
+        (Thinking::Reducible, false) => Some(Thought::Brief),
+        _ => None,
     }
 }
 

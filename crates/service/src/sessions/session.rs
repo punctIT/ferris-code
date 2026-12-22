@@ -1,12 +1,13 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use agent::provider::ChatMessage;
 use agent::tools::Kit;
 use common::{
-    Activity, Ask, Block, ChangedBy, Message, MessageId, ProviderKind, Role, SessionDetails,
-    SessionId, SessionSummary,
+    Activity, Ask, Block, ChangedBy, HowToAnswer, Message, MessageId, ProviderKind, Role,
+    SessionDetails, SessionId, SessionSummary,
 };
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 use tokio::task::AbortHandle;
 
 use crate::sessions::archive::{Header, Talk};
@@ -20,13 +21,25 @@ pub struct Run {
     pub provider: ProviderKind,
     pub model: String,
     pub most_tokens: u32,
+    pub how: HowToAnswer,
     pub message: Option<MessageId>,
     pub history: Vec<ChatMessage>,
     pub unsaid: String,
     pub settled: usize,
     pub tool: Option<usize>,
     pub asks: Vec<(Ask, Answered)>,
-    pub task: AbortHandle,
+    pub task: Option<AbortHandle>,
+    pub stop: Arc<Notify>,
+    pub began: Option<Instant>,
+}
+
+impl Run {
+    pub fn stop(&self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+        self.stop.notify_one();
+    }
 }
 
 pub struct Session {
@@ -47,6 +60,7 @@ impl Session {
                 pinned: header.pinned,
                 activity: Activity::Idle,
                 workspace: header.workspace,
+                parent: header.parent,
             },
             talk,
             run: None,
@@ -64,6 +78,7 @@ impl Session {
         } = self.summary.clone();
         let mut header = Header::new(kind, title, workspace);
         header.pinned = self.summary.pinned;
+        header.parent = self.summary.parent;
         header
     }
 
@@ -83,6 +98,9 @@ impl Session {
     }
 
     fn changed_by(&self) -> Vec<ChangedBy> {
+        if self.summary.parent.is_some() {
+            return Vec::new();
+        }
         let turns = self.kit.journal.turns().into_iter();
         turns
             .map(|(turn, files)| ChangedBy {
@@ -90,11 +108,6 @@ impl Session {
                 files,
             })
             .collect()
-    }
-
-    pub fn asks(&self) -> Vec<Ask> {
-        let asks = self.run.iter().flat_map(|run| &run.asks);
-        asks.map(|(ask, _)| ask.clone()).collect()
     }
 
     pub fn messages(&self) -> Vec<Message> {

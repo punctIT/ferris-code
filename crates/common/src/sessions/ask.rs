@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{PermissionMode, ToolKind, ToolOutput};
+use crate::{PermissionMode, SessionId, ToolKind, ToolOutput};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct AskId(pub u64);
@@ -9,6 +9,13 @@ pub struct AskId(pub u64);
 pub struct Ask {
     pub id: AskId,
     pub about: AskAbout,
+    pub from: Option<AskedBy>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedBy {
+    pub session: SessionId,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +56,8 @@ pub enum Concern {
     MayHoldSecrets,
     ChangesFiles,
     RunsCommand,
+    StartsServer,
+    UsesServer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

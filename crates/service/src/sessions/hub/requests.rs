@@ -41,7 +41,7 @@ impl Hub {
                 self.trust.add(Path::new(&path));
                 self.read_folder(app, path);
             }
-            ClientRequest::ReadSkills(folder) => self.read_skills(app, folder),
+            ClientRequest::ReadPrompts(folder) => self.read_prompts(app, folder),
             ClientRequest::ReadFile { session, path } => self.read_file(app, session, path),
             ClientRequest::UpdateProvider(update) => {
                 match self.providers.update(update) {

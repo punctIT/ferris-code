@@ -1,8 +1,11 @@
 use std::path::Path;
 
-use common::{FolderAccess, FolderInfo, HowToAnswer, PermissionMode, Repository, Workspace};
+use common::{
+    AgentInfo, AgentModels, FolderAccess, FolderInfo, HowToAnswer, PermissionMode, Repository,
+    Workspace, in_a_name,
+};
 
-use crate::state::commands::CommandList;
+use crate::state::suggestions::SuggestionList;
 
 const RECENT: usize = 5;
 
@@ -28,12 +31,13 @@ pub struct ComposerState {
     pub favourite_model: String,
     pub mode: PermissionMode,
     pub without_thinking: bool,
+    pub agents: AgentModels,
     pub workspace: Option<Workspace>,
     pub opening: Option<Workspace>,
     pub branches: Vec<String>,
     pub recent: Vec<String>,
     pub attachments: Vec<String>,
-    pub commands: CommandList,
+    pub suggestions: SuggestionList,
 }
 
 impl ComposerState {
@@ -42,6 +46,7 @@ impl ComposerState {
             model: self.model.clone(),
             mode: self.mode,
             thinking: !self.without_thinking,
+            agents: self.agents.clone(),
         }
     }
 
@@ -96,6 +101,24 @@ impl ComposerState {
         self.recent = folders.iter().take(RECENT).cloned().collect();
     }
 
+    pub fn name_agent(&mut self, name: &str, known: &[AgentInfo]) {
+        let mut place = self.suggestions.place.clone();
+        let Some(after) = self.text.get(place.end..) else {
+            return;
+        };
+        let rest = after.find(|c| !in_a_name(c)).unwrap_or(after.len());
+        let word = self.text[place.start + 1..place.end + rest].to_lowercase();
+        let mut names = known.iter().map(|agent| agent.kind.name().to_lowercase());
+        if names.any(|name| name.contains(&word)) {
+            place.end += rest;
+        }
+        let spaced = self.text[place.end..].starts_with(' ');
+        let written = format!("@{name}{}", if spaced { "" } else { " " });
+        let end = place.start + written.len() + usize::from(spaced);
+        self.text.replace_range(place, &written);
+        self.suggestions.cursor = Some(self.text[..end].chars().count());
+    }
+
     pub fn attach(&mut self, path: String) {
         if !self.attachments.contains(&path) {
             self.attachments.push(path);
@@ -136,7 +159,10 @@ fn mention(path: &str, folder: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use common::{Abilities, Origin, SubagentKind};
+
     use super::*;
+    use crate::state::suggestions::Typed;
 
     #[test]
     fn attachments_become_mentions() {
@@ -153,6 +179,35 @@ mod tests {
         );
         assert!(composer.is_empty());
         assert_eq!(composer.take_message(None), None);
+    }
+
+    #[test]
+    fn an_agent_is_named_where_the_cursor_is() {
+        let known = ["explore", "reviewer"].map(|name| AgentInfo {
+            kind: SubagentKind::Own(name.into()),
+            description: String::new(),
+            can: Abilities::default(),
+            model: None,
+            origin: Origin::Project,
+            file: None,
+        });
+        for (before, cursor, after, then) in [
+            ("@rev", 4, "@reviewer ", 10),
+            ("Țap, ask @re now", 12, "Țap, ask @reviewer now", 19),
+            ("@re\nnow", 1, "@reviewer \nnow", 10),
+            ("ask @renow", 7, "ask @reviewer now", 14),
+            ("@explore now", 2, "@reviewer now", 10),
+        ] {
+            let mut composer = ComposerState {
+                text: before.into(),
+                ..Default::default()
+            };
+            let typed = Typed::at(before, Some(cursor)).unwrap();
+            composer.suggestions.follow(&typed, 1);
+            composer.name_agent("reviewer", &known);
+            assert_eq!(composer.text, after);
+            assert_eq!(composer.suggestions.cursor, Some(then));
+        }
     }
 
     #[test]

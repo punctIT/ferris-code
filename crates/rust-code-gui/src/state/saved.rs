@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use common::AgentModels;
 use serde::{Deserialize, Serialize};
 
 use crate::state::panels::{DETAILS, PREVIEW, PanelSize, SIDEBAR};
@@ -16,6 +17,7 @@ pub struct Saved {
     recent_folders: Vec<String>,
     model: String,
     thinking: bool,
+    agent_models: AgentModels,
     panels: Widths,
     preferences: Prefs,
 }
@@ -58,6 +60,7 @@ impl Saved {
                 .collect(),
             model: state.composer.favourite_model.clone(),
             thinking: !state.composer.without_thinking,
+            agent_models: state.composer.agents.clone(),
             panels: Widths {
                 sidebar: state.sidebar.width.round() as u32,
                 details: state.details.width.round() as u32,
@@ -76,6 +79,7 @@ impl Saved {
         state.composer.remember(&self.recent_folders);
         state.composer.favourite_model.clone_from(&self.model);
         state.composer.without_thinking = !self.thinking;
+        state.composer.agents.clone_from(&self.agent_models);
     }
 
     pub fn zoom(&self) -> f32 {
@@ -102,6 +106,7 @@ mod tests {
         before.sidebar.width = 333.4;
         before.composer.favourite_model = "groq/fast".into();
         before.composer.without_thinking = true;
+        before.composer.agents.explore = Some("google/neon".into());
         before
             .composer
             .remember(&[folder.clone(), "~/sample".into()]);
@@ -116,6 +121,7 @@ mod tests {
         assert_eq!(after.composer.recent, [folder]);
         assert_eq!(after.composer.favourite_model, "groq/fast");
         assert!(after.composer.without_thinking);
+        assert_eq!(after.composer.agents, before.composer.agents);
         assert_eq!(saved.zoom(), 1.25);
         assert_eq!(Saved::of(&after, saved.zoom()), saved);
     }

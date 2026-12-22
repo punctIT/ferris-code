@@ -13,10 +13,9 @@ fn long_talk() -> Vec<ChatMessage> {
 }
 
 fn small_task(model: &FakeModel, history: Vec<ChatMessage>) -> Task {
-    Task {
-        budget: Budget { most: 2000 },
-        ..task(Api::ChatCompletions, model, history)
-    }
+    let mut task = task(Api::ChatCompletions, model, history);
+    task.model.budget = Budget { most: 2000 };
+    task
 }
 
 fn said(person: &Person) -> Vec<ChatMessage> {

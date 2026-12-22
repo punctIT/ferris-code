@@ -1,9 +1,8 @@
 mod reading;
 
-use std::fs;
 use std::path::Path;
 
-use crate::markdown::{FrontMatter, shorten};
+use crate::markdown::{FrontMatter, Shelf, shorten};
 use crate::rules::reading::{Source, whole};
 use crate::workspace::Boundary;
 
@@ -40,17 +39,18 @@ impl Rules {
         let mut room = (most_tokens as usize / 4).clamp(LEAST, MOST);
         let mut rules = Self::default();
         if let Some(boundary) = project {
-            rules.read_project(&Source::new(boundary), &mut room);
+            rules.read_project(boundary, &mut room);
         }
         rules.personal = home.and_then(|home| personal(home, &mut room));
         rules
     }
 
-    fn read_project(&mut self, source: &Source<'_>, room: &mut usize) {
+    fn read_project(&mut self, boundary: &Boundary, room: &mut usize) {
+        let source = &Source::new(boundary);
         let main = MAIN.iter().find_map(|file| rule(source, file, room));
         self.project.extend(main);
         self.project.extend(rule(source, LOCAL, room));
-        for file in files(source, FOLDER, DEEPEST) {
+        for file in Shelf::Project(boundary).pages(FOLDER, DEEPEST, MOST_FILES) {
             let Some(text) = source.read(&file) else {
                 continue;
             };
@@ -108,28 +108,6 @@ fn personal(home: &Path, room: &mut usize) -> Option<Rule> {
         let boundary = Boundary::new(&home.join(folder)).ok()?;
         rule(&Source::new(&boundary), file, room)
     })
-}
-
-fn files(source: &Source<'_>, folder: &str, depth: usize) -> Vec<String> {
-    let entries = source
-        .place(folder)
-        .and_then(|path| fs::read_dir(path).ok());
-    let entries = entries.into_iter().flatten().flatten().take(MOST_FILES);
-    let mut names: Vec<String> = entries
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .collect();
-    names.sort();
-    let mut found = Vec::new();
-    for name in names {
-        let path = format!("{folder}/{name}");
-        if name.ends_with(".md") {
-            found.push(path);
-        } else if depth > 1 {
-            found.extend(files(source, &path, depth - 1));
-        }
-    }
-    found.truncate(MOST_FILES);
-    found
 }
 
 #[cfg(test)]

@@ -1,29 +1,26 @@
 mod attachments;
-mod commands;
+mod footer;
 mod mode_picker;
 mod model_picker;
+mod suggestions;
 mod thinking;
 mod workspace_menu;
 
 use eframe::egui::{
-    Align, Align2, CursorIcon, Frame, Id, Key, Layout, Margin, Modifiers, Rect, RectAlign,
-    RichText, Role, Sense, Shadow, Stroke, TextEdit, Ui, Vec2, WidgetInfo,
-    text::{CCursor, CCursorRange},
+    Align2, EventFilter, Frame, Id, Key, Margin, Modifiers, Rect, RichText, Role, Shadow, Stroke,
+    TextBuffer, TextEdit, Ui, WidgetInfo,
+    text::{CCursor, CCursorRange, LayoutJob, TextFormat},
 };
 
-use common::{SessionKind, Workspace};
+use common::{Prompts, SessionKind, Workspace, mentions};
 
 use crate::state::Action;
-use crate::state::commands::missing_arguments;
-use crate::ui::icons::{self, Icon};
+use crate::state::suggestions::missing_words;
 use crate::ui::theme::{self, color};
 use crate::views::ViewContext;
-use crate::views::composer::mode_picker::mode_picker;
-use crate::views::composer::model_picker::model_picker;
-use crate::views::composer::thinking::thinking;
-use crate::views::composer::workspace_menu::Chip;
+use crate::views::composer::footer::footer;
 
-const FOLDER_SHARE: f32 = 0.6;
+const TEXT: f32 = 15.0;
 
 pub struct Options<'a> {
     pub kind: SessionKind,
@@ -37,11 +34,14 @@ pub struct Options<'a> {
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
     let id = ui.make_persistent_id("composer-input");
     let focused = ui.memory(|m| m.has_focus(id));
-    let entries = commands::entries(cx, focused);
-    commands::keys(ui, cx, &entries);
+    let state = TextEdit::load_state(ui.ctx(), id).filter(|_| focused);
+    let cursor = state.and_then(|state| state.cursor.char_range());
+    let cursor = cursor.map(|range| range.primary.index.0);
+    let entries = suggestions::entries(cx, focused, cursor);
+    suggestions::keys(ui, cx, &entries);
     let placeholder = match opts.kind {
-        SessionKind::Code => "Ask rust-code to build, fix or explain something…",
-        SessionKind::Chat => "Reply to rust-code…",
+        SessionKind::Code => "Describe what to build, fix or explain…",
+        SessionKind::Chat => "Write a message…",
     };
     let rect = Frame::new()
         .fill(color::surface())
@@ -67,7 +67,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
         })
         .response
         .rect;
-    commands::list(ui, cx, &entries, rect, opts.menu_down);
+    suggestions::list(ui, cx, &entries, rect, opts.menu_down);
     rect
 }
 
@@ -81,119 +81,96 @@ fn input(ui: &mut Ui, cx: &mut ViewContext<'_>, id: Id, placeholder: &str, opts:
     if focused && ui.input_mut(|i| i.consume_key(send, Key::Enter)) && !opts.busy {
         cx.act(Action::Send);
     }
+    let prompts = cx.store.prompts(cx.state.folder(cx.store));
+    let scope = cx.state.scope(cx.store);
+    let known = scope.in_folder.then_some(prompts);
+    let mut layouter = |ui: &Ui, text: &dyn TextBuffer, width: f32| {
+        let job = colored(text.as_str(), known, width);
+        ui.fonts_mut(|fonts| fonts.layout_job(job))
+    };
     let mut output = TextEdit::multiline(&mut cx.state.composer.text)
         .id(id)
         .frame(Frame::NONE)
         .margin(Margin::symmetric(4, 2))
         .hint_text(RichText::new(placeholder).color(color::muted()))
-        .font(theme::sans(15.0))
+        .font(theme::sans(TEXT))
         .text_color(color::text())
+        .layouter(&mut layouter)
         .desired_rows(opts.rows)
         .desired_width(f32::INFINITY)
-        .lock_focus(true)
+        .event_filter(EventFilter {
+            tab: true,
+            horizontal_arrows: true,
+            vertical_arrows: true,
+            escape: true,
+        })
         .show(ui);
     let end = CCursor::new(cx.state.composer.text.chars().count());
-    if std::mem::take(&mut cx.state.composer.commands.completed) {
-        let range = Some(CCursorRange::one(end));
+    if let Some(cursor) = cx.state.composer.suggestions.cursor.take() {
+        let range = Some(CCursorRange::one(CCursor::new(cursor)));
         output.state.cursor.set_char_range(range);
         output.state.clone().store(ui.ctx(), id);
     }
-    let skills = cx.store.skills(cx.state.folder(cx.store));
-    if let Some(hint) = missing_arguments(&cx.state.composer.text, skills) {
+    if let Some(hint) = missing_words(&cx.state.composer.text, prompts, scope) {
         let place = output.galley.pos_from_cursor(end);
         let at = output.galley_pos + place.left_top().to_vec2();
-        let font = theme::sans(15.0);
+        let font = theme::sans(TEXT);
         ui.painter()
             .text(at, Align2::LEFT_TOP, hint, font, color::muted());
     }
     let resp = output.response.response;
-    resp.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Message rust-code"));
+    resp.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Message"));
     if !ui.memory(|m| m.focused().is_some()) && !resp.lost_focus() {
         resp.request_focus();
     }
 }
 
-fn footer(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: &Options<'_>) {
-    let width = ui.available_width();
-    let (left, right) = if opts.menu_down {
-        (RectAlign::BOTTOM_START, RectAlign::BOTTOM_END)
-    } else {
-        (RectAlign::TOP_START, RectAlign::TOP_END)
-    };
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        if width >= 300.0 {
-            attachments::add_button(ui, cx, left);
+fn colored(text: &str, known: Option<&Prompts>, width: f32) -> LayoutJob {
+    let plain = TextFormat::simple(theme::sans(TEXT), color::text());
+    let agent = TextFormat::simple(theme::sans(TEXT), color::accent_text());
+    let agents = known.map_or(&[][..], |prompts| &prompts.agents);
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = width;
+    let mut from = 0;
+    for mention in mentions(text) {
+        if agents.iter().any(|agent| agent.is_called(mention.name)) {
+            job.append(&text[from..mention.at], 0.0, plain.clone());
+            job.append(&text[mention.at..mention.end()], 0.0, agent.clone());
+            from = mention.end();
         }
-        if let Some(workspace) = opts.workspace.filter(|_| width >= 520.0) {
-            let branch = workspace.branch.as_ref().filter(|_| width >= 620.0);
-            let room = width - 410.0;
-            let mut chip = Chip {
-                workspace,
-                fixed: opts.fixed_workspace,
-                place: left,
-                max_width: if branch.is_some() {
-                    room * FOLDER_SHARE
-                } else {
-                    room
-                },
-            };
-            chip.folder(ui, cx);
-            if let Some(branch) = branch {
-                chip.max_width = room - chip.max_width;
-                chip.branch(ui, cx, branch);
-            }
-        }
-
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            send_button(ui, cx, opts.busy);
-            ui.add_space(4.0);
-            model_picker(ui, cx, right);
-            thinking(ui, cx);
-            if opts.kind == SessionKind::Code {
-                mode_picker(ui, cx, right, width >= 420.0);
-            }
-        });
-    });
+    }
+    job.append(&text[from..], 0.0, plain);
+    job
 }
 
-fn send_button(ui: &mut Ui, cx: &mut ViewContext<'_>, busy: bool) {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
-    let online = cx.store.online();
-    let empty = cx.state.composer.is_empty() || !online;
-    let label = if busy {
-        "Stop (Esc)"
-    } else if online {
-        "Send (Enter)"
-    } else {
-        "Service unavailable"
-    };
-    resp.widget_info(|| WidgetInfo::labeled(Role::Button, busy || !empty, label));
-    let fill = if busy || !empty {
-        if resp.hovered() {
-            color::accent_hover()
-        } else {
-            color::accent()
-        }
-    } else {
-        color::accent().gamma_multiply(0.45)
-    };
-    ui.painter().rect_filled(rect, 9, fill);
-    let icon = if busy { Icon::Stop } else { Icon::ArrowUp };
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(rect.center(), Vec2::splat(17.0)),
-        icon,
-        color::on_accent(),
-    );
-    let resp = resp
-        .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(label);
-    if resp.clicked() {
-        cx.act(if busy {
-            Action::Interrupt
-        } else {
-            Action::Send
-        });
+#[cfg(test)]
+mod tests {
+    use common::{Abilities, AgentInfo, Origin, SubagentKind};
+
+    use super::*;
+
+    #[test]
+    fn known_agents_stand_out_in_the_text() {
+        let prompts = Prompts {
+            skills: Vec::new(),
+            agents: vec![AgentInfo {
+                kind: SubagentKind::Explore,
+                description: String::new(),
+                can: Abilities::default(),
+                model: None,
+                origin: Origin::BuiltIn,
+                file: None,
+            }],
+        };
+        let parts = |known| {
+            let job = colored("ask @explore, not @nobody", known, 200.0);
+            let texts = job.sections.iter();
+            let texts = texts.map(|section| {
+                job.text[section.byte_range.start.0..section.byte_range.end.0].to_owned()
+            });
+            texts.collect::<Vec<_>>()
+        };
+        assert_eq!(parts(Some(&prompts)), ["ask ", "@explore", ", not @nobody"]);
+        assert_eq!(parts(None), ["ask @explore, not @nobody"]);
     }
 }

@@ -2,10 +2,10 @@ mod talk;
 
 use anthropic::error::ApiErrorKind;
 use anthropic::types::beta::messages::{
-    BetaCacheControl, BetaContentBlockStartEventContentBlock, BetaFallbacksParam, BetaMessage,
-    BetaMessageStreamEvent, BetaStopReason, BetaThinkingConfigAdaptive,
-    BetaThinkingConfigBetweenTools, BetaThinkingConfigDisabled, BetaThinkingConfigParam,
-    MessageCreateParams,
+    BetaCacheControl, BetaContentBlockStartEventContentBlock, BetaEffortLevel, BetaFallbacksParam,
+    BetaMessage, BetaMessageStreamEvent, BetaOutputConfig, BetaStopReason,
+    BetaThinkingConfigAdaptive, BetaThinkingConfigBetweenTools, BetaThinkingConfigDisabled,
+    BetaThinkingConfigParam, MessageCreateParams,
 };
 use anthropic::types::models::{CapabilitySupport, ModelInfo, ModelInfoLifecycle, ModelListParams};
 use anthropic::{CallError, Client, StreamError};
@@ -13,7 +13,7 @@ use common::{LimitOf, Thinking};
 
 use crate::provider::claude::talk::Talk;
 use crate::provider::{
-    Answer, Call, Endpoint, Failure, Heard, Question, RemoteModel, Usage, limits,
+    Answer, Call, Endpoint, Failure, Heard, Question, RemoteModel, Thought, Usage, limits,
 };
 
 const LONGEST_ANSWER: u32 = 64_000;
@@ -76,23 +76,34 @@ fn thinking(model: &ModelInfo) -> Thinking {
     };
     let types = &can.types;
     let offered = |kind: &Option<CapabilitySupport>| kind.as_ref().is_some_and(|k| k.supported);
+    let brief = model
+        .capabilities
+        .as_ref()
+        .is_some_and(|can| can.effort.low.supported);
     if !can.supported || !types.adaptive.supported {
         Thinking::Never
     } else if offered(&types.disabled) || offered(&types.between_tools) {
         Thinking::Optional
+    } else if brief {
+        Thinking::Reducible
     } else {
         Thinking::Always
     }
 }
 
-fn thoughts(model: &str, on: bool) -> BetaThinkingConfigParam {
-    if on {
-        BetaThinkingConfigParam::Adaptive(BetaThinkingConfigAdaptive::new())
-    } else if model.starts_with(QUIET_BETWEEN_TOOLS) {
-        BetaThinkingConfigParam::BetweenTools(BetaThinkingConfigBetweenTools::new())
-    } else {
-        BetaThinkingConfigParam::Disabled(BetaThinkingConfigDisabled::new())
-    }
+fn think(request: MessageCreateParams, model: &str, thought: Thought) -> MessageCreateParams {
+    let how = match thought {
+        Thought::Brief => {
+            let effort = BetaOutputConfig::new().effort(BetaEffortLevel::Low);
+            return request.output_config(effort);
+        }
+        Thought::Usual => BetaThinkingConfigParam::Adaptive(BetaThinkingConfigAdaptive::new()),
+        Thought::Off if model.starts_with(QUIET_BETWEEN_TOOLS) => {
+            BetaThinkingConfigParam::BetweenTools(BetaThinkingConfigBetweenTools::new())
+        }
+        Thought::Off => BetaThinkingConfigParam::Disabled(BetaThinkingConfigDisabled::new()),
+    };
+    request.thinking(how)
 }
 
 fn request(question: &Question<'_>, talk: &Talk) -> Result<MessageCreateParams, Failure> {
@@ -106,8 +117,8 @@ fn request(question: &Question<'_>, talk: &Talk) -> Result<MessageCreateParams, 
     if !question.tools.is_empty() {
         request = request.tools(talk.tools()?);
     }
-    if let Some(on) = question.thinking {
-        request = request.thinking(thoughts(question.model, on));
+    if let Some(thought) = question.thought {
+        request = think(request, question.model, thought);
     }
     if WITH_FALLBACK.contains(&question.model) {
         request = request

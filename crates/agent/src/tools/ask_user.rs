@@ -19,8 +19,8 @@ pub struct Input {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "Ask the user something only they can decide. The user can always write another answer.",
+        name: NAME.into(),
+        description: "Ask the user something only they can decide. The user can always write another answer.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

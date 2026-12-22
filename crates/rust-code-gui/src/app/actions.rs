@@ -3,9 +3,9 @@ use eframe::egui;
 use common::{AskId, AskReply, ClientRequest, PermissionMode, SessionId, SessionKind};
 
 use crate::app::RustCodeApp;
-use crate::app::panels::details_have_room;
+use crate::app::panels::details_shown;
 use crate::platform::file_manager;
-use crate::state::{Action, Dialog, PreviewKind, PreviewTab, SettingsPage, View};
+use crate::state::{Action, Dialog, PreviewKind, PreviewTab, View};
 
 impl RustCodeApp {
     pub(super) fn open_session(&mut self, id: SessionId) {
@@ -16,6 +16,15 @@ impl RustCodeApp {
             self.state.kind = s.kind;
         }
         self.state.navigate(View::Session(id));
+    }
+
+    pub(super) fn open_the_shown_agent(&mut self) {
+        let session = self.code_session().filter(|_| self.store.online());
+        let shown = session.and_then(|session| self.state.preview.agent_of(session));
+        if let Some(agent) = shown.filter(|_| self.agent_asked_for != shown) {
+            self.agent_asked_for = shown;
+            self.connection.send(ClientRequest::OpenSession(agent));
+        }
     }
 
     pub(super) fn send_prompt(&self, session: SessionId, text: String) {
@@ -72,10 +81,9 @@ impl RustCodeApp {
                 Action::ToggleSidebar => self.state.sidebar.open = !self.state.sidebar.open,
                 Action::ToggleDetails => {
                     let window = ctx.content_rect().width();
-                    let shown = self.state.details.open
-                        && details_have_room(window, &self.state, self.preview_shown());
+                    let shown = details_shown(window, &self.state, self.preview_shown());
                     self.state.details.open = !shown;
-                    if self.state.details.open && !self.both_fit(ctx) {
+                    if !shown && !details_shown(window, &self.state, self.preview_shown()) {
                         self.state.preview.open = false;
                     }
                 }
@@ -92,9 +100,6 @@ impl RustCodeApp {
                     } else {
                         preview.open = !preview.open;
                     }
-                    if self.state.preview.open && !self.both_fit(ctx) {
-                        self.state.details.open = false;
-                    }
                 }
                 Action::OpenPreview(kind) => {
                     let Some(session) = self.code_session() else {
@@ -107,15 +112,16 @@ impl RustCodeApp {
                         });
                     }
                     self.state.preview.show(PreviewTab { session, kind });
-                    if !self.both_fit(ctx) {
-                        self.state.details.open = false;
-                    }
                 }
                 Action::ClosePreview(tab) => self.state.preview.close(&tab),
                 Action::StopProcess(process) => {
                     if let Some(session) = self.code_session() {
                         self.request(ClientRequest::StopProcess { session, process });
                     }
+                }
+                Action::StopAgent(id) => self.request(ClientRequest::Interrupt(id)),
+                Action::SetAgentModel { kind, model } => {
+                    self.state.composer.agents.set(kind, model);
                 }
                 Action::AskToUndo(message) => {
                     let open = self.store.open.as_ref();
@@ -142,8 +148,8 @@ impl RustCodeApp {
                         settings.page = page;
                         settings.edit(None, "");
                     }
-                    if self.state.settings.page == SettingsPage::Skills {
-                        self.read_skills();
+                    if self.state.settings.page.shows_prompts() {
+                        self.read_prompts();
                     }
                 }
                 Action::SetZoom(zoom) => ctx.set_zoom_factor(zoom),
@@ -168,7 +174,7 @@ impl RustCodeApp {
                     let action = self.action_of(command);
                     self.handle(ctx, action.into_iter().collect());
                 }
-                Action::ReadSkills => self.read_skills(),
+                Action::ReadPrompts => self.read_prompts(),
                 Action::ReadUsage => self.connection.send(ClientRequest::ReadUsage),
                 Action::Compact(session) => self.compact(session),
                 Action::Interrupt => {

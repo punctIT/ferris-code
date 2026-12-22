@@ -142,9 +142,9 @@ fn a_command_starts_a_skill() {
     app.connect(&model);
     let project = folder.path().join("app");
     let list = |folder: Option<String>| {
-        app.ask(ClientRequest::ReadSkills(folder));
+        app.ask(ClientRequest::ReadPrompts(folder));
         app.wait_for(|event| match event {
-            ServerEvent::SkillsRead { skills, .. } => Some(skills),
+            ServerEvent::PromptsRead { prompts, .. } => Some(prompts.skills),
             _ => None,
         })
     };

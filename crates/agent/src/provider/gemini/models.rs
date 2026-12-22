@@ -57,6 +57,8 @@ pub(super) fn read(body: &[u8]) -> Result<Vec<RemoteModel>, Failure> {
 fn thinking(id: &str, thinks: bool) -> Thinking {
     if id.starts_with(CAN_STOP_THINKING) {
         Thinking::Optional
+    } else if thinks && id.starts_with("gemini-") {
+        Thinking::Reducible
     } else if thinks {
         Thinking::Always
     } else {
@@ -86,11 +88,12 @@ mod tests {
         assert_eq!(models[1].name.as_deref(), Some("Gemini 3.8 Flash"));
         assert_eq!(models[1].context_window, Some(1_048_576));
         assert_eq!(models[1].longest_answer, Some(65_536));
-        assert_eq!(models[1].thinking, Thinking::Always);
+        assert_eq!(models[1].thinking, Thinking::Reducible);
         assert_eq!(models[0].thinking, Thinking::Never);
         let flash = thinking("gemini-2.5-flash-lite", true);
         assert_eq!(flash, Thinking::Optional);
-        assert_eq!(thinking("gemini-2.5-pro", true), Thinking::Always);
+        assert_eq!(thinking("gemini-2.5-pro", true), Thinking::Reducible);
+        assert_eq!(thinking("gemma-4-31b-it", true), Thinking::Always);
         assert!(matches!(read(b"<html>"), Err(Failure::Refused(_))));
     }
 }

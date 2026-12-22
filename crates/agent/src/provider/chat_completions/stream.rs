@@ -4,21 +4,23 @@ use serde_json::Value;
 
 use crate::provider::chat_completions::thoughts::Filter;
 use crate::provider::chat_completions::wire::{CallDelta, Chunk};
+use crate::provider::chat_completions::written::Written;
 use crate::provider::events::Events;
 use crate::provider::{Answer, Call, Failure, Original, http};
 
 #[derive(Default)]
-pub(in crate::provider) struct Reader {
+pub(in crate::provider) struct Reader<'a> {
     events: Events,
     answer: Answer,
     thoughts: Filter,
+    written: Written<'a>,
     places: Vec<usize>,
     extras: Vec<Value>,
     finished: bool,
     over: bool,
 }
 
-impl http::Reader for Reader {
+impl http::Reader for Reader<'_> {
     fn is_over(&self) -> bool {
         self.over
     }
@@ -32,12 +34,28 @@ impl http::Reader for Reader {
     }
 }
 
-impl Reader {
+impl<'a> Reader<'a> {
+    pub(super) fn minding(written: Written<'a>) -> Self {
+        Self {
+            written,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn heard(&self) -> usize {
+        self.answer.content.len()
+    }
+
     pub(in crate::provider) fn answer(mut self, model: &str) -> Result<Answer, Failure> {
         if !self.finished {
             return Err(Failure::Cut);
         }
-        self.answer.content += &self.thoughts.left_over();
+        let last = self.thoughts.left_over();
+        self.answer.content += &self.written.text_in(&last);
+        if self.answer.calls.is_empty() && !self.answer.cut_short {
+            self.answer.calls = self.written.calls();
+        }
+        self.answer.content += &self.written.left_over();
         if self.answer.cut_short {
             self.answer.calls.clear();
         } else if self.extras.iter().any(|extra| !extra.is_null()) {
@@ -71,7 +89,8 @@ impl Reader {
         }
         if let Some(choice) = chunk.choices.into_iter().next() {
             let content = choice.delta.content.unwrap_or_default();
-            self.answer.content += &self.thoughts.answer_in(&content);
+            let content = self.thoughts.answer_in(&content);
+            self.answer.content += &self.written.text_in(&content);
             for delta in choice.delta.tool_calls.into_iter().flatten() {
                 self.call(delta);
             }

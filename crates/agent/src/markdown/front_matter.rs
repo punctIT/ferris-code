@@ -56,6 +56,11 @@ impl FrontMatter {
         (!text.is_empty()).then_some(text)
     }
 
+    pub fn has(&self, name: &str) -> bool {
+        let field = self.0.get(name);
+        field.is_some_and(|field| *field != Field::Text(String::new()))
+    }
+
     pub fn list(&self, name: &str, between: impl Fn(char) -> bool) -> Vec<String> {
         let items = match self.0.get(name) {
             None => Vec::new(),
@@ -188,6 +193,9 @@ Look at it.
         assert!(!head.flag("user-invocable", true));
         assert!(head.flag("missing", true));
         assert_eq!(head.text("author"), None);
+        assert!(head.has("paths") && head.has("note") && !head.has("author"));
+        let (empty, _) = FrontMatter::split("---\nnothing:\nnone: []\n---\n");
+        assert!(empty.has("none") && !empty.has("nothing"));
     }
 
     #[test]

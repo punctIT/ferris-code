@@ -1,4 +1,5 @@
 mod changing;
+mod helping;
 mod managing;
 mod planning;
 mod projects;
@@ -13,9 +14,9 @@ use std::time::{Duration, Instant};
 use agent::fake::{FakeModel, Reply, TestFolder};
 use agent::turn::Pace;
 use common::{
-    Activity, Ask, AskReply, Block, ClientRequest, HowToAnswer, Message, PermissionMode,
-    ProviderKind, ProviderStatus, ProviderUpdate, Role, ServerEvent, SessionId, SessionKind,
-    ToolStatus, Welcome, Workspace,
+    Activity, AgentModels, Ask, AskReply, Block, ClientRequest, HowToAnswer, Message,
+    PermissionMode, ProviderKind, ProviderStatus, ProviderUpdate, Role, ServerEvent, SessionId,
+    SessionKind, ToolStatus, Welcome, Workspace,
 };
 
 use crate::server::Input;
@@ -37,6 +38,7 @@ fn how(mode: PermissionMode) -> HowToAnswer {
         model: MODEL.into(),
         mode,
         thinking: true,
+        agents: AgentModels::default(),
     }
 }
 
@@ -67,6 +69,7 @@ impl App {
         self.inputs.send(Input::Asked(1, request)).unwrap();
     }
 
+    #[track_caller]
     fn wait_for<T>(&self, mut found: impl FnMut(ServerEvent) -> Option<T>) -> T {
         let end = Instant::now() + PATIENCE;
         loop {
@@ -78,13 +81,18 @@ impl App {
         }
     }
 
+    #[track_caller]
     fn connect(&self, model: &FakeModel) {
         model.offer(&["fake-1", "whisper-1"]);
         self.save_key(&model.url());
-        self.wait_for(|event| match event {
-            ServerEvent::Models { models, .. } => (!models.is_empty()).then_some(()),
-            _ => None,
-        });
+        for forgotten in [true, false] {
+            self.wait_for(|event| match event {
+                ServerEvent::Models { models, .. } => {
+                    (models.is_empty() == forgotten).then_some(())
+                }
+                _ => None,
+            });
+        }
     }
 
     fn save_key(&self, url: &str) {
@@ -96,6 +104,7 @@ impl App {
         }));
     }
 
+    #[track_caller]
     fn new_session(&self) -> SessionId {
         self.ask(ClientRequest::NewSession {
             kind: SessionKind::Chat,
@@ -108,6 +117,7 @@ impl App {
         })
     }
 
+    #[track_caller]
     fn new_project(&self, folder: PathBuf) -> SessionId {
         let folder = folder.display().to_string();
         self.ask(ClientRequest::TrustFolder(folder.clone()));
@@ -125,6 +135,7 @@ impl App {
         })
     }
 
+    #[track_caller]
     fn wait_for_ask(&self) -> Ask {
         self.wait_for(|event| match event {
             ServerEvent::AskOpened { ask, .. } => Some(ask),
@@ -147,6 +158,7 @@ impl App {
         });
     }
 
+    #[track_caller]
     fn wait_until(&self, wanted: Activity) {
         self.wait_for(|event| match event {
             ServerEvent::ActivityChanged { activity, .. } => (activity == wanted).then_some(()),
@@ -154,6 +166,7 @@ impl App {
         });
     }
 
+    #[track_caller]
     fn messages(&self, session: SessionId) -> Vec<(Role, Vec<Block>)> {
         self.ask(ClientRequest::OpenSession(session));
         let messages: Vec<Message> = self.wait_for(|event| match event {

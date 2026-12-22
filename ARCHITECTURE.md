@@ -105,7 +105,12 @@ click ends in `Notices::open`; the app picks it up on its next frame and shows t
 
 Ferris on the desktop lets clicks through to the programs below until the mouse moves onto him. A click counts as
 his only if Windows says his window is the one on top at that point (`Overlay::is_on_top_at`); otherwise clicks
-meant for other programs would open the app.
+meant for other programs would open the app. For the same reason one click only makes him celebrate: it takes a double
+click to open the window. A click on his speech bubble opens the session it talks about.
+
+Besides him, the window is brought to the front by the tray, by a notice and by a second start of the program.
+The second one asks through a pipe (`platform/single_instance.rs`) and has to send `SHOW`; other programs that only look
+at the pipes of the computer don't open anything.
 
 A minimized window doesn't run `App::ui`, so `shell` asks for one frame with `RequestPaintWhileHidden` to open
 the second window. Wake the app from another thread with `request_repaint_of(ViewportId::ROOT)`: the plain
@@ -175,8 +180,8 @@ methods spread by subject:
 | `hub/requests.rs`   | Sends each request of an app to the method that answers it                  |
 | `hub/publishing.rs` | Sends events to one app, to the others or to all                            |
 | `hub/managing.rs`   | Open, create, rename, pin, delete                                           |
-| `hub/lookups.rs`    | Reads a folder, a file or the skills on another thread and answers the app  |
-| `hub/answering/`    | One answer: `mod.rs` starts it, `preparation.rs` gathers what the model needs, `work.rs` runs the agent, `progress.rs` writes down what it reports, `blocks.rs` changes a message, `asks.rs` handles questions, `ending.rs` closes it |
+| `hub/lookups.rs`    | Reads a folder, a file or the skills and agents on another thread and answers the app |
+| `hub/answering/`    | One answer: `mod.rs` starts it, `preparation.rs` gathers what the model needs, `work.rs` runs the agent, `progress.rs` writes down what it reports, `blocks.rs` changes a message, `asks.rs` handles questions, `helpers.rs` keeps the agents it sends, `ending.rs` closes it |
 | `hub/changing.rs`   | Changes the mode while the agent works, stops a process, undoes changes     |
 | `hub/spending.rs`   | Counts what an answer used, for the session and for the provider            |
 | `hub/saving.rs`     | Writes a message down, and says so when that fails                          |
@@ -193,6 +198,16 @@ together with what the model must be told about it. Lines are only added, so a c
 one, which is then skipped. Only a new title or a pin rewrites the file, through a copy that takes its place at the
 end. Headers are read at start, messages when a session is opened.
 
+**Helpers are sessions too.** An agent sent by another one gets a session of its own, with `parent` set to the one that sent it, so
+its conversation streams, is saved and is opened like any other. The conversation of the lead holds a `Block::Agent` for it, the
+card, which `helpers.rs` keeps in step with what the helper does. The apps get helpers in the list of sessions and leave them
+out of what they show. What belongs to both is kept once, with the lead: a question of a helper shows up in both conversations
+and can be answered in either, files it changes are undone from the lead, and what it used counts for both sessions but once for
+the provider. Stopping the lead stops its helpers, stopping a helper lets the lead go on, and deleting the lead deletes them all.
+Nobody writes to a helper, so the service refuses a prompt for one. In the app, `Store::open` is the conversation in the middle
+and `Store::agent` the one of a helper next to it, in the preview panel; `open_the_shown_agent` asks for the second one whenever
+its tab comes to the front. Both show it with `conversation::thread`.
+
 **Usage.** The agent reports `Progress::Used` after each answer of a model and `Progress::Limits` when one starts. The
 session keeps its own total in its file. `providers/usage.rs` keeps a total for each day and provider, and the newest limits of
 each model. Providers refill their limits little by little, so `Limit::after` works out what is left now from what was
@@ -207,14 +222,15 @@ masked hint back.
 | -------------- | ------------------------------------------------------------------------------- |
 | `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, one file for each kind of tool, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `guard.rs` stops a model that goes in circles |
 | `provider/`    | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq.rs` for what is different at Groq, `responses/` for OpenAI, `claude/` for Anthropic, through its SDK, and `gemini/` for Google. `http.rs` sends and listens, `events.rs` cuts a stream into events, `problem.rs` reads what a provider says when it refuses. `endpoint.rs` has addresses and keys, `limits.rs` reads the limits in the headers, `failure.rs` names what can go wrong |
-| `tools/`       | What the model can do, one file for each tool. `kit.rs` holds what the tools of a session share |
+| `tools/`       | What the model can do, one file for each tool. `kit.rs` holds what the tools of a session share, `role.rs` says who may use which, `allowed.rs` is the set of tools an agent gets |
+| `subagent/`    | Agents sent by the main one: `own/` finds the ones the user wrote, `crew.rs` knows all of them and writes their instructions, `dispatch.rs` runs them, `report.rs` writes what the main agent reads |
 | `files/`       | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal.rs` can undo it |
 | `commands/`    | Running commands: `shell.rs` picks the shell, `family.rs` holds everything a command started, `transcript.rs` keeps what it printed, `running.rs` is one command |
 | `workspace/`   | `boundary.rs` decides what is inside the folder, `secrets.rs` which files may hold secrets |
 | `permission/`  | The mode, what the user already agreed to, and what still needs a question        |
 | `skills/`      | Finds skills, fills in their arguments, writes the list the model sees           |
 | `rules/`       | Reads `AGENTS.md` and the other rule files                                       |
-| `markdown/`    | Front matter, and cutting a text that is too long                                |
+| `markdown/`    | What skills, agents and rules share: front matter, reading files from the project or from home (`shelf.rs`), the lists the model sees (`catalog.rs`), cutting a text that is too long |
 | `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window.rs` leaves out what doesn't, `notes.rs` asks for a summary and reads it |
 | `fake/`        | A small web server that plays the model in tests, behind the `fake-model` feature |
 
@@ -265,6 +281,14 @@ work in (`AskAbout::mode_after`), which the agent, the service and the app all t
 has the tools that change things. A no with words goes back to the model, which changes the plan; a no without words makes it
 ask what should be different.
 
+**Helpers.** `spawn_agent` sends an `Errand`. `Dispatch::send` asks the `Host` for a `Helper`, another `Host` with its own place
+to report to, and runs a turn for it with a fresh conversation: only the brief and the task. Its last words are the result of
+the call. Calls that come one after another run together, up to `Patience::agents_at_once`: one for each 30,000 tokens a minute
+that the provider allows, four at most, and one when it doesn't say. Those that may change files wait for each other. A helper
+has the same permissions and journal as its lead, but its own `Seen`, so it reads a file before it changes it. It can't send
+agents, ask questions of its own or keep a list, and a turn sends 12 at most. An *explore* helper has only the tools that look,
+and `Toolbox::read` refuses the others even if the model asks for them.
+
 **Changing files.** `edit_file` needs a file that the model has read and that hasn't changed since; `Seen` compares
 fingerprints, so work done meanwhile in an editor is never overwritten. `Change::prepare` works out the new text and the
 difference for the card, and `apply` checks again before it writes. `Journal` first saves the file as it was. Undo puts
@@ -275,7 +299,7 @@ the beginning of a long output, with the middle left out. A command that takes t
 background is a `Process`, which `check_command` can read, wait for or stop.
 
 **What fits.** `Budget` takes the smaller of the context window and the limit per minute. Results of tools, rules and the
-list of skills each get a share of it. When a conversation doesn't fit, `window.rs` first forgets old results of
+lists of skills and agents each get a share of it. When a conversation doesn't fit, `window.rs` first forgets old results of
 tools, then leaves out the oldest questions together with everything that belongs to them, so a call never loses its
 result.
 
@@ -285,12 +309,12 @@ notes about it, and `Window::replace` puts them in its place as `ChatMessage::Su
 with what fits, and doesn't try again. The session file keeps every message; when it is opened, the model gets only what
 comes from the last summary on. `/compact` runs the same thing, with `turn::compact`, without a question.
 
-**Thinking.** The list of models says for each one if it thinks: `Never`, `Optional` or `Always`. The app sends what the user
-wants with every message (`HowToAnswer`), and `providers/mod.rs` passes it on only for an `Optional` model, as
-`Question::thinking`. Each API is told in its own way, in its own module. Only Claude and Gemini say which models can think;
-for the others it is worked out from the name, in `groq.rs`, `responses/models.rs` and `chat_completions/thoughts.rs`. A new
-model that isn't known there is `Never`, except at OpenAI, where it is `Always`: then nothing is sent and the model does what
-it does by itself. Some servers put the thoughts in the answer, between `<think>` marks, so `thoughts.rs` takes them out.
+**Thinking.** The list of models says for each one if it thinks: `Never`, `Optional` (it can be turned off), `Reducible` (it
+always thinks, but can be asked to think less) or `Always`. The app sends what the user wants with every message
+(`HowToAnswer`), and `providers/mod.rs` turns it into `Question::thought`: `Usual`, `Brief`, `Off`, or nothing, and then the
+model does what it does by itself. Each API is told in its own way, in its own module. Only Claude and Gemini say which models
+can think; for the others it is worked out from the name, in `groq.rs`, `responses/models.rs` and
+`chat_completions/thoughts.rs`. A new model that isn't known there is `Never`, except at OpenAI, where it is `Reducible`. Some servers put the thoughts in the answer, between `<think>` marks, so `thoughts.rs` takes them out.
 
 **Claude.** Its answers contain thinking blocks that are valid only if everything before them is sent back unchanged. So
 `Original` keeps an answer exactly as it came, next to the text we show, and `claude/talk.rs` sends it back only to the
@@ -311,11 +335,34 @@ They can be anywhere in the network, so `providers/address.rs` accepts just the 
 A key normally travels only over `https`; `Endpoint::own_network` lets these two send it over `http`, but only to an address
 that can't be on the internet.
 
+**Calls written as text.** Some local models don't ask for a tool the way the API expects, but write the call into the answer as
+JSON: in a code block, between marks such as `<tool_call>`, or plain. `chat_completions/written/` finds those. While an answer
+streams it holds back what may be the start of a call, and lets it go as soon as it can't be one. A call counts only if it
+starts its own line and names a tool that was offered, and never if the same lines stand in what the model was given: then it
+is quoting a file, not asking. What the model writes after a call is dropped, because it doesn't know the result yet. From
+there on it is a call like any other, with the same permissions. Only servers of your own need this; the others sort it out
+themselves.
+
 **Skills.** `Skills::find` reads `.agents/skills`, `.claude/skills` and `.claude/commands`, first in the user's home and
 then in the project; the first one with a name wins. The service looks again at every message, so an edited skill works
 at once. A message such as `/review src/main.rs` is shown as it was typed, but the model gets the text of the skill, and
 the session file keeps that text. The model opens a skill by itself with `use_skill`. Both ways give it the right to
 read the folder of that skill, and nothing else.
+
+**Agents of the user.** `OwnAgents::find` reads `.agents/agents` and `.claude/agents`, first in the project and then in the
+user's home, again at every message. `Crew` puts them next to the two built-in ones, and one of the user's with the name of a
+built-in one takes its place. `spawn_agent` names a member of the crew; `Dispatch` asks the crew for it, and the `Member` it
+gets says which tools it has, which model its file asks for and what its instructions are. `Allowed` reads the names of tools
+that Claude Code uses as well as ours. It can only take tools away: what is left still goes through `permission/`. Plan mode
+leaves an agent only the tools that look, and refuses one that has none of those. The service picks the model in
+`helpers.rs`: what the user chose in Settings, then what the file asks for (`providers/wanted.rs`), then the model of the
+conversation.
+
+**`@` in a message.** `common::mentions` finds the names written after `@`, and both sides use it: the app to color them, the
+service to know who was asked for. A path such as `@src/main.rs` is not a name. The message is shown and saved as it was typed;
+`Crew::asked_for` adds a note for the model that says which agents to send. The model writes their tasks, because they don't
+see the conversation. The list of agents that opens after `@` comes from the service too (`PromptsRead`), built-in ones
+included.
 
 **Rules.** `Rules::find` takes the first of `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`, adds `CLAUDE.local.md` and
 `.claude/rules/`, and puts the user's own rules first. Rules with `paths` are only named, and the model reads them when
@@ -363,9 +410,10 @@ the window:
 | File           | What it holds                                                       |
 | -------------- | ------------------------------------------------------------------- |
 | `mod.rs`       | `UiState`, and where you can go back to                             |
+| `greeting.rs`  | The line at the top of the New session screen, another one each time |
 | `action.rs`    | Everything a user can do                                            |
 | `composer.rs`  | The message being written: text, files, folder, branch, model, mode, thinking |
-| `commands.rs`  | The commands of the app, and the list that opens after `/`           |
+| `suggestions/` | The list that opens after `/` and `@`: `app_command.rs` has the commands of the app, `typed.rs` reads what is at the cursor, `entry.rs` finds what fits, `list.rs` remembers what is selected |
 | `dialog.rs`    | The dialog that is open: trust, rename, delete, undo or “not implemented yet” |
 | `reply.rs`     | The answer to a question of the agent, until it is sent              |
 | `notices.rs`   | The answers to announce                                             |
@@ -384,18 +432,20 @@ an Enter meant for a message must not become a yes.
 | `session_menu.rs` | The menu of a session, from the list and from the title bar          |
 | `home/`         | New session screen: `backdrop.rs` and `beach.wgsl` paint the beach     |
 |                 | (it runs under the sidebar), `ferris.rs` is the crab                   |
-| `conversation/` | Messages, tool calls, task lists, notices; `plan_card.rs` is a plan, `answer_text.rs` draws the Markdown of an answer, `changed_files.rs` offers to undo its changes |
+| `conversation/` | Messages, tool calls, task lists, notices; `plan_card.rs` is a plan, `agent_card.rs` shows the agents that were sent, `agent_bar.rs` takes the place of the composer in the conversation of one, `answer_text.rs` draws the Markdown of an answer, `changed_files.rs` offers to undo its changes |
 | `composer/`     | The text box and its menus: `attachments.rs`, `workspace_menu.rs`      |
-|                 | (folder and branch), `mode_picker.rs`, `model_picker.rs`, `thinking.rs`, `commands.rs` |
+|                 | (folder and branch), `mode_picker.rs`, `model_picker.rs`, `thinking.rs`, `suggestions.rs`; |
+|                 | `footer.rs` shares the row under the text between them, so a long name never covers its neighbour |
 | `requests/`     | The cards that take the place of the composer when the agent asks: `permission.rs`, `question.rs`, `plan.rs` |
 | `dialogs/`      | Trust a folder, rename or delete a session, undo changes; `not_yet.rs` stands in for what isn't built, `glass.rs` is the frosted pane they are drawn on |
 | `connection.rs` | The connecting card and the “Service unavailable” notice                     |
 | `notices/`      | “Answer ready” and “Needs your answer”: `card.rs` is one card, `window.rs` shows them over     |
 |                 | other programs                                                         |
-| `details.rs`    | Panel with the environment, changed files and processes                |
-| `preview/`      | Panel with changes, a file or a process; `tabs.rs` switches between them |
+| `details/`      | Panel with the environment, agents, processes and changed files; `entry.rs` is a row of the first two lists |
+| `preview/`      | Panel with changes, a file, a process or the conversation of an agent; `tabs.rs` switches between them |
+| `agents.rs`     | How the state of an agent looks and reads, used by `conversation`, `details` and `preview` |
 | `search/`       | Session search; `matching.rs` ranks the results                        |
-| `settings/`     | One file per page; `providers/` has its own list and detail screens    |
+| `settings/`     | One file per page; `providers/` has its own list and detail screens, `prompts/` has the pages of skills and agents, `models.rs` the buttons that choose a model |
 | `output.rs`     | Diffs and terminal text, used by `conversation` and `preview`          |
 
 Dialogs over the beach look like frosted glass. egui can't blur what is behind a pane, so the beach does it: `Look::hush`
@@ -446,9 +496,10 @@ the “Not implemented yet” dialog, with the crabs at work. Take it out when t
 
 **Add a tool for the agent.** Write `tools/<name>.rs` with a `NAME`, a `spec` and what it does, then add it to `specs`, to
 `Action`, `Look` or `Change`, and to `Action::read` in `tools/mod.rs`. If it touches a path, take it from the `Scene`: by
-then the boundary was checked. If it changes something, leave it out of `specs` in plan mode. Keep the description short, because it is sent with every request.
+then the boundary was checked. If it changes something, leave it out of `specs` in plan mode. Say in `tools/role.rs` whether
+helpers get it. Keep the description short, because it is sent with every request.
 
-**Add a `/` command to the app.** Add it to `AppCommand` in `state/commands.rs` and say in `app/commands.rs` which `Action`
+**Add a `/` command to the app.** Add it to `AppCommand` in `state/suggestions/app_command.rs` and say in `app/commands.rs` which `Action`
 it stands for.
 
 **Add a settings page.** Add it to `SettingsPage` in `state/settings.rs`, write

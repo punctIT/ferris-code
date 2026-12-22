@@ -1,7 +1,9 @@
+mod connect;
 mod guard;
 mod patience;
 mod step;
 mod summarize;
+mod task;
 
 #[cfg(test)]
 mod tests;
@@ -11,38 +13,21 @@ use std::time::Duration;
 
 use common::{AskAbout, AskReply, Limit, ToolCall};
 
-use crate::context::{Budget, Window};
-use crate::provider::{ChatMessage, Endpoint, Failure, Provider, Question, ToolSpec, Usage};
-use crate::tools::Toolbox;
+use crate::context::Window;
+use crate::provider::{Call, ChatMessage, Failure, Provider, Usage};
+use crate::subagent::{Dispatch, Errand, Helper};
+use crate::tools::{SPAWN_AGENT, Toolbox};
+use crate::turn::connect::connect;
 use crate::turn::guard::Guard;
 pub use crate::turn::patience::Pace;
 use crate::turn::patience::Patience;
+pub(crate) use crate::turn::patience::agents_at_once;
+pub(crate) use crate::turn::step::Done;
 use crate::turn::summarize::summarize;
+pub use crate::turn::task::{Model, Task};
 
 const MOST_STEPS: usize = 50;
-
-#[derive(Debug, Clone)]
-pub struct Task {
-    pub endpoint: Endpoint,
-    pub model: String,
-    pub history: Vec<ChatMessage>,
-    pub budget: Budget,
-    pub longest_answer: Option<u32>,
-    pub thinking: Option<bool>,
-    pub tools: Option<Toolbox>,
-}
-
-impl Task {
-    fn question<'a>(&'a self, window: &'a Window, tools: &'a [ToolSpec]) -> Question<'a> {
-        Question {
-            model: &self.model,
-            messages: window.messages(),
-            tools,
-            longest_answer: self.longest_answer,
-            thinking: self.thinking,
-        }
-    }
-}
+const MOST_AGENTS: usize = 12;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Progress {
@@ -60,12 +45,16 @@ pub enum Progress {
 }
 
 pub trait Host: Sync {
+    type Helper: Helper;
+
     fn report(&self, progress: Progress);
     fn ask(&self, about: AskAbout) -> impl Future<Output = AskReply> + Send;
+    fn helper(&self, errand: &Errand) -> impl Future<Output = Result<Self::Helper, String>> + Send;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Outcome {
+    pub said: String,
     pub context: Option<u32>,
     pub halt: Option<Halt>,
 }
@@ -86,13 +75,19 @@ pub async fn run<H: Host>(
     host: &H,
 ) -> Result<Outcome, Failure> {
     let tools = task.tools.as_ref();
+    let mut history = task.history.clone();
+    if let Some(tools) = tools {
+        connect(tools, &mut history, host).await;
+    }
     let specs_now = || tools.map(Toolbox::specs).unwrap_or_default();
     let mut specs = specs_now();
-    let mut window = Window::new(task.history.clone(), task.budget, &specs);
-    let mut patience = Patience::new(pace);
+    let budget = task.model.budget;
+    let mut window = Window::new(history, budget, &specs);
+    let mut patience = Patience::new(pace, task.model.tokens_per_minute);
     let mut guard = Guard::default();
     let mut outcome = Outcome::default();
     let mut may_summarize = true;
+    let mut agents = 0;
     for _ in 0..MOST_STEPS {
         let now = specs_now();
         if now != specs {
@@ -112,6 +107,9 @@ pub async fn run<H: Host>(
         }
         let silent = answer.content.trim().is_empty();
         let calls = answer.calls;
+        if !silent {
+            outcome.said.clone_from(&answer.content);
+        }
         if !silent || !calls.is_empty() {
             let message = ChatMessage::Assistant {
                 content: answer.content,
@@ -130,16 +128,35 @@ pub async fn run<H: Host>(
             return Ok(outcome);
         }
         let mut understood = false;
-        for call in &calls {
-            let done = step::take(call, tools, task.budget, host).await;
-            understood |= done.understood;
-            let message = ChatMessage::Tool {
-                call: call.id.clone(),
-                content: done.content,
-                failed: done.failed,
+        let lead = tools.and_then(|tools| Some((tools, tools.crew()?)));
+        let is_errand = |call: &Call| lead.is_some() && call.name == SPAWN_AGENT;
+        for group in calls.chunk_by(|a, b| is_errand(a) && is_errand(b)) {
+            let results = match lead.filter(|_| is_errand(&group[0])) {
+                Some((tools, crew)) => {
+                    let dispatch = Dispatch {
+                        provider,
+                        task,
+                        tools,
+                        crew,
+                        pace,
+                        host,
+                    };
+                    let room = MOST_AGENTS.saturating_sub(agents);
+                    agents += group.len();
+                    dispatch.send(group, room, patience.agents_at_once()).await
+                }
+                None => vec![step::take(&group[0], tools, budget, host).await],
             };
-            window.push(message.clone());
-            host.report(Progress::Said(message));
+            for (call, done) in group.iter().zip(results) {
+                understood |= done.understood;
+                let message = ChatMessage::Tool {
+                    call: call.id.clone(),
+                    content: done.content,
+                    failed: done.failed,
+                };
+                window.push(message.clone());
+                host.report(Progress::Said(message));
+            }
         }
         outcome.halt = guard.check(&calls, understood);
         if outcome.halt.is_some() {
@@ -157,12 +174,13 @@ pub async fn compact<H: Host>(
     host: &H,
 ) -> Result<Outcome, Failure> {
     let specs = task.tools.as_ref().map(Toolbox::specs).unwrap_or_default();
-    let mut window = Window::new(task.history.clone(), task.budget, &specs);
-    let mut patience = Patience::new(pace);
+    let mut window = Window::new(task.history.clone(), task.model.budget, &specs);
+    let mut patience = Patience::new(pace, task.model.tokens_per_minute);
     let all = window.all();
     let done = summarize(provider, task, &mut patience, &mut window, all, host).await?;
     Ok(Outcome {
         context: done.then(|| window.tokens()),
         halt: (!done).then_some(Halt::SaidNothing),
+        ..Outcome::default()
     })
 }

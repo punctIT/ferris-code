@@ -6,7 +6,9 @@ use serde_json::{Value, json};
 
 use crate::provider::chat_completions::{Reader, Request};
 use crate::provider::http::{self, with_key};
-use crate::provider::{Answer, ChatMessage, Endpoint, Failure, Heard, Question, RemoteModel};
+use crate::provider::{
+    Answer, ChatMessage, Endpoint, Failure, Heard, Question, RemoteModel, Thought,
+};
 
 const MOST_MODELS: &str = "models?pageSize=1000";
 const WITHOUT_SIGNATURE: &str = "skip_thought_signature_validator";
@@ -39,9 +41,7 @@ pub(super) async fn ask(
 
 fn request(question: Question<'_>) -> Request<'_> {
     let mut request = Request::new(question);
-    request.reasoning_effort = question
-        .thinking
-        .map(|on| if on { "medium" } else { "none" });
+    request.reasoning_effort = question.thought.map(Thought::effort);
     for (written, message) in request.messages.iter_mut().zip(question.messages) {
         if let Some(calls) = written["tool_calls"].as_array_mut() {
             sign(calls, message, question.model);
@@ -101,7 +101,7 @@ mod tests {
             messages: &talk,
             tools: &[],
             longest_answer: None,
-            thinking: None,
+            thought: None,
         });
         let calls = request.messages[1]["tool_calls"].as_array().unwrap().iter();
         calls
@@ -139,7 +139,7 @@ mod tests {
             messages: &talk,
             tools: &[],
             longest_answer: None,
-            thinking: None,
+            thought: None,
         });
         assert_eq!(request.messages.len(), 2);
     }

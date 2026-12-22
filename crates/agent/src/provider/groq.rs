@@ -2,14 +2,11 @@ use common::Thinking;
 use reqwest::Client;
 
 use crate::provider::chat_completions::{self, Request};
-use crate::provider::{Answer, Endpoint, Failure, Heard, Question, RemoteModel};
+use crate::provider::{Answer, Endpoint, Failure, Heard, Question, RemoteModel, Thought};
 
 const OPTIONAL: &str = "qwen/qwen3.8";
-const ALWAYS: [&str; 3] = [
-    "openai/gpt-oss",
-    "minimaxai/minimax-m2",
-    "meta-models/muse-spark",
-];
+const REDUCIBLE: [&str; 2] = ["openai/gpt-oss", "meta-models/muse-spark"];
+const ALWAYS: &str = "minimaxai/minimax-m2";
 
 pub(super) async fn models(
     http: &Client,
@@ -25,12 +22,13 @@ pub(super) async fn ask(
     hear: &mut (dyn FnMut(Heard) + Send),
 ) -> Result<Answer, Failure> {
     let mut request = Request::new(question);
-    match question.thinking {
-        Some(true) => {
+    match question.thought {
+        Some(Thought::Usual) => {
             request.reasoning_effort = Some("medium");
             request.reasoning_format = Some("parsed");
         }
-        Some(false) => request.reasoning_effort = Some("none"),
+        Some(Thought::Brief) => request.reasoning_effort = Some("low"),
+        Some(Thought::Off) => request.reasoning_effort = Some("none"),
         None => {}
     }
     chat_completions::send(http, endpoint, request, hear).await
@@ -39,7 +37,9 @@ pub(super) async fn ask(
 fn thinking(id: &str) -> Thinking {
     if id.starts_with(OPTIONAL) {
         Thinking::Optional
-    } else if ALWAYS.iter().any(|family| id.starts_with(family)) {
+    } else if REDUCIBLE.iter().any(|family| id.starts_with(family)) {
+        Thinking::Reducible
+    } else if id.starts_with(ALWAYS) {
         Thinking::Always
     } else {
         Thinking::Never
@@ -53,7 +53,8 @@ mod tests {
     #[test]
     fn it_knows_which_models_think() {
         assert_eq!(thinking("qwen/qwen3.8-27b"), Thinking::Optional);
-        assert_eq!(thinking("openai/gpt-oss-120b"), Thinking::Always);
+        assert_eq!(thinking("openai/gpt-oss-120b"), Thinking::Reducible);
+        assert_eq!(thinking("minimaxai/minimax-m2.7"), Thinking::Always);
         assert_eq!(thinking("llama-3.3-70b-versatile"), Thinking::Never);
     }
 }

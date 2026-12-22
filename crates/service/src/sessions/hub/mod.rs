@@ -12,16 +12,18 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use agent::provider::{ChatMessage, Failure, Provider, RemoteModel};
+use agent::subagent::Errand;
 use agent::turn::{Pace, Progress};
 use common::{Activity, AskAbout, Process, ProviderKind, ServerEvent, SessionId};
 use tokio::runtime::{Builder, Runtime};
+use tokio::sync::oneshot;
 
 use crate::consent::{AllowedCommands, Trust};
 use crate::providers::{Check, Providers, Usage};
 use crate::server::{ClientId, Input};
 use crate::sessions::Setup;
 use crate::sessions::archive::Archive;
-use crate::sessions::hub::answering::Ending;
+use crate::sessions::hub::answering::{Ending, Hired};
 use crate::sessions::hub::publishing::To;
 use crate::sessions::session::{Answered, Session};
 
@@ -33,8 +35,10 @@ const LONG_TIME: Duration = Duration::from_secs(3600);
 pub enum News {
     Input(Input),
     Progress(SessionId, u64, Progress),
-    SkillStarted(SessionId, u64, ChatMessage),
+    MessageCompleted(SessionId, u64, ChatMessage),
     Asked(SessionId, u64, AskAbout, Answered),
+    HelperWanted(SessionId, u64, Errand, oneshot::Sender<Hired>),
+    HelperBegan(SessionId, u64),
     Finished(SessionId, u64, Ending),
     ProcessChanged(SessionId, Process),
     Checked(ProviderKind, u64, Result<Vec<RemoteModel>, Failure>),
@@ -68,10 +72,12 @@ impl Hub {
             .map_err(|err| err.to_string())?;
         let client = Provider::new().map_err(|err| err.to_string())?;
         let mut archive = Archive::new(folder);
-        let sessions = archive
-            .list()
-            .into_iter()
-            .map(|(id, header)| Session::new(id, header, None))
+        let known = archive.list();
+        let is_there = |id: SessionId| known.iter().any(|(known, _)| *known == id);
+        let sessions = known
+            .iter()
+            .filter(|(_, header)| header.parent.is_none_or(is_there))
+            .map(|(id, header)| Session::new(*id, header.clone(), None))
             .collect();
         Ok(Self {
             runtime,
@@ -158,9 +164,9 @@ impl Hub {
                     self.progress(id, progress);
                 }
             }
-            News::SkillStarted(id, number, question) => {
+            News::MessageCompleted(id, number, question) => {
                 if self.is_current(id, number) {
-                    self.skill_started(id, question);
+                    self.message_completed(id, question);
                 }
             }
             News::Asked(id, number, about, answered) => {
@@ -168,14 +174,27 @@ impl Hub {
                     self.asked(id, about, answered);
                 }
             }
+            News::HelperWanted(id, number, errand, ready) => {
+                if self.is_current(id, number) {
+                    self.helper_wanted(id, errand, ready);
+                }
+            }
+            News::HelperBegan(id, number) => {
+                if self.is_current(id, number) {
+                    self.helper_began(id);
+                }
+            }
             News::Finished(id, number, ending) => {
                 if self.is_current(id, number) {
                     self.finished(id, ending);
                 }
             }
-            News::ProcessChanged(session, process) => {
-                let updated = ServerEvent::ProcessUpdated { session, process };
-                self.emit(To::Everyone, &updated);
+            News::ProcessChanged(id, process) => {
+                for session in [id].into_iter().chain(self.helpers_of(id)) {
+                    let process = process.clone();
+                    let updated = ServerEvent::ProcessUpdated { session, process };
+                    self.emit(To::Everyone, &updated);
+                }
             }
             News::Checked(kind, number, result) => {
                 if self.providers.checked(kind, number, result) {
@@ -211,6 +230,7 @@ impl Hub {
             };
             self.emit(To::Everyone, &changed);
         }
+        self.helper_is_now(id, activity);
     }
 
     fn start(&self, checks: Vec<Check>) {

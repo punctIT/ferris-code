@@ -3,7 +3,7 @@ use std::f32::consts::TAU;
 use eframe::egui::{Align2, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 
 use crate::ui::frame_pacing;
-use crate::ui::icons;
+use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 
 pub fn spinner(painter: &Painter, center: Pos2, radius: f32, time: f64, reduce_motion: bool) {
@@ -37,6 +37,21 @@ pub fn check_badge(painter: &Painter, center: Pos2, radius: f32) {
         vec![p(7.5, 12.5), p(10.5, 15.5), p(16.5, 9.0)],
         Stroke::new(radius * 0.22, color::green()),
     ));
+}
+
+pub fn failed_badge(painter: &Painter, center: Pos2, radius: f32) {
+    painter.circle_filled(center, radius, color::diff_del_bg());
+    let cross = Rect::from_center_size(center, Vec2::splat(radius * 1.43));
+    icons::paint(painter, cross, Icon::Close, color::red());
+}
+
+pub fn stopped_badge(painter: &Painter, center: Pos2) {
+    let square = Rect::from_center_size(center, Vec2::splat(8.0));
+    painter.rect_filled(square, 2, color::muted());
+}
+
+pub fn waiting_badge(painter: &Painter, center: Pos2, radius: f32) {
+    painter.circle_stroke(center, radius, Stroke::new(1.5, color::muted()));
 }
 
 pub fn question_badge(painter: &Painter, center: Pos2, radius: f32) {

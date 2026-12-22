@@ -1,11 +1,12 @@
-use eframe::egui::{Popup, Ui};
+use eframe::egui::Ui;
 
 use common::PermissionMode;
 
 use crate::state::Action;
-use crate::ui::widgets::{self};
+use crate::ui::widgets;
 use crate::views::ViewContext;
-use crate::views::settings::controls::{section, select_button, setting};
+use crate::views::settings::controls::{section, setting};
+use crate::views::settings::models::default_model;
 
 pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     section(ui, "models");
@@ -14,7 +15,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         "Default model",
         "Used for new messages. You can still switch from the composer.",
         240.0,
-        |ui| model_select(ui, cx),
+        |ui| default_model(ui, cx),
     );
     setting(
         ui,
@@ -80,27 +81,4 @@ pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
             }
         },
     );
-}
-
-fn model_select(ui: &mut Ui, cx: &mut ViewContext<'_>) {
-    let model = cx.store.model(&cx.state.composer.model);
-    let Some(current) = model.map(|m| m.name.clone()) else {
-        ui.add_enabled_ui(false, |ui| select_button(ui, "Service unavailable", 230.0));
-        return;
-    };
-    let resp = select_button(ui, &current, 230.0);
-    Popup::menu(&resp)
-        .frame(widgets::popup_frame())
-        .width(260.0)
-        .show(|ui| {
-            widgets::menu_list(ui, |ui| {
-                for m in cx.store.models.iter().filter(|m| m.available) {
-                    let provider = cx.store.provider(m.provider).map(|p| p.label.as_str());
-                    if widgets::menu_item(ui, &m.name, provider).clicked() {
-                        cx.act(Action::SelectModel(m.id.clone()));
-                        ui.close();
-                    }
-                }
-            });
-        });
 }

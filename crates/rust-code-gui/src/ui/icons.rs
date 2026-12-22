@@ -46,6 +46,7 @@ pub enum Icon {
     Usage,
     Thought,
     ThoughtLit,
+    At,
 }
 
 impl Icon {
@@ -287,6 +288,13 @@ impl Pen<'_> {
                 self.line(&[(5.0, 19.0), (5.0, 13.0)]);
                 self.line(&[(12.0, 19.0), (12.0, 5.0)]);
                 self.line(&[(19.0, 19.0), (19.0, 9.0)]);
+            }
+            Icon::At => {
+                self.circle(12.0, 12.0, 3.4);
+                let mut tail = vec![(15.4, 8.6)];
+                tail.extend(arc(17.95, 12.9, 2.55, PI, 0.0, 10));
+                tail.extend(arc(12.0, 12.0, 8.5, 0.0, -5.35, 36));
+                self.path(tail, false);
             }
             Icon::Skill => {
                 self.rrect(4.0, 4.0, 16.0, 16.0, 4.0);

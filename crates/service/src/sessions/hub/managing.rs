@@ -24,10 +24,14 @@ impl Hub {
         if self.sessions[place].talk.is_none() {
             match self.archive.read(id) {
                 Ok(talk) => {
-                    let kit = self.kit(id);
+                    let kit = match self.lead_of(id) {
+                        Some(lead) if !self.load(app, lead) => return false,
+                        Some(lead) => self.session(lead).map(|s| s.kit.clone()),
+                        None => Some(self.kit(id)),
+                    };
                     let session = &mut self.sessions[place];
                     session.talk = Some(talk);
-                    session.kit = kit;
+                    session.kit = kit.unwrap_or_default();
                 }
                 Err(err) => {
                     let problem = format!("This session can't be opened: {err}");
@@ -60,7 +64,7 @@ impl Hub {
                 summary: session.summary.clone(),
                 messages: session.messages(),
                 details: session.details(self.providers.connected()),
-                asks: session.asks(),
+                asks: self.asks_of(id),
             };
             self.emit(To::Only(app), &opened);
         }
@@ -141,16 +145,19 @@ impl Hub {
             return;
         };
         if let Some(run) = self.sessions[place].run.take() {
-            run.task.abort();
+            run.stop();
         }
         self.sessions[place].kit.commands.stop_all();
+        for helper in self.helpers_of(id) {
+            self.delete(app, helper);
+        }
         if let Err(err) = self.archive.delete(id) {
             log::line(&format!("Session {} can't be deleted: {err}", id.0));
             let problem = format!("This session can't be deleted: {err}");
             self.complain(To::Only(app), None, problem);
             return;
         }
-        self.sessions.remove(place);
+        self.sessions.retain(|s| s.summary.id != id);
         self.emit(To::Everyone, &ServerEvent::SessionDeleted(id));
     }
 }

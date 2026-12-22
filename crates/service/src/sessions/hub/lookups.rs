@@ -2,8 +2,9 @@ use std::path::Path;
 use std::thread;
 
 use agent::skills::Skills;
+use agent::subagent::{Crew, OwnAgents};
 use agent::workspace::Boundary;
-use common::{FolderAccess, FolderInfo, ServerEvent, SessionId};
+use common::{FolderAccess, FolderInfo, Prompts, ServerEvent, SessionId};
 
 use crate::project::{branches, files};
 use crate::server::ClientId;
@@ -50,17 +51,19 @@ impl Hub {
         });
     }
 
-    pub(super) fn read_skills(&self, app: ClientId, folder: Option<String>) {
+    pub(super) fn read_prompts(&self, app: ClientId, folder: Option<String>) {
         let (trusted, home) = (self.trust.trusted.clone(), self.home.clone());
         self.look_up(app, move || {
             let project = folder.as_deref().map(Path::new);
             let project = project.filter(|path| trusted.access(path) == FolderAccess::Trusted);
             let project = project.and_then(|path| Boundary::new(path).ok());
-            let skills = Skills::find(project.as_ref(), home.as_deref());
-            ServerEvent::SkillsRead {
-                folder,
-                skills: skills.for_user(),
-            }
+            let (project, home) = (project.as_ref(), home.as_deref());
+            let crew = Crew::new(None, None, OwnAgents::find(project, home));
+            let prompts = Prompts {
+                skills: Skills::find(project, home).for_user(),
+                agents: crew.for_user(),
+            };
+            ServerEvent::PromptsRead { folder, prompts }
         });
     }
 }

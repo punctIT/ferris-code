@@ -1,13 +1,17 @@
 mod asks;
 mod blocks;
 mod ending;
+mod helpers;
 mod preparation;
 mod progress;
 mod work;
 
+use std::sync::Arc;
+
 use agent::provider::ChatMessage;
 use agent::turn::Task;
 use common::{Activity, Block, HowToAnswer, MessageId, Role, ServerEvent, SessionId};
+use tokio::sync::Notify;
 
 use crate::providers::Chosen;
 use crate::server::ClientId;
@@ -20,6 +24,7 @@ use crate::sessions::session::{Run, Session};
 use crate::sessions::wording;
 
 pub use ending::Ending;
+pub use work::Hired;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
@@ -37,7 +42,7 @@ struct Begun {
 impl Hub {
     pub(super) fn prompt(&mut self, app: ClientId, id: SessionId, text: &str, how: &HowToAnswer) {
         let text = text.trim();
-        if text.is_empty() || !self.load(app, id) || self.is_running(id) {
+        if text.is_empty() || !self.may_begin(app, id) {
             return;
         }
         let history = vec![ChatMessage::user(text)];
@@ -50,7 +55,7 @@ impl Hub {
     }
 
     pub(super) fn retry(&mut self, app: ClientId, id: SessionId, how: &HowToAnswer) {
-        if !self.load(app, id) || self.is_running(id) {
+        if !self.may_begin(app, id) {
             return;
         }
         let session = self.session_mut(id);
@@ -82,7 +87,7 @@ impl Hub {
     }
 
     pub(super) fn compact(&mut self, app: ClientId, id: SessionId, how: &HowToAnswer) {
-        if !self.load(app, id) || self.is_running(id) {
+        if !self.may_begin(app, id) {
             return;
         }
         let problem = if !self
@@ -97,6 +102,10 @@ impl Hub {
             return;
         };
         self.complain(To::Only(app), Some(id), problem.into());
+    }
+
+    fn may_begin(&mut self, app: ClientId, id: SessionId) -> bool {
+        !self.is_helper(id) && self.load(app, id) && !self.is_running(id)
     }
 
     fn is_running(&self, id: SessionId) -> bool {
@@ -120,12 +129,12 @@ impl Hub {
             summary: session.summary.clone(),
             kit: session.kit.clone(),
             question: session.last_question(),
-            budget: chosen.budget,
+            budget: chosen.model.budget,
             home: self.home.clone(),
             typed: session.typed().filter(|_| job == Job::Answer),
             talk: session.history(),
         };
-        let run = self.start_work(id, chosen, preparation, begun, job);
+        let run = self.start_work(id, chosen, how, preparation, begun, job);
         if let Some(session) = self.session_mut(id) {
             session.run = Some(run);
         }
@@ -136,40 +145,45 @@ impl Hub {
         &mut self,
         id: SessionId,
         chosen: Chosen,
+        how: &HowToAnswer,
         preparation: Preparation,
         begun: Begun,
         job: Job,
     ) -> Run {
         self.runs += 1;
+        let model = chosen.model;
+        let (name, most_tokens) = (model.name.clone(), model.budget.most);
         let task = Task {
-            endpoint: chosen.endpoint,
-            model: chosen.model.clone(),
+            model,
             history: Vec::new(),
-            budget: chosen.budget,
-            longest_answer: chosen.longest_answer,
-            thinking: chosen.thinking,
             tools: None,
         };
+        let stop = Arc::new(Notify::new());
         let desk = Desk {
             session: id,
             run: self.runs,
             job,
+            model: None,
             tell: self.tell.clone(),
+            stop: stop.clone(),
         };
         let work = work(self.client.clone(), self.pace, task, preparation, desk);
         Run {
             number: self.runs,
             job,
             provider: chosen.kind,
-            model: chosen.model,
-            most_tokens: chosen.budget.most,
+            model: name,
+            most_tokens,
+            how: how.clone(),
             message: begun.message,
             history: begun.history,
             unsaid: String::new(),
             settled: begun.settled,
             tool: None,
             asks: Vec::new(),
-            task: self.runtime.spawn(work).abort_handle(),
+            task: Some(self.runtime.spawn(work).abort_handle()),
+            stop,
+            began: None,
         }
     }
 
@@ -190,7 +204,7 @@ impl Hub {
         self.set_activity(id, Activity::Idle);
     }
 
-    pub(super) fn skill_started(&mut self, id: SessionId, question: ChatMessage) {
+    pub(super) fn message_completed(&mut self, id: SessionId, question: ChatMessage) {
         let talk = self.session_mut(id).and_then(|s| s.talk.as_mut());
         let asked = talk.and_then(|talk| {
             let mut messages = talk.messages.iter_mut().rev();

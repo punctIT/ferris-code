@@ -152,6 +152,7 @@ mod tests {
                 pinned: false,
                 activity: Activity::Idle,
                 workspace: None,
+                parent: None,
             };
             let mut actions = Vec::new();
             let ctx = self.ctx.clone();

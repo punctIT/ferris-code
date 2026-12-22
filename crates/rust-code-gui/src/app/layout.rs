@@ -3,7 +3,7 @@ use eframe::egui::{self, Align2, CentralPanel, Id, RichText, UiBuilder, vec2};
 use common::SessionKind;
 
 use crate::app::RustCodeApp;
-use crate::app::panels::{Fit, Openness, Panels, details_and_preview_fit, details_have_room};
+use crate::app::panels::{Fit, Openness, Panels, details_shown};
 use crate::app::window::window_edges;
 use crate::state::View;
 use crate::state::panels::{DETAILS, PREVIEW, PanelSize, SIDEBAR};
@@ -46,9 +46,7 @@ impl RustCodeApp {
         let preview_shown = cx.state.preview.open
             && code.is_some_and(|o| cx.state.preview.active_of(o.summary.id).is_some());
         let window = ctx.content_rect().width();
-        let details_shown = cx.state.details.open
-            && code.is_some()
-            && details_have_room(window, cx.state, preview_shown);
+        let details_shown = code.is_some() && details_shown(window, cx.state, preview_shown);
         let slide = |id, open| motion::openness(ctx, Id::unique(id), open, reduce);
         let open = Openness {
             sidebar: slide("anim-sidebar", cx.state.sidebar.open),
@@ -180,10 +178,7 @@ impl RustCodeApp {
         }
 
         self.handle(ctx, actions);
-    }
-
-    pub(super) fn both_fit(&self, ctx: &egui::Context) -> bool {
-        details_and_preview_fit(ctx.content_rect().width(), &self.state)
+        self.open_the_shown_agent();
     }
 }
 

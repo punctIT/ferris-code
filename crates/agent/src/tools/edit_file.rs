@@ -17,8 +17,8 @@ pub struct EditFile {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "Replace text in a file you have read. old_text has to be in the file exactly once: copy it without the line numbers and include enough lines around it.",
+        name: NAME.into(),
+        description: "Replace text in a file you have read. old_text has to be in the file exactly once: copy it without the line numbers and include enough lines around it.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

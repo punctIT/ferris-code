@@ -43,7 +43,7 @@ fn skills_come_from_the_project_and_from_home() {
     assert_eq!(project.for_user().len(), 4);
     let review = project.called_by_user("Review").unwrap();
     assert_eq!(review.hint.as_deref(), Some("[file]"));
-    assert_eq!(review.origin, SkillOrigin::Project);
+    assert_eq!(review.origin, Origin::Project);
     let release = project.called_by_model("/release").unwrap();
     assert_eq!(release.description, "Ships a version.");
     assert!(project.called_by_user("background").is_none());
@@ -51,7 +51,7 @@ fn skills_come_from_the_project_and_from_home() {
     let home = test.path().join("home");
     let both = Skills::find(Some(&boundary), Some(&home));
     let mine = both.called_by_user("review").unwrap();
-    assert_eq!(mine.origin, SkillOrigin::Personal);
+    assert_eq!(mine.origin, Origin::Personal);
     assert!(both.called_by_model("review").is_none());
     assert_eq!(names(&both).len(), 5);
 }

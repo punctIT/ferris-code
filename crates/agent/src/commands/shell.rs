@@ -17,12 +17,32 @@ pub fn command(text: &str, folder: &Path) -> Command {
     command
 }
 
+pub fn quietly(program: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.envs(SETTINGS);
+    alone(&mut command);
+    command
+}
+
 #[cfg(windows)]
-fn shell(text: &str) -> Command {
+fn alone(command: &mut Command) {
     use std::os::windows::process::CommandExt;
-    use std::path::PathBuf;
 
     const NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(NO_WINDOW);
+}
+
+#[cfg(unix)]
+fn alone(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+
+    command.process_group(0);
+}
+
+#[cfg(windows)]
+fn shell(text: &str) -> Command {
+    use std::path::PathBuf;
+
     const BEFORE: &str = "\
 $ProgressPreference = 'SilentlyContinue'
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -36,16 +56,15 @@ if ($?) { exit 0 } elseif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE } else 
     shell
         .args(["-NoLogo", "-NoProfile", "-NonInteractive"])
         .args(["-ExecutionPolicy", "RemoteSigned", "-Command"])
-        .arg(format!("{BEFORE}{text}{AFTER}"))
-        .creation_flags(NO_WINDOW);
+        .arg(format!("{BEFORE}{text}{AFTER}"));
+    alone(&mut shell);
     shell
 }
 
 #[cfg(unix)]
 fn shell(text: &str) -> Command {
-    use std::os::unix::process::CommandExt;
-
     let mut shell = Command::new("/bin/sh");
-    shell.args(["-c", text]).process_group(0);
+    shell.args(["-c", text]);
+    alone(&mut shell);
     shell
 }

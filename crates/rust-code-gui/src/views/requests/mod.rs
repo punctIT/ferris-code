@@ -4,7 +4,7 @@ mod plan;
 mod question;
 
 use eframe::egui::{
-    Color32, Frame, Label, Margin, Popup, RichText, Sense, Shadow, Stroke, Ui, Vec2,
+    Color32, Frame, Label, Margin, Popup, RichText, Sense, Shadow, Stroke, Ui, Vec2, pos2, vec2,
 };
 
 use common::{Ask, AskAbout, SessionId};
@@ -12,14 +12,21 @@ use common::{Ask, AskAbout, SessionId};
 use crate::state::Action;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
+use crate::ui::widgets;
 use crate::views::ViewContext;
 
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, session: SessionId, ask: &Ask) {
     cx.state.reply.attend(ask.id, cx.time);
-    let reply = card(ui, |ui| match &ask.about {
-        AskAbout::Permission(permission) => permission::ask(ui, cx, permission),
-        AskAbout::Question(question) => question::ask(ui, cx, question),
-        AskAbout::Plan => plan::ask(ui, cx),
+    let from = ask.from.as_ref();
+    let reply = card(ui, |ui| {
+        if let Some(from) = from {
+            who_asks(ui, &from.title);
+        }
+        match &ask.about {
+            AskAbout::Permission(permission) => permission::ask(ui, cx, permission),
+            AskAbout::Question(question) => question::ask(ui, cx, question),
+            AskAbout::Plan => plan::ask(ui, cx),
+        }
     });
     if let Some(reply) = reply {
         cx.act(Action::Reply {
@@ -28,6 +35,19 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, session: SessionId, ask: &Ask
             reply,
         });
     }
+}
+
+fn who_asks(ui: &mut Ui, title: &str) {
+    let size = vec2(ui.available_width(), 18.0);
+    let (row, _) = ui.allocate_exact_size(size, Sense::hover());
+    let p = ui.painter();
+    let left = row.left() + 2.0;
+    let text = format!("Asked by the agent: {title}");
+    let font = theme::sans(12.5);
+    let text = widgets::truncated(p, &text, font, color::muted(), row.right() - left);
+    let top = row.center().y - text.size().y / 2.0;
+    p.galley(pos2(left, top), text, color::muted());
+    ui.add_space(10.0);
 }
 
 fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {

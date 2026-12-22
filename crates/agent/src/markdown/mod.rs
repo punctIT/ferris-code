@@ -1,16 +1,32 @@
+mod catalog;
 mod front_matter;
+mod shelf;
 
+pub use catalog::catalog;
 pub use front_matter::FrontMatter;
+pub use shelf::{Shelf, read};
+
+use common::in_a_name;
+
+const LONGEST_NAME: usize = 64;
+
+pub fn is_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= LONGEST_NAME && name.chars().all(in_a_name)
+}
+
+pub fn first_bytes(text: &str, most_bytes: usize) -> &str {
+    &text[..text.floor_char_boundary(most_bytes)]
+}
 
 pub fn shorten(text: &str, most_bytes: usize) -> String {
     if text.len() <= most_bytes {
         return text.to_owned();
     }
-    let end = text.floor_char_boundary(most_bytes);
-    let end = text[..end].rfind('\n').unwrap_or(end);
+    let start = first_bytes(text, most_bytes);
+    let start = start.rfind('\n').map_or(start, |end| &start[..end]);
     format!(
         "{}\n[The rest was left out to save space]",
-        text[..end].trim_end()
+        start.trim_end()
     )
 }
 

@@ -51,21 +51,7 @@ impl Endpoint {
     }
 
     fn is_safe(&self) -> bool {
-        let Ok(url) = Url::parse(self.address()) else {
-            return false;
-        };
-        let here = matches!(
-            url.host_str(),
-            Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
-        );
-        match url.scheme() {
-            "https" => true,
-            "http" => {
-                let near = self.own_network && url.host_str().is_some_and(is_near);
-                here || near || self.key.is_none()
-            }
-            _ => false,
-        }
+        is_safe(self.address(), self.key.is_some(), self.own_network)
     }
 
     pub(super) fn check(&self) -> Result<(), Failure> {
@@ -75,6 +61,24 @@ impl Endpoint {
             let why = "The address has to start with https://";
             Err(Failure::Refused(why.into()))
         }
+    }
+}
+
+pub(crate) fn is_safe(address: &str, with_key: bool, own_network: bool) -> bool {
+    let Ok(url) = Url::parse(address) else {
+        return false;
+    };
+    let here = matches!(
+        url.host_str(),
+        Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
+    );
+    match url.scheme() {
+        "https" => true,
+        "http" => {
+            let near = own_network && url.host_str().is_some_and(is_near);
+            here || near || !with_key
+        }
+        _ => false,
     }
 }
 

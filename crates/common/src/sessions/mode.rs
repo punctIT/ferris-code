@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::AgentModels;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum PermissionMode {
     #[default]
@@ -13,10 +15,15 @@ pub struct HowToAnswer {
     pub model: String,
     pub mode: PermissionMode,
     pub thinking: bool,
+    pub agents: AgentModels,
 }
 
 impl PermissionMode {
     pub const ALL: [Self; 3] = [Self::AskBeforeEdits, Self::AutoAcceptEdits, Self::Plan];
+
+    pub fn only_plans(self) -> bool {
+        self == Self::Plan
+    }
 
     pub fn label(self) -> &'static str {
         match self {

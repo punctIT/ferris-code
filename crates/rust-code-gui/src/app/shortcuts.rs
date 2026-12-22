@@ -34,7 +34,7 @@ impl RustCodeApp {
         if self.busy()
             && !self.state.settings.open
             && !self.state.search.open
-            && !self.state.composer.commands.open
+            && !self.state.composer.suggestions.open
             && self.state.dialog.is_none()
             && !Popup::is_any_open(ctx)
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))

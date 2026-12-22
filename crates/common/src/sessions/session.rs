@@ -31,6 +31,7 @@ impl Workspace {
 pub enum Activity {
     #[default]
     Idle,
+    Queued,
     Thinking,
     Working,
     NeedsInput,
@@ -45,7 +46,8 @@ impl Activity {
     pub fn is_busy(self) -> bool {
         matches!(
             self,
-            Self::Thinking
+            Self::Queued
+                | Self::Thinking
                 | Self::Working
                 | Self::NeedsInput
                 | Self::Offline
@@ -62,6 +64,7 @@ pub struct SessionSummary {
     pub pinned: bool,
     pub activity: Activity,
     pub workspace: Option<Workspace>,
+    pub parent: Option<SessionId>,
 }
 
 impl SessionSummary {

@@ -14,8 +14,8 @@ pub struct Input {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "Show the user your finished plan and wait for a yes. Look around first, so that the plan names real files. If the answer is yes, you can change files and run commands.",
+        name: NAME.into(),
+        description: "Show the user your finished plan and wait for a yes. Look around first, so that the plan names real files. If the answer is yes, you can change files and run commands.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

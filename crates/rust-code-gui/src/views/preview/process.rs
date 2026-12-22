@@ -13,7 +13,7 @@ use crate::views::{ViewContext, details, output};
 pub(super) fn process(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, p: &Process) {
     let elapsed = details::duration(open.elapsed(p, cx.time));
     let mut stop = false;
-    header(ui, Icon::Terminal, &p.command, |ui, rect| {
+    header(ui, Some(Icon::Terminal), &p.command, |ui, rect| {
         let cy = rect.center().y;
         let (text, fg) = match p.status {
             ProcessStatus::Running => (format!("running · {elapsed}"), color::accent_text()),

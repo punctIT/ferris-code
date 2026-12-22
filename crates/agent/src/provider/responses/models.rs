@@ -77,8 +77,10 @@ fn thinking(id: &str) -> Thinking {
         Thinking::Optional
     } else if name.starts_with("gpt-4") {
         Thinking::Never
-    } else {
+    } else if name.ends_with("-pro") {
         Thinking::Always
+    } else {
+        Thinking::Reducible
     }
 }
 
@@ -130,9 +132,10 @@ mod tests {
     fn it_knows_which_models_can_stop_thinking() {
         assert_eq!(thinking("gpt-5.5-2026-04-23"), Thinking::Optional);
         assert_eq!(thinking("gpt-6-luna"), Thinking::Optional);
-        for id in ["gpt-5.5-pro", "gpt-6.2-sol", "gpt-6.3-astra", "o4-mini"] {
-            assert_eq!(thinking(id), Thinking::Always, "{id}");
+        for id in ["gpt-6.2-sol", "gpt-6.3-astra", "o4-mini"] {
+            assert_eq!(thinking(id), Thinking::Reducible, "{id}");
         }
+        assert_eq!(thinking("gpt-5.5-pro"), Thinking::Always);
         assert_eq!(thinking("gpt-4.1"), Thinking::Never);
     }
 

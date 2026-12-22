@@ -19,6 +19,7 @@ pub enum Thinking {
     #[default]
     Never,
     Optional,
+    Reducible,
     Always,
 }
 

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::*;
 
-fn write(path: &str, content: &str) -> Reply {
+pub(super) fn write(path: &str, content: &str) -> Reply {
     Reply::calls(
         &[],
         &[("write_file", json!({ "path": path, "content": content }))],
@@ -16,16 +16,16 @@ fn run(input: Value) -> Reply {
     Reply::calls(&[], &[("run_command", input)])
 }
 
-struct Work {
-    folder: TestFolder,
+pub(super) struct Work {
+    pub(super) folder: TestFolder,
     keys: MemoryKeys,
-    model: FakeModel,
-    app: App,
-    session: SessionId,
+    pub(super) model: FakeModel,
+    pub(super) app: App,
+    pub(super) session: SessionId,
 }
 
 impl Work {
-    fn new(name: &str, replies: Vec<Reply>) -> Self {
+    pub(super) fn new(name: &str, replies: Vec<Reply>) -> Self {
         let folder = TestFolder::new(name);
         folder.write("app/a.txt", "one\n");
         let model = FakeModel::start(replies);
@@ -42,14 +42,14 @@ impl Work {
         }
     }
 
-    fn start_again(self) -> Self {
+    pub(super) fn start_again(self) -> Self {
         self.app.quit();
         let app = App::start(self.folder.path().join("data"), &self.keys);
         app.connect(&self.model);
         Self { app, ..self }
     }
 
-    fn say(&self, mode: PermissionMode) {
+    pub(super) fn say(&self, mode: PermissionMode) {
         self.app.ask(ClientRequest::SendPrompt {
             session: self.session,
             text: "Do it".into(),
@@ -70,7 +70,7 @@ impl Work {
         permission.concern
     }
 
-    fn details(&self) -> SessionDetails {
+    pub(super) fn details(&self) -> SessionDetails {
         self.app.ask(ClientRequest::OpenSession(self.session));
         self.app.wait_for(|event| match event {
             ServerEvent::SessionOpened { details, .. } => Some(details),
@@ -78,7 +78,7 @@ impl Work {
         })
     }
 
-    fn undo(&self, message: MessageId) {
+    pub(super) fn undo(&self, message: MessageId) {
         self.app.ask(ClientRequest::UndoChanges {
             session: self.session,
             message,
@@ -89,7 +89,7 @@ impl Work {
         });
     }
 
-    fn text(&self, name: &str) -> Option<String> {
+    pub(super) fn text(&self, name: &str) -> Option<String> {
         fs::read_to_string(self.folder.path().join("app").join(name)).ok()
     }
 
@@ -205,9 +205,19 @@ fn a_command_in_the_background_is_followed_and_stopped() {
     };
     work.say(PermissionMode::AskBeforeEdits);
     work.reply(AskReply::AllowOnce);
-    let running = process(&work.app, |p| p.status.is_running());
+    let (mut writes, mut done) = (None, false);
+    let running = work.app.wait_for(|event| {
+        match event {
+            ServerEvent::ProcessUpdated { process, .. } if !process.output.is_empty() => {
+                writes = Some(process);
+            }
+            ServerEvent::ActivityChanged { activity, .. } => done |= activity == Activity::Done,
+            _ => {}
+        }
+        writes.take_if(|_| done)
+    });
+    assert!(running.status.is_running());
     assert_eq!(running.output, ["ready"]);
-    work.app.wait_until(Activity::Done);
     assert_eq!(work.details().processes.len(), 1);
     work.app.ask(ClientRequest::StopProcess {
         session: work.session,

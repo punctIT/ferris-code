@@ -220,12 +220,13 @@ fn missing_choices_may_be_null() {
 fn the_tools_leave_room_for_the_talk() {
     let boundary = Boundary::new(&std::env::temp_dir()).unwrap();
     let toolbox = Toolbox::new(boundary, Arc::default(), Kit::default(), 1);
+    let toolbox = toolbox.leading(Crew::default());
     let size: usize = toolbox
         .specs()
         .iter()
         .map(|t| t.name.len() + t.description.len() + t.parameters.to_string().len())
         .sum();
-    assert!(size < 3200, "{size} bytes");
+    assert!(size < 4000, "{size} bytes");
     assert_eq!(most_bytes(8000), 4000);
     assert_eq!(most_bytes(200_000), MOST);
 }
@@ -290,7 +291,11 @@ fn a_file_is_created_or_replaced_whole() {
 fn plan_mode_has_only_tools_that_look() {
     let p = project("tools-plan");
     let toolbox = Toolbox::new(p.boundary.clone(), Arc::default(), p.kit.clone(), 1);
-    let names = || -> Vec<&str> { toolbox.specs().iter().map(|s| s.name).collect() };
+    let toolbox = toolbox.leading(Crew::default());
+    let names = || -> Vec<String> {
+        let specs = toolbox.specs();
+        specs.iter().map(|s| s.name.to_string()).collect()
+    };
     let looking = [
         "list_files",
         "search",
@@ -300,8 +305,11 @@ fn plan_mode_has_only_tools_that_look() {
     ];
     assert_eq!(names()[..5], looking);
     let changing = ["edit_file", "write_file", "run_command", "check_command"];
-    assert_eq!(names()[5..], changing);
+    assert_eq!(names()[5..9], changing);
+    assert_eq!(names()[9..], ["spawn_agent"]);
     p.kit.permissions.set_mode(common::PermissionMode::Plan);
     assert_eq!(names()[..5], looking);
-    assert_eq!(names()[5..], ["propose_plan"]);
+    assert_eq!(names()[5..], ["propose_plan", "spawn_agent"]);
+    let kinds = toolbox.specs()[6].parameters["properties"]["kind"]["enum"].clone();
+    assert_eq!(kinds, json!(["explore"]));
 }

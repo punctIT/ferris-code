@@ -4,7 +4,7 @@ A coding agent for the desktop, written in Rust, with a small 3D crab for compan
 called **rust-code**.
 
 > **Early days.** The agent can look through your project, change files and run commands, always with your
-> approval, and can show you a plan first. Helper agents come next. The terminal app is a placeholder.
+> approval, can show you a plan first, and can send helper agents. The terminal app is a placeholder.
 
 ## Run it
 
@@ -51,7 +51,8 @@ The model can also run on a stronger computer in the same network:
 
 What travels between the two computers isn't encrypted, so use this only in a network you trust. When the other computer is
 off, rust-code looks for it every 30 seconds and goes on when it is back. Pick a model that can use tools; without them it
-can talk, but it can't read or change files.
+can talk, but it can't read or change files. Some local models, such as Qwen2.5 Coder, write what they want to do as JSON in
+the answer; rust-code recognizes that and does it, after the same questions as always.
 
 ## What the agent can do
 
@@ -84,8 +85,21 @@ can say yes and be asked before each edit, yes and accept every edit, no, or wri
 starts working in the mode you picked.
 
 **Thinking.** Some models can think before they answer. When yours can, there is a small bulb next to its name under the text
-box: click it to light it up or to turn it off, for quick, short answers. Some models always think, and then the bulb stays
-lit. Models that can't think don't have one.
+box, and pointing at it shows the word. Click it to light it up or to turn it off, for quick, short answers. Some models
+always think: for most of them the bulb then means more or less thinking, and for the few that can't change it stays lit. Models that can't think don't have one.
+
+**Helper agents.** To look through many files, or for a piece of work that stands on its own, the agent can send another one,
+which has its own conversation and comes back with a report. That keeps the main conversation short. An *Explore* agent only
+reads; a *General* one can also change files and run commands, and asks you just like the main agent does. The panel on the
+right lists them, those at work first. Click one to see its conversation next to yours: what it read, what it wrote and which
+commands it ran. Drag the edge to make it wider. You can stop each one on its own.
+
+Type `@` in a message to ask for one yourself. You can also add your own, for a kind of work you need often: see [Your own agents](#your-own-agents).
+
+They use the model of the conversation unless you pick others in **Settings → Agents**, one for each kind. That model
+can be from another provider: Claude can lead while Gemini or a local model does the searching. How many work at the same time
+depends on the limit of that provider: one at a time on a free plan, or when it doesn't say what the limit is, and up to four
+on a large one. Only one of them changes files at any moment.
 
 **Long conversations.** When a conversation no longer fits what the model can take, the agent first writes a summary of the
 older part and goes on from there. You still see everything, with a **Summary** row where it happened; open it to read what
@@ -116,7 +130,7 @@ your account, and the page has a link to it.
 ### Commands and skills
 
 Type `/` at the start of a message to see everything you can start from there: commands of the app, such as `/rename`
-or `/settings`, and your own **skills**.
+or `/settings`, and your own **skills**. Type `@` anywhere in a message to pick an agent.
 
 A skill is a Markdown file with instructions, in a folder that has its name:
 
@@ -150,6 +164,46 @@ descriptions, and can open a skill by itself when it fits.
 In the text, `$ARGUMENTS` is everything you wrote after the name, `$0`, `$1`… are its words, and
 `${CLAUDE_SKILL_DIR}` is the folder of the skill. Other fields, such as `allowed-tools` or `model`, are ignored for
 now, and a skill never runs commands by itself.
+
+### Your own agents
+
+An agent is a Markdown file too: what it is for at the top, then how it should work.
+
+```markdown
+---
+description: Reviews a change and reports what is wrong
+tools: Read, Grep, Glob
+model: opus
+---
+Read the files that changed and the code that uses them.
+Look for bugs first, then for missing tests.
+Report each problem with the file and the line.
+```
+
+| Where                            | Who can use it                    |
+| -------------------------------- | --------------------------------- |
+| `.agents/agents/reviewer.md`     | Everyone who works on the project |
+| `~/.agents/agents/reviewer.md`   | You, in every project             |
+
+Agents made for Claude Code work too: `.claude/agents` is read from the same two places, with the folders inside. When two
+have the same name, the one of the project comes first. The main agent sees the names and descriptions and sends one when it
+fits. To ask for one yourself, type `@` in a message, pick it from the list and write what it should do, for example
+`@reviewer look at src/main.rs, then ask @explore who uses it`. The built-in ones are in the list too, and in plan mode only
+those that look. **Settings → Agents** shows them all, with what each can do, and there you can give one another model.
+
+| In the front matter          | What it does                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| `description`                | What the agent is for. A file without it is not an agent                         |
+| `name`                       | Its name. Without it, the name of the file                                       |
+| `tools`                      | The only tools it gets: `Read`, `Grep`, `Glob`, `Edit`, `Write`, `Bash`. Without it, all of them |
+| `disallowedTools`            | Tools it doesn't get                                                             |
+| `model`                      | A model you have connected, such as `opus` or `gpt-oss-120b`. Without it, or with `inherit`, the one of the conversation |
+| `permissionMode: plan`       | It only looks                                                                    |
+
+A file can take tools away from an agent, never give it more rights: it asks you before edits and commands like every other
+agent, and in plan mode it only looks. When the file names a Claude model and Claude isn't connected, the agent uses the model
+of the conversation. Any other model that can't be used stops the agent, and the main one tells you. Other fields, such as
+`skills`, `hooks`, `mcpServers` or `maxTurns`, are ignored for now, and so are tools that rust-code doesn't have.
 
 ### Rules for a project
 

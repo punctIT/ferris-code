@@ -2,9 +2,10 @@ mod about;
 mod appearance;
 mod controls;
 mod general;
+mod models;
+mod prompts;
 mod providers;
 mod shortcuts;
-mod skills;
 mod theme_cards;
 pub(super) mod usage;
 
@@ -113,6 +114,7 @@ fn page_icon(page: SettingsPage) -> Icon {
         SettingsPage::Appearance => Icon::Palette,
         SettingsPage::Providers => Icon::Key,
         SettingsPage::Usage => Icon::Usage,
+        SettingsPage::Agents => Icon::At,
         SettingsPage::Skills => Icon::Skill,
         SettingsPage::Shortcuts => Icon::Keyboard,
         SettingsPage::About => Icon::Info,
@@ -231,7 +233,8 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
                         SettingsPage::Appearance => appearance::show(ui, cx),
                         SettingsPage::Providers => providers::show(ui, cx),
                         SettingsPage::Usage => usage::show(ui, cx),
-                        SettingsPage::Skills => skills::show(ui, cx),
+                        SettingsPage::Agents => prompts::agents(ui, cx),
+                        SettingsPage::Skills => prompts::skills(ui, cx),
                         SettingsPage::Shortcuts => shortcuts::show(ui, cx),
                         SettingsPage::About => about::show(ui, cx),
                     }

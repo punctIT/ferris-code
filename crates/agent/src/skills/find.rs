@@ -1,60 +1,41 @@
-use std::fs::{self, File};
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use common::SkillOrigin;
+use common::Origin;
 
-use crate::markdown::FrontMatter;
+use crate::markdown::{FrontMatter, Shelf, first_bytes, is_name};
 use crate::skills::Skill;
-use crate::workspace::Boundary;
 
 const SKILLS: [&str; 2] = [".agents/skills", ".claude/skills"];
 const COMMANDS: &str = ".claude/commands";
 const MAIN_FILE: &str = "SKILL.md";
-const BIGGEST_FILE: u64 = 256 * 1024;
 const MOST: usize = 200;
-const LONGEST_NAME: usize = 64;
 const LONGEST_DESCRIPTION: usize = 1536;
 
-pub fn personal(home: &Path) -> Vec<Skill> {
-    let place = |path: &str| Some(home.join(path));
-    all(&place, SkillOrigin::Personal)
-}
-
-pub fn of_project(boundary: &Boundary) -> Vec<Skill> {
-    let place = |path: &str| {
-        let place = boundary.locate(path).ok()?;
-        place.inside.then_some(place.path)
-    };
-    all(&place, SkillOrigin::Project)
-}
-
-type Place<'a> = &'a dyn Fn(&str) -> Option<PathBuf>;
-
-fn all(place: Place<'_>, origin: SkillOrigin) -> Vec<Skill> {
+pub fn on(shelf: Shelf<'_>) -> Vec<Skill> {
     let mut found = Vec::new();
     for root in SKILLS {
-        for name in names(place, root) {
-            let path = format!("{root}/{name}/{MAIN_FILE}");
-            found.extend(place(&path).and_then(|file| skill(file, &name, true, origin)));
+        for name in shelf.names(root) {
+            let page = shelf.read(&format!("{root}/{name}/{MAIN_FILE}"));
+            found.extend(page.and_then(|page| skill(page, &name, true, shelf.origin())));
         }
     }
-    for (name, path) in commands(place) {
-        found.extend(place(&path).and_then(|file| skill(file, &name, false, origin)));
+    for (name, path) in commands(shelf) {
+        let page = shelf.read(&path);
+        found.extend(page.and_then(|page| skill(page, &name, false, shelf.origin())));
     }
     found.truncate(MOST);
     found
 }
 
-fn commands(place: Place<'_>) -> Vec<(String, String)> {
+fn commands(shelf: Shelf<'_>) -> Vec<(String, String)> {
     let mut found = Vec::new();
-    for name in names(place, COMMANDS) {
+    for name in shelf.names(COMMANDS) {
         let path = format!("{COMMANDS}/{name}");
         if let Some(command) = name.strip_suffix(".md") {
             found.push((command.to_owned(), path));
             continue;
         }
-        for inside in names(place, &path) {
+        for inside in shelf.names(&path) {
             if let Some(command) = inside.strip_suffix(".md") {
                 found.push((format!("{name}:{command}"), format!("{path}/{inside}")));
             }
@@ -63,21 +44,18 @@ fn commands(place: Place<'_>) -> Vec<(String, String)> {
     found
 }
 
-fn names(place: Place<'_>, folder: &str) -> Vec<String> {
-    let folder = place(folder).and_then(|folder| fs::read_dir(folder).ok());
-    let entries = folder.into_iter().flatten().flatten().take(2 * MOST);
-    let names = entries.filter_map(|entry| entry.file_name().into_string().ok());
-    let mut names: Vec<String> = names.filter(|name| !name.starts_with('.')).collect();
-    names.sort();
-    names
-}
-
-fn skill(file: PathBuf, name: &str, has_folder: bool, origin: SkillOrigin) -> Option<Skill> {
-    let text = read(&file)?;
+fn skill(
+    (file, text): (PathBuf, String),
+    name: &str,
+    has_folder: bool,
+    origin: Origin,
+) -> Option<Skill> {
     let (head, body) = FrontMatter::split(&text);
     let named = head.text("name").filter(|_| has_folder);
-    let name = named.filter(|name| fits(name)).unwrap_or(name.to_owned());
-    if !fits(&name) || body.trim().is_empty() {
+    let name = named
+        .filter(|name| is_name(name))
+        .unwrap_or(name.to_owned());
+    if !is_name(&name) || body.trim().is_empty() {
         return None;
     }
     let said = [head.text("description"), head.text("when_to_use")];
@@ -85,10 +63,9 @@ fn skill(file: PathBuf, name: &str, has_folder: bool, origin: SkillOrigin) -> Op
     if description.is_empty() {
         description = first_words(body);
     }
-    description.truncate(description.floor_char_boundary(LONGEST_DESCRIPTION));
     Some(Skill {
         name,
-        description,
+        description: first_bytes(&description, LONGEST_DESCRIPTION).to_owned(),
         hint: head.text("argument-hint"),
         origin,
         file,
@@ -98,19 +75,6 @@ fn skill(file: PathBuf, name: &str, has_folder: bool, origin: SkillOrigin) -> Op
         arguments: head.list("arguments", |c| c == ',' || c.is_whitespace()),
         body: body.to_owned(),
     })
-}
-
-fn read(file: &Path) -> Option<String> {
-    let mut bytes = Vec::new();
-    let file = File::open(file).ok()?;
-    file.take(BIGGEST_FILE + 1).read_to_end(&mut bytes).ok()?;
-    let small = bytes.len() as u64 <= BIGGEST_FILE;
-    String::from_utf8(bytes).ok().filter(|_| small)
-}
-
-fn fits(name: &str) -> bool {
-    let known = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.');
-    !name.is_empty() && name.chars().count() <= LONGEST_NAME && name.chars().all(known)
 }
 
 fn first_words(body: &str) -> String {

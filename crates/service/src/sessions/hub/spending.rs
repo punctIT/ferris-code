@@ -20,10 +20,8 @@ impl Hub {
     }
 
     pub(super) fn spent(&mut self, id: SessionId, usage: Usage) {
-        let Some(session) = self.session_mut(id) else {
-            return;
-        };
-        let Some(provider) = session.run.as_ref().map(|run| run.provider) else {
+        let run = self.session(id).and_then(|s| s.run.as_ref());
+        let Some(provider) = run.map(|run| run.provider) else {
             return;
         };
         let spent = Spent {
@@ -32,13 +30,22 @@ impl Hub {
             reused: usage.reused.into(),
             answered: usage.answered.into(),
         };
+        for id in [Some(id), self.lead_of(id)].into_iter().flatten() {
+            self.spent_in(id, provider, spent);
+        }
+        self.usage.add(self.providers.slug(provider), spent);
+        self.publish_usage(To::Everyone);
+    }
+
+    fn spent_in(&mut self, id: SessionId, provider: ProviderKind, spent: Spent) {
+        let Some(session) = self.session_mut(id) else {
+            return;
+        };
         let all = &mut session.talk.get_or_insert_default().spent;
         add(all, provider, spent);
         let all = all.clone();
         self.save(id, &Record::Spent(all));
-        self.usage.add(self.providers.slug(provider), spent);
         self.publish_details(id);
-        self.publish_usage(To::Everyone);
     }
 
     pub(super) fn publish_usage(&self, to: To) {

@@ -29,8 +29,8 @@ pub struct Search {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "Search in the contents of files with a regular expression. Lowercase patterns match any case. Gives path:line: text.",
+        name: NAME.into(),
+        description: "Search in the contents of files with a regular expression. Lowercase patterns match any case. Gives path:line: text.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

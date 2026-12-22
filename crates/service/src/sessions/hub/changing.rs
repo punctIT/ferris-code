@@ -7,6 +7,7 @@ use crate::sessions::wording;
 
 impl Hub {
     pub(super) fn set_mode(&mut self, id: SessionId, mode: PermissionMode) {
+        let id = self.lead_of(id).unwrap_or(id);
         let Some(session) = self.session(id) else {
             return;
         };
@@ -18,7 +19,7 @@ impl Hub {
             AskAbout::Permission(permission) => permission.concern == Concern::ChangesFiles,
             AskAbout::Question(_) | AskAbout::Plan => false,
         };
-        let asks = session.asks().into_iter();
+        let asks = self.asks_of(id).into_iter();
         let settled: Vec<_> = asks.filter(|ask| only_a_change(&ask.about)).collect();
         for ask in settled {
             self.reply(id, ask.id, AskReply::AllowOnce);
@@ -33,7 +34,7 @@ impl Hub {
     }
 
     pub(super) fn undo_changes(&mut self, app: ClientId, id: SessionId, from: MessageId) {
-        if !self.load(app, id) {
+        if self.is_helper(id) || !self.load(app, id) {
             return;
         }
         let Some(session) = self.session(id).filter(|session| session.run.is_none()) else {

@@ -3,14 +3,16 @@ use eframe::egui::{
     Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
-use common::SkillOrigin;
+use common::Origin;
 
-use crate::state::Action;
-use crate::state::commands::{Entry, typed_name};
+use crate::state::suggestions::{Entry, Typed};
+use crate::state::{Action, Pick};
+use crate::ui::icons::{self, Icon};
 use crate::ui::motion;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
+use crate::views::agents::abilities;
 
 const ROW: f32 = 36.0;
 const MOST_ROWS: f32 = 8.5;
@@ -18,26 +20,30 @@ const FEWEST_ROWS: f32 = 3.5;
 const GAP: f32 = 8.0;
 const PAD: f32 = 12.0;
 const FRAME: f32 = 12.0;
+const ICON: f32 = 16.0;
 
-pub(super) fn entries<'a>(cx: &mut ViewContext<'a>, focused: bool) -> Vec<Entry<'a>> {
+pub(super) fn entries<'a>(
+    cx: &mut ViewContext<'a>,
+    focused: bool,
+    cursor: Option<usize>,
+) -> Vec<Entry<'a>> {
     let store = cx.store;
     let composer = &mut cx.state.composer;
-    let name = typed_name(&composer.text).filter(|_| focused);
-    let Some(name) = name.map(str::to_owned) else {
-        composer.commands.close();
+    let Some(typed) = Typed::at(&composer.text, cursor).filter(|_| focused) else {
+        composer.suggestions.close();
         return Vec::new();
     };
-    let skills = store.skills(cx.state.folder(store));
-    let found = Entry::matching(skills, cx.state.scope(), &name);
-    let composer = &mut cx.state.composer;
-    if composer.commands.follow(&composer.text, found.len()) {
-        cx.act(Action::ReadSkills);
+    let prompts = store.prompts(cx.state.folder(store));
+    let found = Entry::matching(prompts, cx.state.scope(cx.store), &typed);
+    let list = &mut cx.state.composer.suggestions;
+    if list.follow(&typed, found.len()) {
+        cx.act(Action::ReadPrompts);
     }
     found
 }
 
 pub(super) fn keys(ui: &Ui, cx: &mut ViewContext<'_>, entries: &[Entry<'_>]) {
-    let list = &mut cx.state.composer.commands;
+    let list = &mut cx.state.composer.suggestions;
     if !list.open {
         return;
     }
@@ -59,7 +65,7 @@ pub(super) fn keys(ui: &Ui, cx: &mut ViewContext<'_>, entries: &[Entry<'_>]) {
 
 fn pick(cx: &mut ViewContext<'_>, entry: Entry<'_>, start: bool) {
     let composer = &mut cx.state.composer;
-    composer.commands.close();
+    composer.suggestions.close();
     match entry {
         Entry::App(command) => {
             composer.text.clear();
@@ -71,8 +77,14 @@ fn pick(cx: &mut ViewContext<'_>, entry: Entry<'_>, start: bool) {
         }
         Entry::Skill(skill) => {
             composer.text = format!("/{} ", skill.name);
-            composer.commands.completed = true;
+            composer.suggestions.cursor = Some(composer.text.chars().count());
         }
+        Entry::Agent(agent) => {
+            let known = &cx.store.prompts(cx.state.folder(cx.store)).agents;
+            let composer = &mut cx.state.composer;
+            composer.name_agent(agent.kind.name(), known);
+        }
+        Entry::ChooseFolder => cx.act(Action::Browse(Pick::Workspace)),
     }
 }
 
@@ -83,8 +95,8 @@ pub(super) fn list(
     composer: Rect,
     down: bool,
 ) {
-    let id = Id::unique("command-list");
-    let open = cx.state.composer.commands.open;
+    let id = Id::unique("suggestions");
+    let open = cx.state.composer.suggestions.open;
     let t = motion::openness(ui.ctx(), id, open, cx.state.reduce_motion);
     if !open || entries.is_empty() {
         return;
@@ -129,8 +141,9 @@ fn rows_of<'a>(
     entries: &[Entry<'a>],
     height: f32,
 ) -> Option<Entry<'a>> {
-    let list = &mut cx.state.composer.commands;
-    let changed = Id::unique("command-list-selected");
+    let only_plans = cx.state.composer.mode.only_plans();
+    let list = &mut cx.state.composer.suggestions;
+    let changed = Id::unique("suggestions-selected");
     let last = ui.data_mut(|data| {
         let last = data.get_temp::<usize>(changed);
         data.insert_temp(changed, list.selected);
@@ -139,13 +152,13 @@ fn rows_of<'a>(
     let moved = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
     let mut picked = None;
     ScrollArea::vertical()
-        .id_salt("command-rows")
+        .id_salt("suggestion-rows")
         .min_scrolled_height(height)
         .max_height(height)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for (i, entry) in entries.iter().enumerate() {
-                let row = row(ui, entry, i == list.selected);
+                let row = row(ui, entry, i == list.selected, only_plans);
                 if row.hovered() && moved {
                     list.selected = i;
                 } else if i == list.selected && last != Some(i) {
@@ -159,9 +172,9 @@ fn rows_of<'a>(
     picked
 }
 
-fn row(ui: &mut Ui, entry: &Entry<'_>, selected: bool) -> Response {
+fn row(ui: &mut Ui, entry: &Entry<'_>, selected: bool, only_plans: bool) -> Response {
     let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-    let label = format!("/{}: {}", entry.name(), entry.description());
+    let label = format!("{}: {}", entry.shown(), entry.description());
     row.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, true, selected, &label));
     if !ui.is_rect_visible(rect) {
         return row;
@@ -171,21 +184,34 @@ fn row(ui: &mut Ui, entry: &Entry<'_>, selected: bool) -> Response {
         p.rect_filled(rect, 8, color::selected());
     }
     let cy = rect.center().y;
-    let origin = match entry {
-        Entry::App(_) => "",
+    let side = match entry {
+        Entry::App(_) | Entry::ChooseFolder => "",
+        Entry::Agent(agent) if only_plans => abilities(agent.can.only_looking()),
+        Entry::Agent(agent) => abilities(agent.can),
         Entry::Skill(skill) => match skill.origin {
-            SkillOrigin::Project => "project",
-            SkillOrigin::Personal => "personal",
+            Origin::Project => "project",
+            Origin::Personal => "personal",
+            Origin::BuiltIn => "built in",
         },
     };
     let mut right = rect.right() - PAD;
-    if !origin.is_empty() {
+    if !side.is_empty() {
         let at = pos2(right, cy);
         let font = theme::mono(11.5);
-        let drawn = p.text(at, Align2::RIGHT_CENTER, origin, font, color::muted());
+        let drawn = p.text(at, Align2::RIGHT_CENTER, side, font, color::muted());
         right = drawn.left() - PAD;
     }
     let mut left = rect.left() + PAD;
+    if matches!(entry, Entry::ChooseFolder) {
+        let tint = if selected {
+            color::accent_text()
+        } else {
+            color::muted()
+        };
+        let area = Rect::from_center_size(pos2(left + ICON / 2.0, cy), Vec2::splat(ICON));
+        icons::paint(p, area, Icon::Folder, tint);
+        left = area.right() + PAD - 2.0;
+    }
     let mut write = |text: &str, font, tint, most: f32| {
         let width = most.min(right - left);
         if width > 24.0 {
@@ -201,7 +227,7 @@ fn row(ui: &mut Ui, entry: &Entry<'_>, selected: bool) -> Response {
         color::text()
     };
     let half = rect.width() / 2.0;
-    write(&format!("/{}", entry.name()), theme::mono(13.5), name, half);
+    write(&entry.shown(), theme::mono(13.5), name, half);
     if let Some(hint) = entry.hint() {
         write(hint, theme::mono(12.0), color::muted(), half / 2.0);
     }

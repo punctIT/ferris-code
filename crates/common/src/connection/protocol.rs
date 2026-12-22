@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Activity, Ask, AskId, AskReply, Block, FileView, FolderInfo, HowToAnswer, Message, MessageId,
-    ModelInfo, PermissionMode, Process, ProcessId, ProviderInfo, ProviderKind, ProviderUpdate,
-    ProviderUsage, SessionDetails, SessionId, SessionKind, SessionSummary, SkillInfo, Workspace,
+    ModelInfo, PermissionMode, Process, ProcessId, Prompts, ProviderInfo, ProviderKind,
+    ProviderUpdate, ProviderUsage, SessionDetails, SessionId, SessionKind, SessionSummary,
+    Workspace,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -56,7 +57,7 @@ pub enum ClientRequest {
     },
     ReadFolder(String),
     TrustFolder(String),
-    ReadSkills(Option<String>),
+    ReadPrompts(Option<String>),
     ReadFile {
         session: SessionId,
         path: String,
@@ -145,9 +146,9 @@ pub enum ServerEvent {
     },
     UsageRead(Vec<ProviderUsage>),
     FolderRead(FolderInfo),
-    SkillsRead {
+    PromptsRead {
         folder: Option<String>,
-        skills: Vec<SkillInfo>,
+        prompts: Prompts,
     },
     FileRead {
         session: SessionId,

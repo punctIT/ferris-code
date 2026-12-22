@@ -5,6 +5,7 @@ pub enum PreviewKind {
     Changes,
     File(String),
     Process(ProcessId),
+    Agent(SessionId),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -30,6 +31,13 @@ impl PreviewState {
             .as_ref()
             .filter(|t| t.session == session && self.tabs.contains(t))
             .or_else(|| self.tabs_of(session).next())
+    }
+
+    pub fn agent_of(&self, session: SessionId) -> Option<SessionId> {
+        match self.active_of(session)?.kind {
+            PreviewKind::Agent(agent) if self.open => Some(agent),
+            _ => None,
+        }
     }
 
     pub fn show(&mut self, tab: PreviewTab) {

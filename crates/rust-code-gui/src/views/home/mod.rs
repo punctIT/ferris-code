@@ -38,7 +38,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
             widgets::centered(ui, COLUMN, |ui| {
                 ui.spacing_mut().item_spacing.y = GAP;
                 let ferris = cx.state.prefs.show_mascot.then(|| ferris_state(cx));
-                let (title, home) = title_row(ui, ferris.is_some());
+                let (title, home) = title_row(ui, cx.state.greeting.text(), ferris.is_some());
                 let kind = cx.state.kind;
                 let composer = if cx.store.ready() {
                     let arrived = connection::arrived(ui, cx);
@@ -88,12 +88,10 @@ fn ferris_state(cx: &ViewContext<'_>) -> MascotState {
     }
 }
 
-fn title_row(ui: &mut Ui, with_mascot: bool) -> (Rect, Rect) {
-    let galley = ui.painter().layout_no_wrap(
-        "What are we building?".into(),
-        theme::medium(32.0),
-        color::text(),
-    );
+fn title_row(ui: &mut Ui, greeting: &str, with_mascot: bool) -> (Rect, Rect) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(greeting.into(), theme::medium(32.0), color::text());
     let mascot_w = if with_mascot { GAP + MASCOT } else { 0.0 };
     let total = galley.size().x + mascot_w;
     let (row, _) = ui.allocate_exact_size(

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::connection::pipe::{Stream, TryClone};
 
-const PROTOCOL: u32 = 6;
+const PROTOCOL: u32 = 8;
 
 const LONGEST_LINE: u64 = 32 * 1024 * 1024;
 

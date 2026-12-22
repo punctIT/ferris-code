@@ -1,3 +1,4 @@
+mod agent;
 mod changes;
 mod file;
 mod process;
@@ -11,6 +12,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self};
 use crate::views::ViewContext;
+use crate::views::preview::agent::agent;
 use crate::views::preview::changes::changes;
 use crate::views::preview::file::file;
 use crate::views::preview::process::process;
@@ -33,6 +35,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
             Some(p) => process(ui, cx, open, p),
             None => note(ui, "This command is no longer listed."),
         },
+        PreviewKind::Agent(id) => agent(ui, cx, open, *id),
     }
 }
 
@@ -50,23 +53,20 @@ pub(super) fn note(ui: &mut Ui, text: &str) {
 
 pub(super) fn header(
     ui: &mut Ui,
-    icon: Icon,
+    icon: Option<Icon>,
     title: &str,
     right: impl FnOnce(&mut Ui, Rect) -> f32,
 ) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::hover());
     let right_start = right(ui, rect);
     let p = ui.painter();
-    icons::paint(
-        p,
-        Rect::from_center_size(
-            pos2(rect.left() + 8.0 + 8.0, rect.center().y),
-            Vec2::splat(16.0),
-        ),
-        icon,
-        color::muted(),
-    );
-    let x = rect.left() + 8.0 + 16.0 + 10.0;
+    let mut x = rect.left() + 14.0;
+    if let Some(icon) = icon {
+        let area =
+            Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), Vec2::splat(16.0));
+        icons::paint(p, area, icon, color::muted());
+        x = area.right() + 10.0;
+    }
     let g = widgets::truncated(
         p,
         title,

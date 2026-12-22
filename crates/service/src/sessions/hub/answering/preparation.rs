@@ -4,6 +4,7 @@ use agent::context::{Budget, Setting, instructions};
 use agent::provider::ChatMessage;
 use agent::rules::Rules;
 use agent::skills::Skills;
+use agent::subagent::{Crew, OwnAgents};
 use agent::tools::{Kit, Toolbox, most_bytes};
 use agent::workspace::Boundary;
 use common::{MessageId, SessionKind, SessionSummary};
@@ -21,7 +22,7 @@ pub struct Preparation {
 pub struct Ready {
     pub history: Vec<ChatMessage>,
     pub tools: Option<Toolbox>,
-    pub skill: Option<ChatMessage>,
+    pub completed: Option<ChatMessage>,
 }
 
 impl Preparation {
@@ -35,34 +36,44 @@ impl Preparation {
         };
         let home = self.home.as_deref();
         let skills = Skills::find(boundary.as_ref(), home);
+        let own = OwnAgents::find(boundary.as_ref(), home);
         let rules = Rules::find(boundary.as_ref(), home, self.budget.most).text();
-        let catalog = boundary
-            .as_ref()
-            .and_then(|_| skills.catalog(self.budget.catalog_bytes()));
+        let in_folder = boundary.is_some();
+        let room = self.budget.catalog_bytes();
+        let known_skills = skills.catalog(room).filter(|_| in_folder);
+        let known_agents = own.catalog(room / 2).filter(|_| in_folder);
         let mut history = vec![instructions(Setting {
             kind,
             workspace,
-            tools: boundary.is_some(),
-            skills: catalog.as_deref(),
+            tools: in_folder,
+            skills: known_skills.as_deref(),
+            agents: known_agents.as_deref(),
             rules: rules.as_deref(),
         })];
         history.extend(self.talk);
-        let skill = self.typed.and_then(|typed| {
+        let crew = Crew::new(workspace, rules.as_deref(), own);
+        let completed = self.typed.and_then(|typed| {
             let room = most_bytes(self.budget.most);
             let grants = &self.kit.permissions.grants;
-            let text = skills.started_by(&typed, room, grants)?;
-            Some(ChatMessage::user(text))
+            let skill = skills.started_by(&typed, room, grants);
+            let agents = crew.asked_for(&typed).filter(|_| in_folder);
+            match (skill, agents) {
+                (skill, None) => skill,
+                (skill, Some(agents)) => Some(format!("{}\n\n{agents}", skill.unwrap_or(typed))),
+            }
         });
-        if let Some(skill) = &skill {
+        let completed = completed.map(ChatMessage::user);
+        if let Some(message) = &completed {
             history.pop();
-            history.push(skill.clone());
+            history.push(message.clone());
         }
         let turn = self.question.map_or(0, |question| question.0);
-        let tools = boundary.map(|boundary| Toolbox::new(boundary, skills.into(), self.kit, turn));
+        let tools = boundary
+            .map(|boundary| Toolbox::new(boundary, skills.into(), self.kit, turn).leading(crew));
         Some(Ready {
             history,
             tools,
-            skill,
+            completed,
         })
     }
 }

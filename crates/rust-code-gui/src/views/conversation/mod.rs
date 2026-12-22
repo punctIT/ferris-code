@@ -1,3 +1,4 @@
+mod agent_card;
 mod answer_text;
 mod changed_files;
 mod message;
@@ -72,10 +73,10 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, id: SessionId) {
             });
         });
 
-    CentralPanel::no_frame().show(ui, |ui| messages(ui, cx, open));
+    CentralPanel::no_frame().show(ui, |ui| thread(ui, cx, open));
 }
 
-fn loading(ui: &mut Ui, cx: &ViewContext<'_>) {
+pub(super) fn loading(ui: &mut Ui, cx: &ViewContext<'_>) {
     let still = cx.state.reduce_motion;
     let opened = Id::unique("anim-conversation-loading");
     let shown = ui.ctx().animate_bool_with_time(opened, true, 0.4);
@@ -99,8 +100,10 @@ fn loading(ui: &mut Ui, cx: &ViewContext<'_>) {
     crate::ui::frame_pacing::next_frame(ui.ctx(), crate::ui::frame_pacing::LIVELY);
 }
 
-fn messages(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
+pub(super) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let id = open.summary.id;
+    let of_an_agent = open.summary.parent.is_some();
+    let side = if of_an_agent { 14 } else { 24 };
     let place = Id::unique(("end of the conversation", id.0));
     let mut area = ScrollArea::vertical();
     if let Some(end) = ui.data_mut(|d| d.remove_temp::<f32>(place)) {
@@ -113,8 +116,8 @@ fn messages(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
         .show(ui, |ui| {
             Frame::new()
                 .inner_margin(Margin {
-                    left: 24,
-                    right: 24,
+                    left: side,
+                    right: side,
                     top: 16,
                     bottom: 12,
                 })
@@ -124,11 +127,13 @@ fn messages(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
                         let count = open.messages.len();
                         let mut asked = None;
                         for (i, msg) in open.messages.iter().enumerate() {
-                            let last = i + 1 == count && !open.is_busy();
+                            if i == 0 && of_an_agent {
+                                message::task_label(ui);
+                            }
                             ui.push_id(("message", msg.id.0), |ui| match msg.role {
                                 Role::User => message::user_message(ui, msg),
                                 Role::Assistant => {
-                                    message::assistant_message(ui, cx, id, msg, last);
+                                    message::assistant_message(ui, cx, open, msg);
                                 }
                             });
                             if msg.role == Role::User {
@@ -205,7 +210,8 @@ fn status_line(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     ui.horizontal(|ui| {
         ui.set_min_height(40.0);
         ui.spacing_mut().item_spacing.x = 12.0;
-        if cx.state.prefs.show_mascot {
+        let alone = open.summary.parent.is_none();
+        if cx.state.prefs.show_mascot && alone {
             ui.add(Mascot::new(MascotState::from(open.summary.activity)).size(60.0));
         } else {
             let (rect, _) = ui
@@ -224,8 +230,9 @@ fn status_line(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
                 .color(color::accent_text()),
         );
         let secs = open.busy_since.map_or(0, |s| (cx.time - s).max(0.0) as u64);
+        let how_to_stop = if alone { " · esc to interrupt" } else { "" };
         ui.label(
-            RichText::new(format!("{} · esc to interrupt", elapsed(secs)))
+            RichText::new(format!("{}{how_to_stop}", elapsed(secs)))
                 .font(theme::mono(12.5))
                 .color(color::muted()),
         );
@@ -237,6 +244,12 @@ fn doing(cx: &ViewContext<'_>, open: &OpenSession) -> String {
     match open.summary.activity {
         Activity::Offline => return "No connection to the model. Trying again…".into(),
         Activity::NeedsInput => return "Waiting for your answer".into(),
+        Activity::Queued => return "Waiting for its turn".into(),
+        Activity::Working => {
+            if let Some(agents) = agents_at_work(open) {
+                return agents;
+            }
+        }
         _ => {}
     }
     match open.seconds_to_wait(cx.time) {
@@ -244,6 +257,19 @@ fn doing(cx: &ViewContext<'_>, open: &OpenSession) -> String {
         Some(secs) => format!("Limit reached, continuing in {}", elapsed(secs.into())),
         None if cx.state.reduce_motion => VERBS[0].into(),
         None => VERBS[(cx.time / 2.2) as usize % VERBS.len()].into(),
+    }
+}
+
+fn agents_at_work(open: &OpenSession) -> Option<String> {
+    let blocks = &open.messages.last()?.blocks;
+    let agents = blocks.iter().filter(|block| match block {
+        Block::Agent(agent) => !agent.state.is_over(),
+        _ => false,
+    });
+    match agents.count() {
+        0 => None,
+        1 => Some("An agent is at work".into()),
+        agents => Some(format!("{agents} agents are at work")),
     }
 }
 

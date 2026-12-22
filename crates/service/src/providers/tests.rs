@@ -3,6 +3,7 @@ use common::ProviderStatus;
 use super::*;
 use crate::storage::MemoryKeys;
 use agent::fake::TestFolder;
+use agent::provider::Thought;
 
 const GROQ: ProviderKind = ProviderKind::Groq;
 
@@ -48,8 +49,8 @@ fn a_key_turns_into_models() {
     assert_eq!(providers.connected(), 1);
     assert_eq!(providers.default_model(), "groq/openai/gpt-oss-120b");
     let chosen = providers.choose("groq/openai/gpt-oss-120b", true).unwrap();
-    assert_eq!(chosen.model, "openai/gpt-oss-120b");
-    assert_eq!(chosen.budget.most, 8000);
+    assert_eq!(chosen.model.name, "openai/gpt-oss-120b");
+    assert_eq!(chosen.model.budget.most, 8000);
     assert!(providers.choose("groq/unknown", true).is_none());
 }
 
@@ -82,7 +83,7 @@ fn without_internet_the_known_models_stay() {
     assert!(providers.models()[0].available);
     assert!(providers.next_check().is_some());
     assert_eq!(
-        providers.choose("groq/m", true).unwrap().budget.most,
+        providers.choose("groq/m", true).unwrap().model.budget.most,
         131_072
     );
     assert!(providers.answered(GROQ) && providers.connected() == 1);
@@ -137,17 +138,35 @@ fn the_free_provider_stays_the_first_choice() {
         ("Claude Opus 5.6", "Opus 5.6")
     );
     let chosen = providers.choose("anthropic/claude-opus-5-6", true).unwrap();
-    assert_eq!(chosen.longest_answer, Some(128_000));
-    assert_eq!(chosen.thinking, Some(true));
+    assert_eq!(chosen.model.longest_answer, Some(128_000));
+    assert_eq!(chosen.model.thought, Some(Thought::Usual));
     let quick = providers.choose("anthropic/claude-opus-5-6", false);
-    assert_eq!(quick.unwrap().thinking, Some(false));
+    assert_eq!(quick.unwrap().model.thought, Some(Thought::Off));
+    assert_eq!(thought(Thinking::Reducible, true), None);
+    assert_eq!(thought(Thinking::Reducible, false), Some(Thought::Brief));
+    assert_eq!(thought(Thinking::Always, false), None);
     let sonnet = providers.choose("anthropic/claude-sonnet-5-6", false);
-    assert_eq!(sonnet.unwrap().thinking, None);
+    assert_eq!(sonnet.unwrap().model.thought, None);
 
     let check = providers.update(with_key("gsk_12345678")).unwrap().unwrap();
     let found = vec![model("openai/gpt-oss-120b")];
     providers.checked(GROQ, check.number, Ok(found));
     assert_eq!(providers.default_model(), "groq/openai/gpt-oss-120b");
+    for (written, id) in [
+        ("opus", Some("anthropic/claude-opus-5-6")),
+        ("Sonnet[1m]", Some("anthropic/claude-sonnet-5-6")),
+        ("claude-sonnet-5-6", Some("anthropic/claude-sonnet-5-6")),
+        ("Opus 5.6", Some("anthropic/claude-opus-5-6")),
+        ("gpt-oss-120b", Some("groq/openai/gpt-oss-120b")),
+        ("groq/openai/gpt-oss-120b", Some("groq/openai/gpt-oss-120b")),
+        ("haiku", None),
+        ("oss", None),
+        ("", None),
+    ] {
+        assert_eq!(providers.named(written).as_deref(), id, "{written}");
+    }
+    assert!(can_be_another("haiku") && can_be_another("claude-opus-4-8"));
+    assert!(!can_be_another("gpt-oss-120b"));
 }
 
 #[test]

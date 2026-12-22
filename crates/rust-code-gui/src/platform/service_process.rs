@@ -171,12 +171,23 @@ impl Group {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    fn unseen(program: &str) -> Command {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+        let mut command = Command::new(program);
+        command.creation_flags(CREATE_NO_WINDOW);
+        command
+    }
+
+    #[cfg(not(windows))]
+    fn unseen(program: &str) -> Command {
+        Command::new(program)
+    }
+
     fn until_input_ends() -> io::Result<Command> {
-        let mut command = if cfg!(windows) {
-            Command::new("findstr")
-        } else {
-            Command::new("cat")
-        };
+        let mut command = unseen(if cfg!(windows) { "findstr" } else { "cat" });
         if cfg!(windows) {
             command.arg("x");
         }
@@ -185,7 +196,7 @@ mod tests {
     }
 
     fn give_up_at_once() -> io::Result<Command> {
-        let mut command = Command::new(if cfg!(windows) { "findstr" } else { "false" });
+        let mut command = unseen(if cfg!(windows) { "findstr" } else { "false" });
         command.stdout(Stdio::null()).stderr(Stdio::null());
         Ok(command)
     }
@@ -253,7 +264,7 @@ mod tests {
         use std::io::{Read, Write};
 
         let group = Group::new().unwrap();
-        let mut child = Command::new("cmd")
+        let mut child = unseen("cmd")
             .args(["/D", "/C", "set /p go= & ping -n 60 127.0.0.1"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

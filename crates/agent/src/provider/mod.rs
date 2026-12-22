@@ -11,6 +11,7 @@ mod message;
 mod problem;
 mod responses;
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use common::{Limit, Thinking};
@@ -18,6 +19,7 @@ use reqwest::Client;
 use reqwest::redirect::Policy;
 use serde_json::Value;
 
+pub(crate) use endpoint::is_safe;
 pub use endpoint::{Api, Endpoint, Key};
 pub use failure::Failure;
 pub use message::{Call, ChatMessage, Original};
@@ -36,8 +38,8 @@ pub struct RemoteModel {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolSpec {
-    pub name: &'static str,
-    pub description: &'static str,
+    pub name: Cow<'static, str>,
+    pub description: Cow<'static, str>,
     pub parameters: Value,
 }
 
@@ -47,7 +49,24 @@ pub struct Question<'a> {
     pub messages: &'a [ChatMessage],
     pub tools: &'a [ToolSpec],
     pub longest_answer: Option<u32>,
-    pub thinking: Option<bool>,
+    pub thought: Option<Thought>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Thought {
+    Usual,
+    Brief,
+    Off,
+}
+
+impl Thought {
+    fn effort(self) -> &'static str {
+        match self {
+            Self::Usual => "medium",
+            Self::Brief => "low",
+            Self::Off => "none",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +111,10 @@ impl Provider {
             .redirect(Policy::none())
             .build()?;
         Ok(Self { http })
+    }
+
+    pub(crate) fn http(&self) -> &Client {
+        &self.http
     }
 
     pub async fn models(&self, endpoint: &Endpoint) -> Result<Vec<RemoteModel>, Failure> {

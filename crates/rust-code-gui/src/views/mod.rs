@@ -1,3 +1,4 @@
+mod agents;
 pub mod composer;
 pub mod connection;
 pub mod conversation;

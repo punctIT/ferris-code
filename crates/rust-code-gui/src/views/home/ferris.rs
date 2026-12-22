@@ -131,10 +131,8 @@ pub(super) fn toy(ui: &mut Ui, home: Rect, obstacles: &[Rect], resting: MascotSt
             }
         }
     }
-    if resp.dragged() {
-        ctx.set_cursor_icon(CursorIcon::Grabbing);
-    } else if resp.hovered() {
-        ctx.set_cursor_icon(CursorIcon::Grab);
+    if resp.dragged() || resp.hovered() {
+        ctx.set_cursor_icon(CursorIcon::Move);
     }
 
     let cue: Cue = match poke {

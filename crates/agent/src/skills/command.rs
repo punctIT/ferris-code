@@ -1,3 +1,5 @@
+use common::in_a_name;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Command<'a> {
     pub name: &'a str,
@@ -9,8 +11,7 @@ impl<'a> Command<'a> {
         let rest = text.trim().strip_prefix('/')?;
         let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
         let (name, given) = rest.split_at(end);
-        let known = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.');
-        (!name.is_empty() && name.chars().all(known)).then(|| Self {
+        (!name.is_empty() && name.chars().all(in_a_name)).then(|| Self {
             name,
             given: given.trim(),
         })

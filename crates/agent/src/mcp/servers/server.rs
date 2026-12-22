@@ -1,0 +1,215 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use serde_json::Value;
+use tokio::select;
+use tokio::sync::watch;
+use tokio::task::AbortHandle;
+use tokio::time::timeout;
+
+use crate::mcp::connection::{Connection, LONGEST_START};
+use crate::mcp::definition::Definition;
+use crate::mcp::line::Problem;
+use crate::mcp::servers::{Allowance, Around};
+use crate::mcp::tool::{Answer, ServedTool};
+use crate::mcp::wire::OTHER_HEADERS;
+
+const NOT_RUNNING: &str = "It isn't running now. It starts again with the next message.";
+
+#[derive(Clone)]
+pub enum State {
+    Resting,
+    Starting,
+    Ready(Ready),
+    Failed { why: String, words: Vec<String> },
+}
+
+#[derive(Clone)]
+pub struct Ready {
+    connection: Arc<Connection>,
+    pub tools: Vec<Arc<ServedTool>>,
+}
+
+pub struct Server {
+    pub definition: Definition,
+    around: Around,
+    allowance: Mutex<Allowance>,
+    allowed_for_now: AtomicBool,
+    refused_for_now: AtomicBool,
+    state: watch::Sender<State>,
+    keeper: Mutex<Option<AbortHandle>>,
+}
+
+impl Server {
+    pub(super) fn new(definition: Definition, around: Around) -> Self {
+        Self {
+            definition,
+            around,
+            allowance: Mutex::new(Allowance::Off),
+            allowed_for_now: AtomicBool::new(false),
+            refused_for_now: AtomicBool::new(false),
+            state: watch::Sender::new(State::Resting),
+            keeper: Mutex::default(),
+        }
+    }
+
+    pub fn state(&self) -> State {
+        self.state.borrow().clone()
+    }
+
+    pub fn news(&self) -> watch::Receiver<State> {
+        self.state.subscribe()
+    }
+
+    fn set(&self, state: State) {
+        self.state.send_replace(state);
+        (self.around.tell)();
+    }
+
+    pub fn allowance(&self) -> Allowance {
+        let known = *self.allowance.lock().unwrap_or_else(PoisonError::into_inner);
+        if known == Allowance::Wanted && self.allowed_for_now.load(Ordering::Relaxed) {
+            Allowance::Given
+        } else {
+            known
+        }
+    }
+
+    pub(super) fn set_allowance(&self, allowance: Allowance) {
+        *self.allowance.lock().unwrap_or_else(PoisonError::into_inner) = allowance;
+        if self.allowance() != Allowance::Given {
+            self.stop();
+        }
+    }
+
+    pub fn allow_for_now(&self) {
+        self.allowed_for_now.store(true, Ordering::Relaxed);
+    }
+
+    pub fn refuse_for_now(&self) {
+        self.refused_for_now.store(true, Ordering::Relaxed);
+    }
+
+    pub fn has_to_ask(&self) -> bool {
+        self.allowance() == Allowance::Wanted && !self.refused_for_now.load(Ordering::Relaxed)
+    }
+
+    pub fn start(self: &Arc<Self>) {
+        if self.allowance() != Allowance::Given {
+            return;
+        }
+        let begins = self.state.send_if_modified(|state| {
+            let idle = matches!(state, State::Resting | State::Failed { .. });
+            if idle {
+                *state = State::Starting;
+            }
+            idle
+        });
+        if begins {
+            (self.around.tell)();
+            let keeper = self.around.runtime.spawn(self.clone().keep());
+            self.keep_with(Some(keeper.abort_handle()));
+        }
+    }
+
+    pub fn stop(&self) {
+        let _inside = self.around.runtime.enter();
+        self.keep_with(None);
+        if !matches!(*self.state.borrow(), State::Resting) {
+            self.set(State::Resting);
+        }
+    }
+
+    fn keep_with(&self, keeper: Option<AbortHandle>) {
+        let mut known = self.keeper.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(old) = std::mem::replace(&mut *known, keeper) {
+            old.abort();
+        }
+    }
+
+    async fn keep(self: Arc<Self>) {
+        let opened = timeout(LONGEST_START, self.open()).await;
+        let ready = match opened.unwrap_or(Err(Problem::NoAnswer(LONGEST_START))) {
+            Ok(ready) => ready,
+            Err(problem) => {
+                self.set(State::Failed {
+                    why: problem.to_string(),
+                    words: problem.details().to_vec(),
+                });
+                return;
+            }
+        };
+        let connection = ready.connection.clone();
+        self.set(State::Ready(ready));
+        let tools_changed = connection.tools_changed();
+        loop {
+            select! {
+                () = ended(&connection) => {
+                    self.set(State::Resting);
+                    return;
+                }
+                () = tools_changed.notified() => {
+                    if let Ok(ready) = self.look_at(connection.clone()).await {
+                        self.set(State::Ready(ready));
+                    }
+                }
+            }
+        }
+    }
+
+    async fn open(&self) -> Result<Ready, Problem> {
+        let place = self.definition.ready();
+        let folder = self.around.folder.as_deref();
+        let connection = Connection::open(&place, folder, &self.around.http).await?;
+        self.look_at(Arc::new(connection)).await
+    }
+
+    async fn look_at(&self, connection: Arc<Connection>) -> Result<Ready, Problem> {
+        let written = connection.tools().await?;
+        let name = &self.definition.name;
+        let tools = ServedTool::all(name, &written, connection.mirrors_input());
+        Ok(Ready { connection, tools })
+    }
+
+    fn ready(&self) -> Option<Ready> {
+        match &*self.state.borrow() {
+            State::Ready(ready) => Some(ready.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn tools(&self) -> Vec<Arc<ServedTool>> {
+        self.ready().map(|ready| ready.tools).unwrap_or_default()
+    }
+
+    pub fn about(&self) -> Option<String> {
+        self.ready()?.connection.about.clone()
+    }
+
+    pub async fn call(&self, tool: &ServedTool, input: &Value) -> Result<Answer, Problem> {
+        let not_running = || Problem::Other(NOT_RUNNING.into());
+        let ready = self.ready().ok_or_else(not_running)?;
+        let connection = ready.connection;
+        let answer = match connection.call(tool, input).await {
+            Err(Problem::Refused(refusal)) if refusal.code == OTHER_HEADERS => {
+                let fresh = self.look_at(connection.clone()).await?;
+                let mut tools = fresh.tools.iter();
+                let same = tools.find(|fresh| fresh.name == tool.name).cloned();
+                self.set(State::Ready(fresh));
+                let tool = same.ok_or(Problem::Refused(refusal))?;
+                connection.call(&tool, input).await
+            }
+            answer => answer,
+        };
+        answer.map(|answer| Answer::read(&answer))
+    }
+}
+
+async fn ended(connection: &Connection) {
+    match connection.closed() {
+        Some(mut closed) => {
+            let _ = closed.wait_for(|closed| *closed).await;
+        }
+        None => std::future::pending().await,
+    }
+}

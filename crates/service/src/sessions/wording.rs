@@ -5,6 +5,15 @@ use agent::provider::Failure;
 use agent::turn::Halt;
 use common::{Notice, Remedy};
 
+pub const NOT_STARTED: &str = "The agent can't be started.";
+pub const NO_MODEL_FOR_AGENTS: &str = "The user chose another model for this kind of agent, but it can't be used right now. Tell the user to choose another one in Settings, and do this yourself only if it is small.";
+
+pub fn no_model_of_its_own(model: &str) -> String {
+    format!(
+        "The file of this agent asks for the model {model}, which can't be used right now. Tell the user to choose another one for it in Settings, and do this yourself only if it is small."
+    )
+}
+
 fn notice(text: impl Into<String>, remedy: impl Into<Option<Remedy>>) -> Notice {
     Notice {
         text: text.into(),
@@ -69,6 +78,17 @@ pub fn halted(halt: Halt) -> Notice {
             Remedy::TryAgain,
         ),
     }
+}
+
+pub fn helper_halted(halt: Halt) -> Notice {
+    let text = match halt {
+        Halt::CutShort => "The report stops here because it reached the longest size allowed.",
+        Halt::SaidNothing => "This agent stopped without a report.",
+        Halt::TooManySteps => "This agent stopped after 50 steps.",
+        Halt::Repeating => "This agent kept doing the same thing, so it stopped.",
+        Halt::Confused => "The model kept using its tools wrong, so this agent stopped.",
+    };
+    notice(text, None)
 }
 
 pub fn explain(failure: &Failure, provider: &str) -> Notice {

@@ -1,7 +1,7 @@
 use common::ClientRequest;
 
 use crate::app::RustCodeApp;
-use crate::state::commands::AppCommand;
+use crate::state::suggestions::AppCommand;
 use crate::state::{Action, Pick, SettingsPage, View};
 
 impl RustCodeApp {
@@ -29,6 +29,7 @@ impl RustCodeApp {
             AppCommand::Compact => Action::Compact(session?.id),
             AppCommand::Delete => Action::AskToDelete(session?.id),
             AppCommand::Search => Action::ToggleSearch,
+            AppCommand::Agents => Action::OpenSettings(Some(SettingsPage::Agents)),
             AppCommand::Skills => Action::OpenSettings(Some(SettingsPage::Skills)),
             AppCommand::Providers => Action::OpenSettings(Some(SettingsPage::Providers)),
             AppCommand::Usage => Action::OpenSettings(Some(SettingsPage::Usage)),
@@ -37,12 +38,16 @@ impl RustCodeApp {
     }
 
     pub(super) fn typed_command(&self) -> Option<AppCommand> {
-        let skills = self.store.skills(self.state.folder(&self.store));
-        AppCommand::typed(&self.state.composer.text, skills, self.state.scope())
+        let prompts = self.store.prompts(self.state.folder(&self.store));
+        AppCommand::typed(
+            &self.state.composer.text,
+            prompts,
+            self.state.scope(&self.store),
+        )
     }
 
-    pub(super) fn read_skills(&self) {
+    pub(super) fn read_prompts(&self) {
         let folder = self.state.folder(&self.store).map(str::to_owned);
-        self.connection.send(ClientRequest::ReadSkills(folder));
+        self.connection.send(ClientRequest::ReadPrompts(folder));
     }
 }

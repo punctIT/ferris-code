@@ -125,6 +125,14 @@ pub fn nav_row(
     })
 }
 
+const AROUND_CHIP: f32 = 8.0 + 14.0 + 6.0 + 8.0;
+
+pub fn chip_width(ui: &Ui, text: &str) -> f32 {
+    let font = theme::mono(12.5);
+    let galley = (ui.painter()).layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+    (AROUND_CHIP + galley.size().x).ceil()
+}
+
 pub fn chip(
     ui: &mut Ui,
     icon: Icon,
@@ -133,15 +141,14 @@ pub fn chip(
     open: bool,
     max_width: f32,
 ) -> Response {
-    let around = 8.0 + 14.0 + 6.0 + 8.0;
     let galley = truncated(
         ui.painter(),
         text,
         theme::mono(12.5),
         color::secondary(),
-        max_width - around,
+        max_width - AROUND_CHIP,
     );
-    let size = Vec2::new(around + galley.size().x, 30.0);
+    let size = Vec2::new(AROUND_CHIP + galley.size().x, 30.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
@@ -180,24 +187,37 @@ pub fn chip(
     }
 }
 
+const PICKER_ICON: f32 = 15.0;
+
+fn around_picker(icon: bool, text: &str) -> f32 {
+    let icon = match (icon, text.is_empty()) {
+        (false, _) => 0.0,
+        (true, true) => PICKER_ICON,
+        (true, false) => PICKER_ICON + 7.0,
+    };
+    10.0 + icon + 5.0 + 11.0 + 8.0
+}
+
+pub fn picker_width(ui: &Ui, icon: bool, text: &str) -> f32 {
+    let font = theme::mono(12.5);
+    let galley = (ui.painter()).layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+    (around_picker(icon, text) + galley.size().x).ceil()
+}
+
 pub fn picker(
     ui: &mut Ui,
     icon: Option<(Icon, Color32)>,
     text: &str,
     label: &str,
     open: bool,
+    max_width: f32,
 ) -> Response {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(text.to_owned(), theme::mono(12.5), color::secondary());
-    let icon_w = if icon.is_some() { 15.0 } else { 0.0 };
+    let around = around_picker(icon.is_some(), text);
+    let font = theme::mono(12.5);
+    let tint = color::secondary();
+    let galley = truncated(ui.painter(), text, font, tint, max_width - around);
     let text_w = galley.size().x;
-    let gap = if icon.is_some() && text_w > 0.0 {
-        7.0
-    } else {
-        0.0
-    };
-    let size = Vec2::new(10.0 + icon_w + gap + text_w + 5.0 + 11.0 + 8.0, 30.0);
+    let size = Vec2::new((around + text_w).ceil().min(max_width), 30.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
@@ -208,14 +228,10 @@ pub fn picker(
         let y = rect.center().y;
         let mut x = rect.left() + 10.0;
         if let Some((icon, tint)) = icon {
-            let at = Pos2::new(x + icon_w / 2.0, y);
-            icons::paint(
-                p,
-                Rect::from_center_size(at, Vec2::splat(icon_w)),
-                icon,
-                tint,
-            );
-            x += icon_w + gap;
+            let at = Pos2::new(x + PICKER_ICON / 2.0, y);
+            let area = Rect::from_center_size(at, Vec2::splat(PICKER_ICON));
+            icons::paint(p, area, icon, tint);
+            x += PICKER_ICON + if text.is_empty() { 0.0 } else { 7.0 };
         }
         p.galley(
             Pos2::new(x, y - galley.size().y / 2.0),

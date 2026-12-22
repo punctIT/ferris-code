@@ -234,3 +234,36 @@ fn stopping_the_answer_stops_its_command() {
         assert!(std::time::Instant::now() < end, "it goes on");
     }
 }
+
+#[test]
+fn a_local_model_that_writes_its_call_as_text_still_changes_the_file() {
+    let bench = Bench::new("change-written", &[AskReply::AllowOnce]);
+    let (name, input) = write("hello.txt", "Merry Christmas\n");
+    let call = json!({ "name": name, "arguments": input });
+    let answer = format!("Here it is:\n\n```json\n{call:#}\n```\nThe file is ready.");
+    let pieces: Vec<&str> = answer.split_inclusive(' ').collect();
+    let model = FakeModel::start(vec![
+        Reply::answer(&pieces),
+        Reply::answer(&["Created `hello.txt`."]),
+    ]);
+    play(&bench.task(&model), &bench.person).unwrap();
+    let written = std::fs::read_to_string(bench.folder.path().join("app/hello.txt"));
+    assert_eq!(written.unwrap(), "Merry Christmas\n");
+    let heard = bench.person.heard();
+    assert_eq!(heard.replace('\n', ""), "Here it is:Created `hello.txt`.");
+
+    let messages = &body(&model, 1)["messages"];
+    let made = &messages[1]["tool_calls"][0];
+    assert_eq!(made["function"]["name"], "write_file");
+    assert_eq!(messages[2]["tool_call_id"], made["id"]);
+    assert_eq!(messages[2]["role"], "tool");
+}
+
+#[test]
+fn an_answer_that_only_starts_like_a_call_is_heard_whole() {
+    let bench = Bench::new("change-not-written", &[]);
+    let answer = "{\"name\": \"read";
+    let model = FakeModel::start(vec![Reply::answer(&["{\"na", "me\": \"read"])]);
+    play(&bench.task(&model), &bench.person).unwrap();
+    assert_eq!(bench.person.heard(), answer);
+}

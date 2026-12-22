@@ -117,6 +117,7 @@ impl Provider {
             let last = model.id.rsplit('/').next().unwrap_or(&model.id);
             let name = model.name.as_deref().unwrap_or(last);
             let short = name.strip_prefix("Claude ").unwrap_or(name);
+            let short = short.strip_suffix(".gguf").unwrap_or(short);
             ModelInfo {
                 id: format!("{}/{}", self.known.slug, model.id),
                 provider: self.known.kind,

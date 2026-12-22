@@ -193,7 +193,7 @@ mod tests {
             messages,
             tools: &[],
             longest_answer: None,
-            thinking: None,
+            thought: None,
         }
     }
 

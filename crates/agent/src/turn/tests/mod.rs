@@ -1,4 +1,5 @@
 mod changing;
+mod helping;
 mod planning;
 mod providers;
 mod summarizing;
@@ -11,22 +12,27 @@ use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
 
 use super::*;
+use crate::context::Budget;
 use crate::fake::{FakeModel, Reply, TestFolder};
-use crate::provider::{Api, Key};
+use crate::provider::{Api, Endpoint, Key};
 use crate::skills::Skills;
 use crate::tools::Kit;
 use crate::workspace::Boundary;
+use helping::{Assistant, Crew};
 
 const FAST: Pace = Pace(Duration::from_millis(4));
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Person {
-    seen: Mutex<Vec<Progress>>,
-    asked: Mutex<Vec<AskAbout>>,
-    replies: Mutex<VecDeque<AskReply>>,
+    seen: Arc<Mutex<Vec<Progress>>>,
+    asked: Arc<Mutex<Vec<AskAbout>>>,
+    replies: Arc<Mutex<VecDeque<AskReply>>>,
+    crew: Arc<Crew>,
 }
 
 impl Host for Person {
+    type Helper = Assistant;
+
     fn report(&self, progress: Progress) {
         self.seen.lock().unwrap().push(progress);
     }
@@ -36,12 +42,16 @@ impl Host for Person {
         let reply = self.replies.lock().unwrap().pop_front();
         reply.expect("nobody expected a question")
     }
+
+    async fn helper(&self, errand: &Errand) -> Result<Assistant, String> {
+        Assistant::hire(errand, self)
+    }
 }
 
 impl Person {
     fn who_says(replies: &[AskReply]) -> Self {
         Self {
-            replies: Mutex::new(replies.iter().cloned().collect()),
+            replies: Arc::new(Mutex::new(replies.iter().cloned().collect())),
             ..Self::default()
         }
     }
@@ -80,20 +90,23 @@ fn runtime() -> Runtime {
 
 fn task(api: Api, model: &FakeModel, history: Vec<ChatMessage>) -> Task {
     Task {
-        endpoint: Endpoint {
-            api,
-            base_url: match api {
-                Api::ChatCompletions | Api::Groq | Api::Responses | Api::Gemini => model.url(),
-                Api::Claude => model.address(),
+        model: Model {
+            endpoint: Endpoint {
+                api,
+                base_url: match api {
+                    Api::ChatCompletions | Api::Groq | Api::Responses | Api::Gemini => model.url(),
+                    Api::Claude => model.address(),
+                },
+                key: Some(Key::new("key_test")),
+                own_network: false,
             },
-            key: Some(Key::new("key_test")),
-            own_network: false,
+            name: "claude-opus-5-6".into(),
+            budget: Budget { most: 8000 },
+            tokens_per_minute: None,
+            longest_answer: None,
+            thought: None,
         },
-        model: "claude-opus-5-6".into(),
         history,
-        budget: Budget { most: 8000 },
-        longest_answer: None,
-        thinking: None,
         tools: None,
     }
 }

@@ -14,8 +14,8 @@ pub struct UseSkill {
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
-        name: NAME,
-        description: "Get the instructions of a skill, then follow them.",
+        name: NAME.into(),
+        description: "Get the instructions of a skill, then follow them.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

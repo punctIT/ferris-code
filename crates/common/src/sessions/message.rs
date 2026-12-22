@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::MessageId;
+use crate::{MessageId, Subagent};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Role {
@@ -52,6 +52,7 @@ pub enum Block {
     Text(String),
     Code { lang: String, code: String },
     Tool(ToolCall),
+    Agent(Subagent),
     Tasks(Vec<Task>),
     Notice(Notice),
 }
@@ -81,6 +82,8 @@ pub enum ToolKind {
     Skill,
     Plan,
     Summary,
+    Connect,
+    Mcp,
 }
 
 impl ToolKind {
@@ -97,6 +100,8 @@ impl ToolKind {
             Self::Skill => "Skill",
             Self::Plan => "Plan",
             Self::Summary => "Summary",
+            Self::Connect => "Connect",
+            Self::Mcp => "MCP",
         }
     }
 }

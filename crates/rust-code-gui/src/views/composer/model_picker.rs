@@ -1,18 +1,34 @@
 use eframe::egui::style::ScrollAnimation;
 use eframe::egui::{Align, Id, Popup, RectAlign, Ui};
 
+use common::AgentModels;
+
 use crate::state::{Action, SettingsPage};
 use crate::ui::widgets::{self, MenuRow};
 use crate::views::ViewContext;
 
-pub(super) fn model_picker(ui: &mut Ui, cx: &mut ViewContext<'_>, place: RectAlign) {
-    let current = cx
-        .store
-        .model(&cx.state.composer.model)
-        .map_or_else(|| "No model".to_owned(), |m| m.short.clone());
+const NO_MODEL: &str = "No model";
+
+pub(super) fn width(ui: &Ui, cx: &ViewContext<'_>) -> f32 {
+    let model = cx.store.model(&cx.state.composer.model);
+    widgets::picker_width(ui, false, model.map_or(NO_MODEL, |m| &m.short))
+}
+
+pub(super) fn model_picker(
+    ui: &mut Ui,
+    cx: &mut ViewContext<'_>,
+    place: RectAlign,
+    max_width: f32,
+) {
+    let model = cx.store.model(&cx.state.composer.model);
+    let current = model.map_or(NO_MODEL, |m| &m.short);
+    let label = model.map_or_else(
+        || "Choose a model".to_owned(),
+        |m| format!("Model: {}", m.name),
+    );
     let id = ui.make_persistent_id("model-menu");
     let open = Popup::is_id_open(ui.ctx(), id);
-    let button = widgets::picker(ui, None, &current, "Choose a model", open);
+    let button = widgets::picker(ui, None, current, &label, open, max_width);
     widgets::dropdown(&button, id, place, 272.0, |ui| model_menu(ui, cx));
 }
 
@@ -23,6 +39,12 @@ fn model_menu(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         widgets::menu_label(ui, "no models yet");
     } else {
         widgets::menu_divider(ui);
+        let own = cx.state.composer.agents != AgentModels::default();
+        let note = if own { "own model" } else { "same model" };
+        if widgets::menu_item(ui, "Agents", Some(note)).clicked() {
+            cx.act(Action::OpenSettings(Some(SettingsPage::Agents)));
+            ui.close();
+        }
     }
     let label = if empty {
         "Add an API key"
