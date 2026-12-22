@@ -70,17 +70,19 @@ pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
 }
 
 fn model_select(ui: &mut Ui, cx: &mut ViewContext<'_>) {
-    let current = cx
-        .store
-        .model(&cx.state.composer.model)
-        .map_or_else(|| cx.state.composer.model.clone(), |m| m.name.clone());
+    let model = cx.store.model(&cx.state.composer.model);
+    let Some(current) = model.map(|m| m.name.clone()) else {
+        ui.add_enabled_ui(false, |ui| select_button(ui, "Service unavailable", 230.0));
+        return;
+    };
     let resp = select_button(ui, &current, 230.0);
     Popup::menu(&resp)
         .frame(widgets::popup_frame())
         .width(260.0)
         .show(|ui| {
             for m in cx.store.models.iter().filter(|m| m.available) {
-                if widgets::menu_item(ui, &m.name, Some(m.provider.label())).clicked() {
+                let provider = cx.store.provider(m.provider).map(|p| p.label.as_str());
+                if widgets::menu_item(ui, &m.name, provider).clicked() {
                     cx.act(Action::SelectModel(m.id.clone()));
                     ui.close();
                 }

@@ -3,6 +3,7 @@ pub mod folder;
 pub mod ids;
 pub mod message;
 pub mod model;
+pub mod pipe;
 pub mod process;
 pub mod protocol;
 pub mod provider;

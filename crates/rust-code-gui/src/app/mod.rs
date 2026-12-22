@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use eframe::egui;
 
-use common::{SessionId, SessionKind, Workspace, wire};
+use common::{SessionId, SessionKind, Workspace, pipe};
 
 use crate::app::dialogs::Dialogs;
 use crate::app::settings_file::SettingsFile;
@@ -54,8 +54,7 @@ impl RustCodeApp {
         }
         home::install(cc);
         let ctx = cc.egui_ctx.clone();
-        let connection =
-            Connection::open(wire::address(), Box::new(move || ctx.request_repaint()));
+        let connection = Connection::open(pipe::service(), Box::new(move || ctx.request_repaint()));
 
         let woken = Arc::new(AtomicBool::new(false));
         if let Some(listener) = listener {

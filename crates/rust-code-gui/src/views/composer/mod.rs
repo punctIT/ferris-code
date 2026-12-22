@@ -127,8 +127,15 @@ fn footer(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: &Options<'_>) {
 
 fn send_button(ui: &mut Ui, cx: &mut ViewContext<'_>, busy: bool) {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
-    let empty = cx.state.composer.is_empty();
-    let label = if busy { "Stop (Esc)" } else { "Send (Enter)" };
+    let online = cx.store.online();
+    let empty = cx.state.composer.is_empty() || !online;
+    let label = if busy {
+        "Stop (Esc)"
+    } else if online {
+        "Send (Enter)"
+    } else {
+        "Service unavailable"
+    };
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, busy || !empty, label));
     let fill = if busy || !empty {
         if resp.hovered() {

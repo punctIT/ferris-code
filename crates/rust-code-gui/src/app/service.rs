@@ -30,7 +30,7 @@ impl RustCodeApp {
         if self.store.online() {
             self.connection.send(request);
         } else {
-            self.store.error = Some("The service isn't connected, so nothing was changed.".into());
+            self.store.error = Some("Service unavailable. Nothing was changed.".into());
         }
     }
 
@@ -69,7 +69,7 @@ impl RustCodeApp {
                 return;
             }
             self.store.open = None;
-            self.store.error = Some("That session is gone: the service was restarted.".into());
+            self.store.error = Some("This session is no longer available.".into());
             self.state.forget(id);
         }
     }

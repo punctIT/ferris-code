@@ -1,6 +1,7 @@
 mod done;
 mod held;
 mod idle;
+mod offline;
 mod sleeping;
 mod thinking;
 mod waiting;
@@ -44,6 +45,10 @@ pub enum Act {
     Balloons,
     Swim,
     Hero,
+    Unplugged,
+    Antenna,
+    Router,
+    TinCan,
 }
 
 pub const PER_STATE: usize = 4;
@@ -61,6 +66,7 @@ pub fn for_state(state: MascotState) -> &'static [Act; PER_STATE] {
         MascotState::Sleeping => &[Act::Nap, Act::Nightcap, Act::Dream, Act::Snore],
         MascotState::Walking { .. } => &[Act::Scuttle, Act::Carry, Act::Skip, Act::Skate],
         MascotState::Held => &[Act::Flail, Act::Balloons, Act::Swim, Act::Hero],
+        MascotState::Offline => &[Act::Unplugged, Act::Antenna, Act::Router, Act::TinCan],
     }
 }
 
@@ -88,6 +94,7 @@ impl Act {
             Self::Carry | Self::Skate => 8.0,
             Self::Flail => 4.0,
             Self::Balloons | Self::Swim | Self::Hero => 6.0,
+            Self::Unplugged | Self::Antenna | Self::Router | Self::TinCan => 8.0,
         }
     }
 
@@ -129,6 +136,10 @@ impl Act {
             Self::Balloons => held::balloons(t, &mut p),
             Self::Swim => held::swim(t, &mut p),
             Self::Hero => held::hero(t, &mut p),
+            Self::Unplugged => offline::unplugged(t, &mut p),
+            Self::Antenna => offline::antenna(t, &mut p),
+            Self::Router => offline::router(t, &mut p),
+            Self::TinCan => offline::tin_can(t, &mut p),
         }
         p
     }

@@ -4,30 +4,25 @@ mod mock;
 mod server;
 
 use std::io::ErrorKind;
-use std::net::TcpListener;
 use std::process::ExitCode;
 
-use common::wire;
+use common::pipe;
 
 fn main() -> ExitCode {
-    let address = wire::address();
-    let listener = match TcpListener::bind(address) {
+    let listener = match pipe::listen(&pipe::service()) {
         Ok(listener) => listener,
-        Err(err) if err.kind() == ErrorKind::AddrInUse => {
-            log::line(&format!(
-                "{address} is taken. The service may already be running."
-            ));
-            return ExitCode::FAILURE;
-        }
         Err(err) => {
-            log::line(&format!("Can't listen on {address}: {err}"));
+            log::line(&match err.kind() {
+                ErrorKind::AddrInUse | ErrorKind::PermissionDenied => {
+                    "The service is already running.".to_owned()
+                }
+                _ => format!("The service can't start: {err}"),
+            });
             return ExitCode::FAILURE;
         }
     };
     let version = env!("CARGO_PKG_VERSION");
-    log::line(&format!(
-        "rust-code service {version}, listening on {address}"
-    ));
+    log::line(&format!("rust-code service {version} is running"));
     log::line("Keep it open while you use rust-code. Ctrl+C stops it.");
     server::serve(&listener);
     ExitCode::SUCCESS

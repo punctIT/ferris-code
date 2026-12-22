@@ -1,5 +1,5 @@
 use eframe::egui::{
-    self, Align2, CursorIcon, Pos2, Rect, Role, ScrollArea, Sense, Stroke, Ui, Vec2, WidgetInfo,
+    self, Align2, CursorIcon, Id, Pos2, Rect, Role, ScrollArea, Sense, Stroke, Ui, Vec2, WidgetInfo,
 };
 
 use common::{Activity, SessionKind, SessionSummary};
@@ -9,7 +9,9 @@ use crate::state::{Action, View};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
-use crate::views::ViewContext;
+use crate::views::{ViewContext, connection};
+
+const STALE: f32 = 0.45;
 
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     widgets::gap(ui, 6.0);
@@ -44,7 +46,7 @@ fn nav(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         cx.act(Action::ToggleSearch);
     }
     widgets::nav_row(ui, Icon::Folder, color::secondary(), "Workspaces", None)
-        .on_hover_text("Workspaces (coming with the service)");
+        .on_hover_text("Workspaces (coming soon)");
     widgets::nav_row(ui, Icon::Dots, color::secondary(), "More", None)
         .on_hover_text("More (coming soon)");
 }
@@ -65,6 +67,17 @@ fn groups<'a>(
 }
 
 fn sessions(ui: &mut Ui, cx: &mut ViewContext<'_>) {
+    let arrived = connection::arrived(ui, cx);
+    if arrived < 1.0 {
+        placeholder(ui, cx, arrived);
+    }
+    if !cx.store.ready() {
+        return;
+    }
+    let stale = ui
+        .ctx()
+        .animate_bool(Id::unique("anim-stale"), !cx.store.online());
+    ui.multiply_opacity(arrived * (1.0 - STALE * stale));
     let active = match cx.state.view {
         View::Session(id) => Some(id),
         View::NewSession => None,
@@ -95,6 +108,26 @@ fn sessions(ui: &mut Ui, cx: &mut ViewContext<'_>) {
             }
         }
         ui.add_space(12.0);
+    }
+}
+
+fn placeholder(ui: &Ui, cx: &ViewContext<'_>, arrived: f32) {
+    let shimmer = connection::shimmer(cx, arrived);
+    let area = ui.available_rect_before_wrap();
+    let p = ui.painter();
+    let bar = |x: f32, y: f32, width: f32, height: f32| {
+        let at = Pos2::new(area.left() + x, area.top() + y - height / 2.0);
+        shimmer.bar(p, Rect::from_min_size(at, Vec2::new(width, height)));
+    };
+    let mut top = 0.0;
+    for rows in [&[0.62][..], &[0.74, 0.5, 0.58], &[0.66, 0.54]] {
+        bar(10.0, top + 15.0, 62.0, 8.0);
+        top += 30.0;
+        for share in rows {
+            bar(14.0, top + 19.0, (area.width() - 28.0) * share, 11.0);
+            top += 39.0;
+        }
+        top += 12.0;
     }
 }
 

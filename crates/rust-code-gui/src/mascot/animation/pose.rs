@@ -76,6 +76,7 @@ pub enum Fx {
     Snot { size: f32, pop: f32 },
     Wind { dir: f32 },
     Bubbles,
+    Signal { bars: f32, lost: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,6 +107,11 @@ pub enum PropKind {
     Skateboard { spin: f32 },
     Balloon { hue: usize, sway: f32 },
     Cape { flutter: f32 },
+    Plug { sway: f32 },
+    Socket { sway: f32 },
+    Antenna { lit: f32 },
+    Router { up: f32, blink: f32 },
+    TinCan { sway: f32 },
 }
 
 #[derive(Clone, Copy, Debug)]

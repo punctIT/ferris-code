@@ -18,6 +18,7 @@ common = { path = "crates/common" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+interprocess = "2.4"
 toml = { version = "1.1", default-features = false, features = ["std", "serde", "parse", "display"] }
 eframe = "0.38"
 glam = "0.34"

@@ -91,5 +91,6 @@ pub fn paint(
         Fx::Snot { size, pop } => stage.snot(size, pop),
         Fx::Wind { dir } => stage.wind(dir),
         Fx::Bubbles => stage.bubbles(),
+        Fx::Signal { bars, lost } => stage.signal(bars, lost),
     }
 }

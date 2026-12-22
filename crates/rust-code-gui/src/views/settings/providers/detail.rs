@@ -16,11 +16,11 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo)
     if is_set_up(info) {
         setting(
             ui,
-            &format!("Use {}", kind.name()),
+            &format!("Use {}", info.name),
             "Turn it off to hide its models from the model picker. The key stays saved.",
             60.0,
             |ui| {
-                if widgets::toggle(ui, info.enabled, kind.name()).clicked() {
+                if widgets::toggle(ui, info.enabled, &info.name).clicked() {
                     set_enabled(cx, info, !info.enabled);
                 }
             },
@@ -29,7 +29,7 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo)
     ui.add_space(8.0);
 
     let mut enter = false;
-    if kind.needs_key() {
+    if info.needs_key {
         section(ui, "api key");
         enter |= key_field(ui, cx, info);
         if let Some(saved) = &info.key_hint {
@@ -39,16 +39,16 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo)
     }
     section(ui, "endpoint");
     let url = &mut cx.state.settings.url;
-    let resp = field(ui, url, kind.default_url(), "Endpoint", false, 0.0);
+    let resp = field(ui, url, &info.default_url, "Endpoint", false, 0.0);
     enter |= submitted(ui, &resp);
-    if kind.needs_key() {
+    if info.needs_key {
         note(ui, "Only change this if you go through a proxy.");
     }
     ui.add_space(12.0);
     actions(ui, cx, info, enter);
 
     let models: Vec<&ModelInfo> = models_of(cx, kind).collect();
-    if kind.needs_key() && !models.is_empty() {
+    if info.needs_key && !models.is_empty() {
         ui.add_space(16.0);
         section(ui, "models");
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -60,7 +60,7 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo)
 
 fn key_field(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) -> bool {
     let settings = &mut cx.state.settings;
-    let hint = match info.kind.key_placeholder() {
+    let hint = match info.key_placeholder.as_str() {
         _ if info.key_hint.is_some() => "Paste a new key to replace the saved one",
         "" => "Paste your API key",
         prefix => prefix,
@@ -124,13 +124,13 @@ fn actions(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, enter: bo
     let settings = &cx.state.settings;
     let key = settings.key.trim().to_owned();
     let url = match settings.url.trim() {
-        "" => kind.default_url().to_owned(),
+        "" => info.default_url.clone(),
         url => url.to_owned(),
     };
-    let can_save = !key.is_empty() || url != info.base_url || !kind.needs_key();
+    let can_save = !key.is_empty() || url != info.base_url || !info.needs_key;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let save = if kind.needs_key() { "Save" } else { "Connect" };
+        let save = if info.needs_key { "Save" } else { "Connect" };
         if button(ui, save, true, can_save).clicked() || (enter && can_save) {
             cx.act(Action::UpdateProvider(ProviderUpdate {
                 kind,
@@ -141,8 +141,7 @@ fn actions(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, enter: bo
             cx.state.settings.key.clear();
             cx.state.settings.show_key = false;
         }
-        if kind.needs_key()
-            && button(ui, "Test connection", false, info.key_hint.is_some()).clicked()
+        if info.needs_key && button(ui, "Test connection", false, info.key_hint.is_some()).clicked()
         {
             cx.act(Action::TestProvider(kind));
         }

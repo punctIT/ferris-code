@@ -12,7 +12,9 @@ use crate::ui::motion;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::titlebar::{self, Widths};
-use crate::views::{ViewContext, conversation, details, home, preview, search, settings, sidebar};
+use crate::views::{
+    ViewContext, connection, conversation, details, home, preview, search, settings, sidebar,
+};
 
 const SIDEBAR_GLASS: f32 = 0.5;
 const CONTENT_PACE: f32 = 3.0;
@@ -116,7 +118,10 @@ impl RustCodeApp {
             ui.multiply_opacity((arrived * CONTENT_PACE).min(1.0));
             match cx.state.view {
                 View::NewSession => home::show(ui, &mut cx),
-                View::Session(id) => conversation::show(ui, &mut cx, id),
+                View::Session(id) => {
+                    connection::room_for_notice(ui, &cx);
+                    conversation::show(ui, &mut cx, id);
+                }
             }
         });
 
@@ -135,6 +140,7 @@ impl RustCodeApp {
 
         settings::show(ctx, &mut cx);
         search::show(ctx, &mut cx);
+        connection::notice(ctx, &cx);
         error_toast(ctx, cx.store.error.as_deref());
         if let Some(cursor) = edge_cursor {
             ctx.set_cursor_icon(cursor);

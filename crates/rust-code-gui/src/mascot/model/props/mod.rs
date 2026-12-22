@@ -5,8 +5,8 @@ use glam::{Vec3, vec3};
 
 use crate::mascot::animation::pose::PropKind;
 use crate::mascot::model::props::catalog::{
-    balloon, bell, book, bulb, cape, gamepad, gear, headphones, laptop, mug, nightcap, popper,
-    shades, sign, skateboard, trophy, wooden_crate, wrench,
+    antenna, balloon, bell, book, bulb, cape, gamepad, gear, headphones, laptop, mug, nightcap,
+    plug, popper, router, shades, sign, skateboard, socket, tin_can, trophy, wooden_crate, wrench,
 };
 
 pub use kit::Kit;
@@ -33,6 +33,11 @@ pub fn build(kit: &mut Kit<'_>, kind: PropKind) {
         PropKind::Skateboard { spin } => skateboard(kit, spin),
         PropKind::Balloon { hue, sway } => balloon(kit, hue, sway),
         PropKind::Cape { flutter } => cape(kit, flutter),
+        PropKind::Plug { sway } => plug(kit, sway),
+        PropKind::Socket { sway } => socket(kit, sway),
+        PropKind::Antenna { lit } => antenna(kit, lit),
+        PropKind::Router { up, blink } => router(kit, up, blink),
+        PropKind::TinCan { sway } => tin_can(kit, sway),
     }
 }
 

@@ -83,6 +83,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
                 search,
                 &results,
                 keyboard,
+                store.ready(),
             ) {
                 chosen = Some(id);
             }
@@ -150,6 +151,16 @@ fn input(ui: &mut Ui, search: &mut SearchState) {
     );
 }
 
+fn nothing(ready: bool, query: &str) -> String {
+    if !ready {
+        "Service unavailable, retrying…".to_owned()
+    } else if query.is_empty() {
+        "No sessions yet".to_owned()
+    } else {
+        format!("No sessions match “{query}”")
+    }
+}
+
 fn list(
     ui: &mut Ui,
     time: f64,
@@ -157,6 +168,7 @@ fn list(
     search: &mut SearchState,
     results: &[&SessionSummary],
     keyboard: bool,
+    ready: bool,
 ) -> Option<common::SessionId> {
     let mut chosen = None;
     Frame::new()
@@ -168,7 +180,7 @@ fn list(
                 ui.painter().text(
                     rect.center(),
                     Align2::CENTER_CENTER,
-                    format!("No sessions match “{}”", search.query.trim()),
+                    nothing(ready, search.query.trim()),
                     theme::sans(14.0),
                     color::muted(),
                 );

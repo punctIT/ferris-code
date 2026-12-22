@@ -40,7 +40,7 @@ command = "cargo"
 args = ["build", "-p", "rust-code-cui"]
 
 [tasks.run-service]
-description = "Rulează service."
+description = "Rulează service; trebuie să rămână pornit cât folosești aplicația."
 command = "cargo"
 args = ["run", "-p", "service"]
 
@@ -55,8 +55,9 @@ command = "cargo"
 args = ["run", "-p", "rust-code-cui"]
 
 [tasks.run-all]
-description = "Rulează pe rând toate cele 3 binare."
-dependencies = ["run-service", "run-gui", "run-cui"]
+description = "Pornește service și rust-code-gui împreună."
+dependencies = ["build"]
+run_task = { name = ["run-service", "run-gui"], parallel = true }
 
 [tasks.fmt]
 description = "Formatează tot codul."

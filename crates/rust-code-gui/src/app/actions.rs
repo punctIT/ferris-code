@@ -177,7 +177,11 @@ impl RustCodeApp {
                 if self.pending_prompt.is_some() {
                     return;
                 }
-                let workspace = self.state.composer.workspace.clone()
+                let workspace = self
+                    .state
+                    .composer
+                    .workspace
+                    .clone()
                     .filter(|_| kind == SessionKind::Code);
                 let folder = workspace.as_ref().map(|w| w.folder.as_str());
                 let Some(text) = self.state.composer.take_message(folder) else {

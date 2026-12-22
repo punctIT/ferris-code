@@ -1,7 +1,5 @@
 use eframe::egui::{Popup, RectAlign, Ui};
 
-use common::ProviderKind;
-
 use crate::state::{Action, SettingsPage};
 use crate::ui::widgets::{self, MenuRow};
 use crate::views::ViewContext;
@@ -18,21 +16,18 @@ pub(super) fn model_picker(ui: &mut Ui, cx: &mut ViewContext<'_>, place: RectAli
 }
 
 fn model_menu(ui: &mut Ui, cx: &mut ViewContext<'_>) {
-    for provider in ProviderKind::ALL {
-        let shown = cx
-            .store
-            .provider(provider)
-            .is_none_or(|p| p.enabled && (p.key_hint.is_some() || !provider.needs_key()));
-        let mut models = cx
-            .store
+    let store = cx.store;
+    for provider in &store.providers {
+        let shown = provider.enabled && (provider.key_hint.is_some() || !provider.needs_key);
+        let mut models = store
             .models
             .iter()
-            .filter(|m| m.provider == provider && shown)
+            .filter(|m| m.provider == provider.kind && shown)
             .peekable();
         if models.peek().is_none() {
             continue;
         }
-        widgets::menu_label(ui, provider.label());
+        widgets::menu_label(ui, &provider.label);
         for m in models {
             let mut row = MenuRow::new(&m.name)
                 .selected(m.id == cx.state.composer.model)

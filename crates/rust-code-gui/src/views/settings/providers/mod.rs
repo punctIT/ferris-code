@@ -19,14 +19,15 @@ use crate::views::settings::providers::list::list;
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     match cx.state.settings.editing {
         Some(kind) => {
-            let info = info_of(cx, kind);
-            detail(ui, cx, &info);
+            if let Some(info) = cx.store.provider(kind) {
+                detail(ui, cx, info);
+            }
         }
         None => list(ui, cx),
     }
 }
 
-pub fn breadcrumb(ui: &mut Ui, head: Rect, kind: ProviderKind) -> bool {
+pub fn breadcrumb(ui: &mut Ui, head: Rect, name: &str) -> bool {
     let font = theme::medium(21.0);
     let cy = head.center().y + 2.0;
     let p = ui.painter().clone();
@@ -56,18 +57,11 @@ pub fn breadcrumb(ui: &mut Ui, head: Rect, kind: ProviderKind) -> bool {
     p.text(
         pos2(next + 32.0, cy),
         Align2::LEFT_CENTER,
-        kind.name(),
+        name,
         font,
         color::text(),
     );
     back.clicked()
-}
-
-pub(super) fn info_of(cx: &ViewContext<'_>, kind: ProviderKind) -> ProviderInfo {
-    cx.store
-        .provider(kind)
-        .cloned()
-        .unwrap_or_else(|| ProviderInfo::new(kind))
 }
 
 pub(super) fn models_of<'a>(
@@ -79,7 +73,7 @@ pub(super) fn models_of<'a>(
 }
 
 pub(super) fn is_set_up(info: &ProviderInfo) -> bool {
-    if info.kind.needs_key() {
+    if info.needs_key {
         return info.key_hint.is_some();
     }
     matches!(

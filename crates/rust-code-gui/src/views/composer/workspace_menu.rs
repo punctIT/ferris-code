@@ -25,8 +25,11 @@ impl Chip<'_> {
         let id = ui.make_persistent_id("folder-menu");
         let open = Popup::is_id_open(ui.ctx(), id);
         let path = tidy(&self.workspace.folder);
-        let name = self.workspace.short_name();
-        let label = format!("Folder: {path}");
+        let (name, label) = if path.is_empty() {
+            ("choose a folder".to_owned(), "Choose a folder".to_owned())
+        } else {
+            (self.workspace.short_name(), format!("Folder: {path}"))
+        };
         let button = widgets::chip(ui, Icon::Folder, &name, &label, open, self.max_width);
         widgets::dropdown(&button, id, self.place, 340.0, |ui| {
             if self.fixed {
@@ -103,6 +106,7 @@ fn choose_branch(ui: &mut Ui, cx: &mut ViewContext<'_>, current: &str) {
     let branches = &cx.state.composer.branches;
     ScrollArea::vertical()
         .max_height(LIST_HEIGHT)
+        .min_scrolled_height(LIST_HEIGHT)
         .show(ui, |ui| {
             for branch in branches {
                 let row = MenuRow::new(branch)
@@ -125,7 +129,7 @@ fn recent(cx: &ViewContext<'_>) -> Vec<Workspace> {
     });
     let used = cx.store.sessions.iter().filter_map(|s| s.workspace.clone());
     let mut found: Vec<Workspace> = Vec::new();
-    for workspace in std::iter::once(composer.workspace.clone())
+    for workspace in (composer.workspace.clone().into_iter())
         .chain(picked)
         .chain(used)
     {

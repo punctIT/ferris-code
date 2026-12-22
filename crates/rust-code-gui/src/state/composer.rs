@@ -148,10 +148,16 @@ mod tests {
         composer.learn("/b", repository("dev"));
         assert!(composer.branches.is_empty());
         composer.learn("/a", repository("dev"));
-        assert_eq!(composer.workspace.as_ref().unwrap().branch.as_deref(), Some("dev"));
+        assert_eq!(
+            composer.workspace.as_ref().unwrap().branch.as_deref(),
+            Some("dev")
+        );
         composer.workspace.as_mut().unwrap().branch = Some("main".into());
         composer.learn("/a", repository("dev"));
-        assert_eq!(composer.workspace.as_ref().unwrap().branch.as_deref(), Some("main"));
+        assert_eq!(
+            composer.workspace.as_ref().unwrap().branch.as_deref(),
+            Some("main")
+        );
         composer.learn("/a", None);
         assert_eq!(composer.workspace.unwrap().branch, None);
     }

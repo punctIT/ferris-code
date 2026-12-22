@@ -182,7 +182,8 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
     );
     let fade = fade * if editing.is_some() { deep } else { 1.0 - deep };
     if let Some(kind) = editing {
-        if providers::breadcrumb(ui, head, kind) {
+        let name = cx.store.provider(kind).map_or("", |p| p.name.as_str());
+        if providers::breadcrumb(ui, head, name) {
             cx.state.settings.edit(None, "");
         }
     } else {
@@ -227,7 +228,7 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
                         SettingsPage::Appearance => appearance::show(ui, cx),
                         SettingsPage::Providers => providers::show(ui, cx),
                         SettingsPage::Shortcuts => shortcuts::show(ui, cx),
-                        SettingsPage::About => about::show(ui),
+                        SettingsPage::About => about::show(ui, cx),
                     }
                 });
         });

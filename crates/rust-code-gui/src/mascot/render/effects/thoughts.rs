@@ -71,6 +71,33 @@ impl<P: Fn(Vec3) -> Pos2> Stage<'_, P> {
         });
     }
 
+    pub(super) fn signal(&self, bars: f32, lost: f32) {
+        let s = self.s;
+        let top = self.at(self.anchors.top);
+        let base = pos2(top.x, top.y - 0.14 * s);
+        let faint = 1.0 - 0.35 * sstep(0.0, 1.0, lost);
+        let tint = |lit: f32| pale().gamma_multiply(mix(0.28, faint, lit));
+        self.p.circle_filled(base, 0.04 * s, tint(1.0));
+        for i in 0..3 {
+            let lit = sstep(0.0, 1.0, bars - i as f32) * (1.0 - 0.8 * sstep(0.0, 1.0, lost));
+            let r = (0.13 + 0.105 * i as f32) * s;
+            let arc = (0..=14)
+                .map(|k| base + Vec2::angled(-PI / 2.0 + (k as f32 / 7.0 - 1.0) * PI / 4.0) * r)
+                .collect();
+            self.p
+                .add(Shape::line(arc, Stroke::new(0.05 * s, tint(lit))));
+        }
+        if lost > 0.0 {
+            let r = 0.115 * s * back_out(lost);
+            let c = base + vec2(0.2, -0.04) * s;
+            self.p.circle_filled(c, r, rose());
+            for turn in [PI / 4.0, 3.0 * PI / 4.0] {
+                let arm = Vec2::angled(turn) * r * 0.42;
+                round_line(self.p, c - arm, c + arm, r * 0.24, Color32::WHITE);
+            }
+        }
+    }
+
     pub(super) fn questions(&self) {
         let s = self.s;
         let c = self.at(self.anchors.top);

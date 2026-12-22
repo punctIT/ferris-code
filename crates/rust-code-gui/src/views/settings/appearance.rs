@@ -94,11 +94,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
 }
 
 fn ferris_card(ui: &mut Ui, cx: &ViewContext<'_>) {
-    const STATES: [(MascotState, &str); 4] = [
+    const STATES: [(MascotState, &str); 5] = [
         (MascotState::Idle, "Waiting for you"),
         (MascotState::Thinking, "Thinking"),
         (MascotState::Working, "Working"),
         (MascotState::Done, "Done"),
+        (MascotState::Offline, "No connection"),
     ];
     ui.add_space(10.0);
     Frame::new()

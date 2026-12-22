@@ -1,28 +1,17 @@
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL: u32 = 1;
+use crate::pipe::{Stream, TryClone};
 
-const NAME: &str = "rust-code";
-const PORT: u16 = 47_862;
-const PORT_VARIABLE: &str = "RUST_CODE_PORT";
+const PROTOCOL: u32 = 1;
+
 const LONGEST_LINE: u64 = 32 * 1024 * 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Greeting {
-    name: String,
-    pub protocol: u32,
-}
-
-pub fn address() -> SocketAddr {
-    let port = std::env::var(PORT_VARIABLE)
-        .ok()
-        .and_then(|port| port.parse().ok())
-        .unwrap_or(PORT);
-    SocketAddr::from((Ipv4Addr::LOCALHOST, port))
+#[derive(Serialize, Deserialize)]
+struct Greeting {
+    protocol: u32,
 }
 
 pub fn write<T: Serialize>(out: &mut impl Write, message: &T) -> io::Result<()> {
@@ -50,20 +39,14 @@ impl<R: Read> Lines<R> {
     }
 }
 
-pub fn greet(mut stream: &TcpStream, lines: &mut Lines<TcpStream>) -> io::Result<Greeting> {
-    let ours = Greeting {
-        name: NAME.into(),
-        protocol: PROTOCOL,
-    };
-    write(&mut stream, &ours)?;
+pub fn open(mut stream: &Stream) -> io::Result<Lines<Stream>> {
+    write(&mut stream, &Greeting { protocol: PROTOCOL })?;
+    let mut lines = Lines::new(stream.try_clone()?);
     let theirs: Greeting = lines.read()?;
-    if theirs.name != NAME {
-        return Err(io::Error::new(
-            ErrorKind::InvalidData,
-            "this is not rust-code",
-        ));
+    if theirs.protocol != PROTOCOL {
+        return Err(ErrorKind::Unsupported.into());
     }
-    Ok(theirs)
+    Ok(lines)
 }
 
 #[cfg(test)]
@@ -97,8 +80,8 @@ mod tests {
     }
 
     #[test]
-    fn a_web_page_is_not_a_greeting() {
-        let mut lines = Lines::new(&b"POST / HTTP/1.1\r\n\r\n{}\n"[..]);
+    fn something_else_is_not_a_greeting() {
+        let mut lines = Lines::new(&b"hello?\n{}\n"[..]);
         assert!(lines.read::<Greeting>().is_err());
     }
 }

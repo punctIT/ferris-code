@@ -4,7 +4,9 @@ mod tool_call;
 
 use std::time::Duration;
 
-use eframe::egui::{CentralPanel, Frame, Margin, Panel, RichText, ScrollArea, Sense, Ui, Vec2};
+use eframe::egui::{
+    CentralPanel, Frame, Id, Margin, Panel, Rect, RichText, ScrollArea, Ui, pos2, vec2,
+};
 
 use common::{Role, SessionId, SessionKind};
 
@@ -13,7 +15,7 @@ use crate::state::Action;
 use crate::state::store::OpenSession;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{self, IconButton};
+use crate::ui::widgets::{self, IconButton, Shimmer};
 use crate::views::{ViewContext, composer};
 
 pub const COLUMN: f32 = 760.0;
@@ -63,16 +65,26 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, id: SessionId) {
 }
 
 fn loading(ui: &mut Ui, cx: &ViewContext<'_>) {
-    ui.centered_and_justified(|ui| {
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::hover());
-        widgets::spinner(
-            ui.painter(),
-            rect.center(),
-            9.0,
-            cx.time,
-            cx.state.reduce_motion,
-        );
-    });
+    let still = cx.state.reduce_motion;
+    let opened = Id::unique("anim-conversation-loading");
+    let shown = ui.ctx().animate_bool_with_time(opened, true, 0.4);
+    let shimmer = Shimmer::new(cx.time, still, shown);
+    let area = ui.available_rect_before_wrap();
+    let width = (area.width() - 48.0).min(COLUMN);
+    let left = area.center().x - width / 2.0;
+    let p = ui.painter();
+    let bar = |x: f32, y: f32, w: f32, h: f32| {
+        let at = pos2(left + width * x, area.top() + y);
+        shimmer.bar(p, Rect::from_min_size(at, vec2(width * w, h)));
+    };
+    bar(0.42, 28.0, 0.58, 44.0);
+    for (i, w) in [0.94, 0.88, 0.97, 0.52].into_iter().enumerate() {
+        bar(0.0, 104.0 + 27.0 * i as f32, w, 12.0);
+    }
+    bar(0.0, 232.0, 1.0, 128.0);
+    for (i, w) in [0.9, 0.63].into_iter().enumerate() {
+        bar(0.0, 388.0 + 27.0 * i as f32, w, 12.0);
+    }
     crate::ui::frame_pacing::next_frame(ui.ctx(), crate::ui::frame_pacing::LIVELY);
 }
 

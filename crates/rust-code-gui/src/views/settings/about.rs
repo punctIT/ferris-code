@@ -1,10 +1,12 @@
 use eframe::egui::{Align2, Label, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::mascot::{Mascot, MascotState};
+use crate::state::store::Link;
 use crate::ui::text::syntax;
 use crate::ui::theme::{self, color};
+use crate::views::ViewContext;
 
-pub(super) fn show(ui: &mut Ui) {
+pub(super) fn show(ui: &mut Ui, cx: &ViewContext<'_>) {
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 20.0;
@@ -36,10 +38,15 @@ pub(super) fn show(ui: &mut Ui) {
     );
     ui.add_space(14.0);
     let languages = format!("syntect · {} languages", syntax::language_count());
+    let service = match (cx.store.link, &cx.store.service) {
+        (Link::Online, Some(s)) => format!("Connected · {} · {}", s.version, s.about),
+        (Link::Incompatible, _) => "Needs an update".to_owned(),
+        _ => "Unavailable, retrying…".to_owned(),
+    };
     let rows = [
         ("Interface", "egui 0.38 · wgpu"),
         ("Syntax highlighting", languages.as_str()),
-        ("Backend", "Mock service, until the real one is ready"),
+        ("Service", service.as_str()),
         (
             "License",
             option_env!("CARGO_PKG_LICENSE").unwrap_or("not set"),

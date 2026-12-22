@@ -1,18 +1,15 @@
 use std::io::{self, ErrorKind};
-use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::Duration;
 
 use common::ClientRequest;
-use common::wire::{self, Lines, PROTOCOL};
+use common::pipe::{Listener, ListenerExt, Stream, TryClone};
+use common::wire::{self, Lines};
 
 use crate::log;
 use crate::mock::{self, ClientId, Input};
 
-const GREETING_WAIT: Duration = Duration::from_secs(3);
-
-pub fn serve(listener: &TcpListener) {
+pub fn serve(listener: &Listener) {
     let (inputs, queue) = mpsc::channel();
     thread::spawn(move || mock::run(&queue));
     for (id, stream) in (1..).zip(listener.incoming()) {
@@ -26,8 +23,8 @@ pub fn serve(listener: &TcpListener) {
     }
 }
 
-fn attend(id: ClientId, stream: TcpStream, inputs: &Sender<Input>) {
-    let Ok(lines) = welcome(&stream) else {
+fn attend(id: ClientId, stream: Stream, inputs: &Sender<Input>) {
+    let Ok(lines) = wire::open(&stream) else {
         log::line(&format!(
             "app {id} turned away: it isn't a matching rust-code"
         ));
@@ -36,28 +33,16 @@ fn attend(id: ClientId, stream: TcpStream, inputs: &Sender<Input>) {
     log::line(&format!("app {id} connected"));
     let end = talk(id, &stream, lines, inputs);
     let _ = inputs.send(Input::Left(id));
-    let _ = stream.shutdown(Shutdown::Both);
     match end.kind() {
         ErrorKind::InvalidData => log::line(&format!("app {id} sent something it should not")),
         _ => log::line(&format!("app {id} disconnected")),
     }
 }
 
-fn welcome(stream: &TcpStream) -> io::Result<Lines<TcpStream>> {
-    stream.set_nodelay(true)?;
-    stream.set_read_timeout(Some(GREETING_WAIT))?;
-    let mut lines = Lines::new(stream.try_clone()?);
-    if wire::greet(stream, &mut lines)?.protocol != PROTOCOL {
-        return Err(ErrorKind::Unsupported.into());
-    }
-    stream.set_read_timeout(None)?;
-    Ok(lines)
-}
-
 fn talk(
     id: ClientId,
-    stream: &TcpStream,
-    mut lines: Lines<TcpStream>,
+    stream: &Stream,
+    mut lines: Lines<Stream>,
     inputs: &Sender<Input>,
 ) -> io::Error {
     let mut out = match stream.try_clone() {
@@ -88,12 +73,12 @@ fn talk(
 mod tests {
     use super::*;
     use common::{
-        Activity, Block, FolderInfo, PermissionMode, Role, ServerEvent, SessionKind, Welcome,
+        Activity, Block, FolderInfo, PermissionMode, Role, ServerEvent, SessionKind, Welcome, pipe,
     };
 
     struct App {
-        stream: TcpStream,
-        lines: Lines<TcpStream>,
+        stream: Stream,
+        lines: Lines<Stream>,
         welcome: Welcome,
     }
 
@@ -111,17 +96,17 @@ mod tests {
         }
     }
 
-    fn start() -> impl Fn() -> App {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap();
+    fn listen(test: &str) -> (Listener, String) {
+        let name = format!("rust-code-test-{}-{test}", std::process::id());
+        (pipe::listen(&name).unwrap(), name)
+    }
+
+    fn start(test: &str) -> impl Fn() -> App {
+        let (listener, name) = listen(test);
         thread::spawn(move || serve(&listener));
         move || {
-            let stream = TcpStream::connect(address).unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(20)))
-                .unwrap();
-            let mut lines = Lines::new(stream.try_clone().unwrap());
-            wire::greet(&stream, &mut lines).unwrap();
+            let stream = pipe::connect(&name).unwrap();
+            let mut lines = wire::open(&stream).unwrap();
             let ServerEvent::Welcome(welcome) = lines.read().unwrap() else {
                 panic!("the first event is the welcome");
             };
@@ -135,7 +120,7 @@ mod tests {
 
     #[test]
     fn everything_the_app_shows_arrives_with_the_welcome() {
-        let app = start()();
+        let app = start("welcome")();
         let w = &app.welcome;
         assert!(!w.sessions.is_empty() && !w.providers.is_empty());
         assert!(w.models.iter().any(|m| m.id == w.default_model));
@@ -149,7 +134,7 @@ mod tests {
 
     #[test]
     fn a_new_session_gets_an_answer_and_the_other_app_sees_it() {
-        let connect = start();
+        let connect = start("two-apps");
         let (mut app, mut other) = (connect(), connect());
         app.ask(&ClientRequest::NewSession {
             kind: SessionKind::Chat,
@@ -192,7 +177,7 @@ mod tests {
 
     #[test]
     fn folders_come_with_their_branches() {
-        let mut app = start()();
+        let mut app = start("folders")();
         let mut read = |path: &str| -> FolderInfo {
             app.ask(&ClientRequest::ReadFolder(path.into()));
             app.wait_for(|event| match event {
@@ -208,13 +193,12 @@ mod tests {
     #[test]
     fn strangers_are_turned_away() {
         use std::io::{Read, Write};
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap();
+        let (listener, name) = listen("strangers");
         thread::spawn(move || serve(&listener));
-        let mut page = TcpStream::connect(address).unwrap();
-        page.write_all(b"POST / HTTP/1.1\r\n\r\n").unwrap();
+        let mut stranger = pipe::connect(&name).unwrap();
+        stranger.write_all(b"hello?\n").unwrap();
         let mut answer = String::new();
-        let _ = page.read_to_string(&mut answer);
+        let _ = stranger.read_to_string(&mut answer);
         assert!(answer.lines().count() <= 1);
         assert!(!answer.contains("Welcome"));
     }

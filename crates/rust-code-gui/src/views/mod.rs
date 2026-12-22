@@ -1,4 +1,5 @@
 pub mod composer;
+pub mod connection;
 pub mod conversation;
 pub mod details;
 pub mod home;

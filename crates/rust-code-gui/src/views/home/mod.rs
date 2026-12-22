@@ -3,14 +3,14 @@ mod ferris;
 
 use eframe::egui::{Frame, Margin, Pos2, Rect, Sense, Ui, Vec2};
 
-use common::SessionKind;
+use common::{SessionKind, Workspace};
 
 use crate::mascot::MascotState;
 use crate::ui::frame_pacing;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::home::ferris::toy;
-use crate::views::{ViewContext, composer};
+use crate::views::{ViewContext, composer, connection};
 
 pub use backdrop::install;
 
@@ -40,19 +40,31 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
                 let ferris = cx.state.prefs.show_mascot.then(|| ferris_state(cx));
                 let (title, home) = title_row(ui, ferris.is_some());
                 let kind = cx.state.kind;
-                let workspace = cx.state.composer.workspace.clone();
-                let composer = composer::show(
-                    ui,
-                    cx,
-                    composer::Options {
-                        kind,
-                        rows: 3,
-                        menu_down: true,
-                        busy: false,
-                        workspace: (kind == SessionKind::Code).then_some(&workspace),
-                        fixed_workspace: false,
-                    },
-                );
+                let composer = if cx.store.ready() {
+                    let arrived = connection::arrived(ui, cx);
+                    let workspace = cx.state.composer.workspace.clone().unwrap_or(Workspace {
+                        folder: String::new(),
+                        branch: None,
+                    });
+                    ui.scope(|ui| {
+                        ui.multiply_opacity(arrived);
+                        composer::show(
+                            ui,
+                            cx,
+                            composer::Options {
+                                kind,
+                                rows: 3,
+                                menu_down: true,
+                                busy: false,
+                                workspace: (kind == SessionKind::Code).then_some(&workspace),
+                                fixed_workspace: false,
+                            },
+                        )
+                    })
+                    .inner
+                } else {
+                    connection::card(ui, cx)
+                };
                 if let Some(state) = ferris {
                     let id = ui.scope_id().with("ferris");
                     toy(ui, home, &[title, composer], state, id);
@@ -63,7 +75,11 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
 
 fn ferris_state(cx: &ViewContext<'_>) -> MascotState {
     const SLEEP_AFTER: f64 = 60.0;
-    if cx.state.prefs.mascot_naps && cx.time - cx.state.last_input > SLEEP_AFTER {
+    if connection::in_trouble(cx) {
+        MascotState::Offline
+    } else if !cx.store.online() {
+        MascotState::Thinking
+    } else if cx.state.prefs.mascot_naps && cx.time - cx.state.last_input > SLEEP_AFTER {
         MascotState::Sleeping
     } else {
         MascotState::Idle

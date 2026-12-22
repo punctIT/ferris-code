@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
 use common::{
-    Activity, Block, FileView, FolderInfo, Message, MessageId, ModelInfo, Process, ProcessId, ProviderInfo,
-    ProviderKind, ServerEvent, SessionDetails, SessionId, SessionKind, SessionSummary,
+    Activity, Block, FileView, FolderInfo, Message, MessageId, ModelInfo, Process, ProcessId,
+    ProviderInfo, ProviderKind, ServerEvent, SessionDetails, SessionId, SessionKind,
+    SessionSummary,
 };
 
 pub struct OpenSession {
