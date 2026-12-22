@@ -1,0 +1,93 @@
+mod changes;
+mod file;
+mod process;
+
+use eframe::egui::{Align2, Color32, Rect, Sense, Ui, Vec2, pos2, vec2};
+
+use crate::state::PreviewKind;
+use crate::state::store::OpenSession;
+use crate::ui::icons::{self, Icon};
+use crate::ui::theme::{self, color};
+use crate::ui::widgets::{self};
+use crate::views::ViewContext;
+use crate::views::preview::changes::changes;
+use crate::views::preview::file::file;
+use crate::views::preview::process::process;
+
+pub(super) const ROW: f32 = 20.0;
+const HEADER: f32 = 44.0;
+
+pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
+    let Some(tab) = cx.state.preview.active_of(open.summary.id).cloned() else {
+        return;
+    };
+    match &tab.kind {
+        PreviewKind::Changes => changes(ui, cx, open),
+        PreviewKind::File(path) => file(ui, cx, open, path),
+        PreviewKind::Process(id) => match open.process(*id) {
+            Some(p) => process(ui, cx, open, p),
+            None => note(ui, "This command is no longer listed."),
+        },
+    }
+}
+
+pub(super) fn note(ui: &mut Ui, text: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+    ui.painter().text(
+        pos2(rect.left() + 8.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        theme::sans(13.5),
+        color::note(),
+    );
+}
+
+pub(super) fn header(
+    ui: &mut Ui,
+    icon: Icon,
+    title: &str,
+    right: impl FnOnce(&mut Ui, Rect) -> f32,
+) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::hover());
+    let right_start = right(ui, rect);
+    let p = ui.painter();
+    icons::paint(
+        p,
+        Rect::from_center_size(
+            pos2(rect.left() + 8.0 + 8.0, rect.center().y),
+            Vec2::splat(16.0),
+        ),
+        icon,
+        color::muted(),
+    );
+    let x = rect.left() + 8.0 + 16.0 + 10.0;
+    let g = widgets::truncated(
+        p,
+        title,
+        theme::mono(12.5),
+        color::text(),
+        right_start - 12.0 - x,
+    );
+    p.galley(
+        pos2(x, rect.center().y - g.size().y / 2.0),
+        g,
+        color::text(),
+    );
+    p.hline(rect.x_range(), rect.bottom() - 0.5, egui_stroke());
+}
+
+fn egui_stroke() -> eframe::egui::Stroke {
+    eframe::egui::Stroke::new(1.0, color::border())
+}
+
+pub(super) fn right_text(ui: &Ui, right: f32, cy: f32, text: &str, fg: Color32) -> f32 {
+    ui.painter()
+        .text(
+            pos2(right, cy),
+            Align2::RIGHT_CENTER,
+            text,
+            theme::mono(12.5),
+            fg,
+        )
+        .left()
+}

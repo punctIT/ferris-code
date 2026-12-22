@@ -1,0 +1,37 @@
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Popup};
+
+use crate::app::RustCodeApp;
+use crate::state::Action;
+
+impl RustCodeApp {
+    pub(super) fn shortcuts(&self, ctx: &egui::Context, actions: &mut Vec<Action>) {
+        let cmd = |key| KeyboardShortcut::new(Modifiers::COMMAND, key);
+        ctx.input_mut(|i| {
+            for (shortcut, action) in [
+                (cmd(Key::K), Action::ToggleSearch),
+                (cmd(Key::N), Action::NewSession),
+                (cmd(Key::B), Action::ToggleSidebar),
+                (cmd(Key::Comma), Action::OpenSettings(None)),
+                (
+                    KeyboardShortcut::new(Modifiers::SHIFT, Key::Tab),
+                    Action::CycleMode,
+                ),
+            ] {
+                if i.consume_shortcut(&shortcut) {
+                    actions.push(action);
+                }
+            }
+            if i.consume_shortcut(&cmd(Key::Q)) {
+                actions.push(Action::Quit);
+            }
+        });
+        if self.busy()
+            && !self.state.settings.open
+            && !self.state.search.open
+            && !Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            actions.push(Action::Interrupt);
+        }
+    }
+}

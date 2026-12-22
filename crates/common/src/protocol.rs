@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Activity, Block, FileView, Message, MessageId, ModelInfo, PermissionMode, Process, ProcessId,
-    ProviderInfo, ProviderKind, ProviderUpdate, SessionDetails, SessionId, SessionKind,
+    Activity, Block, FileView, FolderInfo, Message, MessageId, ModelInfo, PermissionMode, Process,
+    ProcessId, ProviderInfo, ProviderKind, ProviderUpdate, SessionDetails, SessionId, SessionKind,
     SessionSummary, Workspace,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ClientRequest {
-    Hello,
     OpenSession(SessionId),
     NewSession {
         kind: SessionKind,
@@ -26,6 +25,7 @@ pub enum ClientRequest {
         session: SessionId,
         process: ProcessId,
     },
+    ReadFolder(String),
     ReadFile {
         session: SessionId,
         path: String,
@@ -36,7 +36,18 @@ pub enum ClientRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Welcome {
+    pub version: String,
+    pub about: String,
+    pub sessions: Vec<SessionSummary>,
+    pub models: Vec<ModelInfo>,
+    pub default_model: String,
+    pub providers: Vec<ProviderInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ServerEvent {
+    Welcome(Welcome),
     Sessions(Vec<SessionSummary>),
     Models(Vec<ModelInfo>),
     Providers(Vec<ProviderInfo>),
@@ -78,6 +89,7 @@ pub enum ServerEvent {
         session: SessionId,
         process: Process,
     },
+    FolderRead(FolderInfo),
     FileRead {
         session: SessionId,
         file: FileView,

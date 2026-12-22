@@ -4,19 +4,17 @@ use eframe::egui::{
 
 use common::{Activity, SessionKind, SessionSummary};
 
-use super::Ctx;
-use crate::icons::{self, Icon};
+use crate::state::store::is_busy;
 use crate::state::{Action, View};
-use crate::store::is_busy;
-use crate::theme::{self, color};
-use crate::widgets;
+use crate::ui::icons::{self, Icon};
+use crate::ui::theme::{self, color};
+use crate::ui::widgets;
+use crate::views::ViewContext;
 
-pub const WIDTH: f32 = 288.0;
-
-pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>) {
-    super::gap(ui, 6.0);
+pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
+    widgets::gap(ui, 6.0);
     nav(ui, cx);
-    super::gap(ui, 12.0);
+    widgets::gap(ui, 12.0);
 
     let footer_height = 50.0;
     let list_height = (ui.available_height() - footer_height).max(0.0);
@@ -29,17 +27,25 @@ pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>) {
     footer(ui, cx);
 }
 
-fn nav(ui: &mut Ui, cx: &mut Ctx<'_>) {
+fn nav(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     ui.spacing_mut().item_spacing.y = 1.0;
-    if widgets::nav_row(ui, Icon::Plus, color::ACCENT_TEXT, "New", None).clicked() {
+    if widgets::nav_row(ui, Icon::Plus, color::accent_text(), "New", None).clicked() {
         cx.act(Action::NewSession);
     }
-    if widgets::nav_row(ui, Icon::Search, color::SECONDARY, "Search", Some("Ctrl K")).clicked() {
+    if widgets::nav_row(
+        ui,
+        Icon::Search,
+        color::secondary(),
+        "Search",
+        Some("Ctrl K"),
+    )
+    .clicked()
+    {
         cx.act(Action::ToggleSearch);
     }
-    widgets::nav_row(ui, Icon::Folder, color::SECONDARY, "Workspaces", None)
+    widgets::nav_row(ui, Icon::Folder, color::secondary(), "Workspaces", None)
         .on_hover_text("Workspaces (coming with the service)");
-    widgets::nav_row(ui, Icon::Dots, color::SECONDARY, "More", None)
+    widgets::nav_row(ui, Icon::Dots, color::secondary(), "More", None)
         .on_hover_text("More (coming soon)");
 }
 
@@ -58,7 +64,7 @@ fn groups<'a>(
     out
 }
 
-fn sessions(ui: &mut Ui, cx: &mut Ctx<'_>) {
+fn sessions(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     let active = match cx.state.view {
         View::Session(id) => Some(id),
         View::NewSession => None,
@@ -69,7 +75,7 @@ fn sessions(ui: &mut Ui, cx: &mut Ctx<'_>) {
         ui.add_space(8.0);
         ui.label(
             egui::RichText::new(text)
-                .color(color::MUTED)
+                .color(color::muted())
                 .font(theme::sans(13.5)),
         );
         return;
@@ -95,14 +101,14 @@ fn sessions(ui: &mut Ui, cx: &mut Ctx<'_>) {
 fn group_header(ui: &mut Ui, label: &str, collapsed: bool) -> egui::Response {
     let galley = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), theme::mono(12.0), color::MUTED);
+        .layout_no_wrap(label.to_owned(), theme::mono(12.0), color::muted());
     let size = Vec2::new(10.0 + galley.size().x + 5.0 + 11.0 + 10.0, 30.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(Role::DisclosureTriangle, true, label));
     let fg = if resp.hovered() {
-        color::SECONDARY
+        color::secondary()
     } else {
-        color::MUTED
+        color::muted()
     };
     let p = ui.painter();
     let text_pos = Pos2::new(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0);
@@ -140,14 +146,14 @@ fn session_row(
     }
     let p = ui.painter();
     if on || resp.hovered() {
-        p.rect_filled(rect, 8, color::SURFACE);
+        p.rect_filled(rect, 8, color::surface());
     }
     if on {
         let bar = Rect::from_min_max(
             Pos2::new(rect.left() + 4.0, rect.top() + 11.0),
             Pos2::new(rect.left() + 7.0, rect.bottom() - 11.0),
         );
-        p.rect_filled(bar, 2, color::ACCENT);
+        p.rect_filled(bar, 2, color::accent());
     }
 
     let mut x = rect.left() + 14.0;
@@ -161,7 +167,7 @@ fn session_row(
             p,
             Rect::from_center_size(Pos2::new(x + 7.5, rect.center().y), Vec2::splat(15.0)),
             icon,
-            color::SECONDARY,
+            color::secondary(),
         );
         x += 15.0 + 10.0;
     }
@@ -172,11 +178,15 @@ fn session_row(
             p,
             Rect::from_center_size(Pos2::new(right - 8.0, rect.center().y), Vec2::splat(16.0)),
             Icon::Dots,
-            color::SECONDARY,
+            color::secondary(),
         );
         right -= 16.0 + 10.0;
     } else if s.activity == Activity::NeedsInput {
-        p.circle_filled(Pos2::new(right - 4.0, rect.center().y), 3.5, color::YELLOW);
+        p.circle_filled(
+            Pos2::new(right - 4.0, rect.center().y),
+            3.5,
+            color::yellow(),
+        );
         right -= 7.0 + 10.0;
     } else if is_busy(s.activity) {
         widgets::spinner(
@@ -189,7 +199,7 @@ fn session_row(
         right -= 12.0 + 10.0;
     }
 
-    let fg = if on { color::TEXT } else { color::TEXT_ROW };
+    let fg = if on { color::text() } else { color::text_row() };
     let galley = widgets::truncated(p, &s.title, theme::sans(14.0), fg, right - x);
     p.galley(
         Pos2::new(x, rect.center().y - galley.size().y / 2.0),
@@ -205,17 +215,20 @@ fn session_row(
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-fn footer(ui: &mut Ui, cx: &mut Ctx<'_>) {
+fn footer(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     let rect = ui.available_rect_before_wrap();
-    ui.painter()
-        .hline(rect.x_range(), rect.top(), Stroke::new(1.0, color::DIVIDER));
+    ui.painter().hline(
+        rect.x_range(),
+        rect.top(),
+        Stroke::new(1.0, color::divider()),
+    );
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         let version_width = 64.0;
         ui.allocate_ui(
             Vec2::new(ui.available_width() - version_width, 40.0),
             |ui| {
-                if widgets::nav_row(ui, Icon::Settings, color::SECONDARY, "Settings", None)
+                if widgets::nav_row(ui, Icon::Settings, color::secondary(), "Settings", None)
                     .clicked()
                 {
                     cx.act(Action::OpenSettings(None));
@@ -228,7 +241,7 @@ fn footer(ui: &mut Ui, cx: &mut Ctx<'_>) {
             Align2::RIGHT_CENTER,
             concat!("v", env!("CARGO_PKG_VERSION")),
             theme::mono(12.0),
-            color::MUTED,
+            color::muted(),
         );
     });
 }

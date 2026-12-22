@@ -1,0 +1,131 @@
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::state::panels::{DETAILS, PREVIEW, PanelSize, SIDEBAR};
+use crate::state::{Prefs, UiState};
+
+const SMALLEST: u32 = 50;
+const LARGEST: u32 = 200;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    interface_size: u32,
+    reduce_motion: bool,
+    recent_folders: Vec<String>,
+    panels: Widths,
+    preferences: Prefs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct Widths {
+    sidebar: u32,
+    details: u32,
+    preview: u32,
+}
+
+impl Default for Widths {
+    fn default() -> Self {
+        Self {
+            sidebar: SIDEBAR.usual as u32,
+            details: DETAILS.usual as u32,
+            preview: PREVIEW.usual as u32,
+        }
+    }
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Self::of(&UiState::default(), 1.0)
+    }
+}
+
+impl Saved {
+    pub fn of(state: &UiState, zoom: f32) -> Self {
+        Self {
+            interface_size: (zoom * 100.0).round() as u32,
+            reduce_motion: state.reduce_motion,
+            recent_folders: state
+                .composer
+                .recent
+                .iter()
+                .filter(|folder| Path::new(folder).is_absolute())
+                .cloned()
+                .collect(),
+            panels: Widths {
+                sidebar: state.sidebar.width.round() as u32,
+                details: state.details.width.round() as u32,
+                preview: state.preview.width.round() as u32,
+            },
+            preferences: state.prefs.clone(),
+        }
+    }
+
+    pub fn restore(&self, state: &mut UiState) {
+        state.reduce_motion = self.reduce_motion;
+        state.prefs = self.preferences.clone();
+        state.sidebar.width = width(self.panels.sidebar, &SIDEBAR);
+        state.details.width = width(self.panels.details, &DETAILS);
+        state.preview.width = width(self.panels.preview, &PREVIEW);
+        state.composer.remember(&self.recent_folders);
+    }
+
+    pub fn zoom(&self) -> f32 {
+        self.interface_size.clamp(SMALLEST, LARGEST) as f32 / 100.0
+    }
+}
+
+fn width(saved: u32, size: &PanelSize) -> f32 {
+    (saved as f32).clamp(size.min, size.max)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::ThemeChoice;
+
+    #[test]
+    fn what_was_saved_comes_back() {
+        let folder = std::env::temp_dir().to_string_lossy().into_owned();
+        let mut before = UiState::default();
+        before.prefs.theme = ThemeChoice::Light;
+        before.prefs.show_mascot = false;
+        before.reduce_motion = true;
+        before.sidebar.width = 333.4;
+        before
+            .composer
+            .remember(&[folder.clone(), "~/sample".into()]);
+        let text = toml::to_string_pretty(&Saved::of(&before, 1.25)).unwrap();
+
+        let saved: Saved = toml::from_str(&text).unwrap();
+        let mut after = UiState::default();
+        saved.restore(&mut after);
+        assert_eq!(after.prefs, before.prefs);
+        assert!(after.reduce_motion);
+        assert_eq!(after.sidebar.width, 333.0);
+        assert_eq!(after.composer.recent, [folder]);
+        assert_eq!(saved.zoom(), 1.25);
+        assert_eq!(Saved::of(&after, saved.zoom()), saved);
+    }
+
+    #[test]
+    fn missing_entries_keep_their_usual_value() {
+        let saved: Saved = toml::from_str("[preferences]\ntheme = \"light\"\n").unwrap();
+        let mut expected = Saved::default();
+        expected.preferences.theme = ThemeChoice::Light;
+        assert_eq!(saved, expected);
+    }
+
+    #[test]
+    fn impossible_sizes_are_corrected() {
+        let text = "interface_size = 9000\n[panels]\nsidebar = 0\npreview = 50000\n";
+        let saved: Saved = toml::from_str(text).unwrap();
+        let mut state = UiState::default();
+        saved.restore(&mut state);
+        assert_eq!(state.sidebar.width, SIDEBAR.min);
+        assert_eq!(state.preview.width, PREVIEW.max);
+        assert_eq!(saved.zoom(), 2.0);
+    }
+}

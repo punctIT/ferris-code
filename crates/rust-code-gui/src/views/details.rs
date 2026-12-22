@@ -6,18 +6,16 @@ use eframe::egui::{
 
 use common::{Process, ProcessStatus};
 
-use super::Ctx;
-use crate::icons::{self, Icon};
+use crate::state::store::OpenSession;
 use crate::state::{Action, PreviewKind};
-use crate::store::OpenSession;
-use crate::theme::{self, color};
-use crate::widgets;
-
-pub const WIDTH: f32 = 300.0;
+use crate::ui::icons::{self, Icon};
+use crate::ui::theme::{self, color};
+use crate::ui::widgets;
+use crate::views::ViewContext;
 
 const FIRST_FILES: usize = 6;
 
-pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
+pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let d = &open.details;
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.add_space(8.0);
@@ -39,10 +37,10 @@ pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
         let pct = (d.context_used.clamp(0.0, 1.0) * 100.0).round();
         let x = value(p, right, cy, &format!("{pct}%"));
         let bar = Rect::from_min_size(Pos2::new(x - 8.0 - 64.0, cy - 2.0), Vec2::new(64.0, 4.0));
-        p.rect_filled(bar, 2, color::BORDER);
+        p.rect_filled(bar, 2, color::border());
         let mut fill = bar;
         fill.set_width(64.0 * d.context_used.clamp(0.0, 1.0));
-        p.rect_filled(fill, 2, color::SECONDARY);
+        p.rect_filled(fill, 2, color::secondary());
     });
 
     processes(ui, cx, open);
@@ -74,23 +72,23 @@ pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
                 p,
                 Rect::from_center_size(Pos2::new(rect.left() + 8.0 + 7.5, cy), Vec2::splat(15.0)),
                 Icon::FileCode,
-                color::MUTED,
+                color::muted(),
             );
             let mut right = rect.right() - 8.0;
             if file.removed > 0 {
                 right =
-                    value_colored(p, right, cy, &format!("-{}", file.removed), color::RED) - 6.0;
+                    value_colored(p, right, cy, &format!("-{}", file.removed), color::red()) - 6.0;
             }
-            right = value_colored(p, right, cy, &format!("+{}", file.added), color::GREEN);
+            right = value_colored(p, right, cy, &format!("+{}", file.added), color::green());
             let x = rect.left() + 8.0 + 15.0 + 10.0;
             let g = widgets::truncated(
                 p,
                 &file.path,
                 theme::mono(12.5),
-                color::TEXT,
+                color::text(),
                 right - 10.0 - x,
             );
-            p.galley(Pos2::new(x, cy - g.size().y / 2.0), g, color::TEXT);
+            p.galley(Pos2::new(x, cy - g.size().y / 2.0), g, color::text());
         });
         if resp.on_hover_text("Open in preview").clicked() {
             cx.act(Action::OpenPreview(PreviewKind::File(file.path.clone())));
@@ -104,7 +102,7 @@ pub fn show(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
                 Align2::LEFT_CENTER,
                 label,
                 theme::sans(13.5),
-                color::SECONDARY,
+                color::secondary(),
             );
         });
         if resp.clicked() {
@@ -122,19 +120,19 @@ fn section_header(ui: &mut Ui, title: &str, note: &str) {
         Align2::LEFT_CENTER,
         title,
         theme::medium(14.0),
-        color::TEXT,
+        color::text(),
     );
     p.text(
         Pos2::new(rect.right() - 8.0, rect.center().y),
         Align2::RIGHT_CENTER,
         note,
         theme::mono(12.5),
-        color::MUTED,
+        color::muted(),
     );
     ui.add_space(6.0);
 }
 
-fn processes(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
+fn processes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let list = &open.details.processes;
     let running = list.iter().filter(|p| p.status.is_running()).count();
     let note = match (list.len(), running) {
@@ -151,7 +149,7 @@ fn processes(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
             Align2::LEFT_CENTER,
             "Long-running commands show up here.",
             theme::sans(13.0),
-            color::NOTE,
+            color::note(),
         );
         return;
     }
@@ -163,7 +161,7 @@ fn processes(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession) {
     }
 }
 
-fn process_row(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession, p: &Process) {
+fn process_row(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, p: &Process) {
     let (rect, resp) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 54.0), Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, &p.command));
@@ -182,7 +180,7 @@ fn process_row(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession, p: &Process) {
 
     let painter = ui.painter();
     if hovered {
-        painter.rect_filled(rect, 8, color::SURFACE);
+        painter.rect_filled(rect, 8, color::surface());
     }
     let line1 = rect.top() + 18.0;
     let line2 = rect.top() + 38.0;
@@ -193,42 +191,42 @@ fn process_row(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession, p: &Process) {
         }
         ProcessStatus::Exited(0) => widgets::check_badge(painter, glyph, 7.0),
         ProcessStatus::Exited(_) => {
-            painter.circle_filled(glyph, 7.0, color::DIFF_DEL_BG);
+            painter.circle_filled(glyph, 7.0, color::diff_del_bg());
             icons::paint(
                 painter,
                 Rect::from_center_size(glyph, Vec2::splat(10.0)),
                 Icon::Close,
-                color::RED,
+                color::red(),
             );
         }
         ProcessStatus::Stopped => {
             painter.rect_filled(
                 Rect::from_center_size(glyph, Vec2::splat(8.0)),
                 2,
-                color::MUTED,
+                color::muted(),
             );
         }
     }
 
     let elapsed = duration(open.elapsed(p, cx.time));
     let (status, status_color): (String, Color32) = match p.status {
-        ProcessStatus::Running => (elapsed, color::MUTED),
-        ProcessStatus::Exited(0) => (format!("exit 0 · {elapsed}"), color::GREEN),
-        ProcessStatus::Exited(code) => (format!("exit {code} · {elapsed}"), color::RED),
-        ProcessStatus::Stopped => (format!("stopped · {elapsed}"), color::MUTED),
+        ProcessStatus::Running => (elapsed, color::muted()),
+        ProcessStatus::Exited(0) => (format!("exit 0 · {elapsed}"), color::green()),
+        ProcessStatus::Exited(code) => (format!("exit {code} · {elapsed}"), color::red()),
+        ProcessStatus::Stopped => (format!("stopped · {elapsed}"), color::muted()),
     };
     let right_start = if running && hovered {
         if stop_hovered {
-            painter.rect_filled(stop_rect, 6, color::SELECTED);
+            painter.rect_filled(stop_rect, 6, color::selected());
         }
         icons::paint(
             painter,
             stop_rect.shrink(5.0),
             Icon::Stop,
             if stop_hovered {
-                color::RED
+                color::red()
             } else {
-                color::SECONDARY
+                color::secondary()
             },
         );
         stop_rect.left()
@@ -241,19 +239,23 @@ fn process_row(ui: &mut Ui, cx: &mut Ctx<'_>, open: &OpenSession, p: &Process) {
         painter,
         &p.command,
         theme::mono(12.5),
-        color::TEXT,
+        color::text(),
         right_start - 10.0 - x,
     );
-    painter.galley(Pos2::new(x, line1 - cmd.size().y / 2.0), cmd, color::TEXT);
+    painter.galley(Pos2::new(x, line1 - cmd.size().y / 2.0), cmd, color::text());
     if let Some(last) = p.last_line() {
         let out = widgets::truncated(
             painter,
             last,
             theme::mono(11.5),
-            color::MUTED,
+            color::muted(),
             rect.right() - 8.0 - x,
         );
-        painter.galley(Pos2::new(x, line2 - out.size().y / 2.0), out, color::MUTED);
+        painter.galley(
+            Pos2::new(x, line2 - out.size().y / 2.0),
+            out,
+            color::muted(),
+        );
     }
 
     if stop.is_some_and(|s| s.on_hover_text("Stop").clicked()) {
@@ -283,12 +285,12 @@ fn info_row(
 ) {
     widgets::row(ui, 48.0, label, |p, rect, _| {
         let cy = rect.center().y;
-        let g = p.layout_no_wrap(label.to_owned(), theme::sans(14.0), color::TEXT);
+        let g = p.layout_no_wrap(label.to_owned(), theme::sans(14.0), color::text());
         let w = g.size().x;
         p.galley(
             Pos2::new(rect.left() + 8.0, cy - g.size().y / 2.0),
             g,
-            color::TEXT,
+            color::text(),
         );
         if chevron {
             icons::paint(
@@ -298,7 +300,7 @@ fn info_row(
                     Vec2::splat(12.0),
                 ),
                 Icon::ChevronRight,
-                color::MUTED,
+                color::muted(),
             );
         }
         right(p, rect.right() - 8.0, cy);
@@ -306,7 +308,7 @@ fn info_row(
 }
 
 fn value(p: &eframe::egui::Painter, right: f32, cy: f32, text: &str) -> f32 {
-    value_colored(p, right, cy, text, color::MUTED)
+    value_colored(p, right, cy, text, color::muted())
 }
 
 fn value_colored(

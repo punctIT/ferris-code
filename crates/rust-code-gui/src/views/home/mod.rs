@@ -1,0 +1,96 @@
+mod backdrop;
+mod ferris;
+
+use eframe::egui::{Frame, Margin, Pos2, Rect, Sense, Ui, Vec2};
+
+use common::SessionKind;
+
+use crate::mascot::MascotState;
+use crate::ui::frame_pacing;
+use crate::ui::theme::{self, color};
+use crate::ui::widgets;
+use crate::views::home::ferris::toy;
+use crate::views::{ViewContext, composer};
+
+pub use backdrop::install;
+
+const COLUMN: f32 = 720.0;
+const MASCOT: f32 = 150.0;
+const GAP: f32 = 20.0;
+const CONTENT: f32 = MASCOT / 2.0 + GAP + 127.0;
+
+pub fn scenery(ui: &Ui, cx: &ViewContext<'_>, stage: Rect, presence: f32) {
+    let still = cx.state.reduce_motion;
+    let time = if still { 0.0 } else { cx.time };
+    backdrop::paint(ui.painter(), ui.ctx().content_rect(), stage, time, presence);
+    if !still {
+        frame_pacing::next_frame(ui.ctx(), frame_pacing::CALM);
+    }
+}
+
+pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
+    let top = ((ui.available_height() - CONTENT) / 2.0).max(48.0);
+    ui.add_space(top);
+
+    Frame::new()
+        .inner_margin(Margin::symmetric(24, 0))
+        .show(ui, |ui| {
+            widgets::centered(ui, COLUMN, |ui| {
+                ui.spacing_mut().item_spacing.y = GAP;
+                let ferris = cx.state.prefs.show_mascot.then(|| ferris_state(cx));
+                let (title, home) = title_row(ui, ferris.is_some());
+                let kind = cx.state.kind;
+                let workspace = cx.state.composer.workspace.clone();
+                let composer = composer::show(
+                    ui,
+                    cx,
+                    composer::Options {
+                        kind,
+                        rows: 3,
+                        menu_down: true,
+                        busy: false,
+                        workspace: (kind == SessionKind::Code).then_some(&workspace),
+                        fixed_workspace: false,
+                    },
+                );
+                if let Some(state) = ferris {
+                    let id = ui.scope_id().with("ferris");
+                    toy(ui, home, &[title, composer], state, id);
+                }
+            });
+        });
+}
+
+fn ferris_state(cx: &ViewContext<'_>) -> MascotState {
+    const SLEEP_AFTER: f64 = 60.0;
+    if cx.state.prefs.mascot_naps && cx.time - cx.state.last_input > SLEEP_AFTER {
+        MascotState::Sleeping
+    } else {
+        MascotState::Idle
+    }
+}
+
+fn title_row(ui: &mut Ui, with_mascot: bool) -> (Rect, Rect) {
+    let galley = ui.painter().layout_no_wrap(
+        "What are we building?".into(),
+        theme::medium(32.0),
+        color::text(),
+    );
+    let mascot_w = if with_mascot { GAP + MASCOT } else { 0.0 };
+    let total = galley.size().x + mascot_w;
+    let (row, _) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), MASCOT / 2.0),
+        Sense::hover(),
+    );
+    let left = row.center().x - total / 2.0;
+    let title = Rect::from_min_size(
+        Pos2::new(left, row.center().y - galley.size().y / 2.0),
+        galley.size(),
+    );
+    ui.painter().galley(title.min, galley, color::text());
+    let home = Rect::from_min_size(
+        Pos2::new(title.right() + GAP, row.top()),
+        Vec2::new(MASCOT, MASCOT / 2.0),
+    );
+    (title, home)
+}

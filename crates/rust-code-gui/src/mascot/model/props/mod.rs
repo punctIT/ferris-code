@@ -1,0 +1,50 @@
+mod catalog;
+mod kit;
+
+use glam::{Vec3, vec3};
+
+use crate::mascot::animation::pose::PropKind;
+use crate::mascot::model::props::catalog::{
+    balloon, bell, book, bulb, cape, gamepad, gear, headphones, laptop, mug, nightcap, popper,
+    shades, sign, skateboard, trophy, wooden_crate, wrench,
+};
+
+pub use kit::Kit;
+
+pub const CRATE_HALF: f32 = 0.2;
+
+pub fn build(kit: &mut Kit<'_>, kind: PropKind) {
+    match kind {
+        PropKind::Laptop => laptop(kit),
+        PropKind::Gamepad { left, right } => gamepad(kit, left, right),
+        PropKind::Mug => mug(kit),
+        PropKind::Headphones => headphones(kit),
+        PropKind::Book { flip } => book(kit, flip),
+        PropKind::Bulb { lit } => bulb(kit, lit),
+        PropKind::Crate => wooden_crate(kit),
+        PropKind::Gear { teeth, radius } => gear(kit, teeth, radius),
+        PropKind::Wrench { to } => wrench(kit, to),
+        PropKind::Sign => sign(kit),
+        PropKind::Bell { swing } => bell(kit, swing),
+        PropKind::Trophy => trophy(kit),
+        PropKind::Shades => shades(kit),
+        PropKind::Popper => popper(kit),
+        PropKind::Nightcap { sway } => nightcap(kit, sway),
+        PropKind::Skateboard { spin } => skateboard(kit, spin),
+        PropKind::Balloon { hue, sway } => balloon(kit, hue, sway),
+        PropKind::Cape { flutter } => cape(kit, flutter),
+    }
+}
+
+pub fn focus(kind: PropKind) -> Vec3 {
+    match kind {
+        PropKind::Laptop => vec3(0.0, 0.5, 0.1),
+        PropKind::Gamepad { .. } => vec3(0.0, 0.2, 0.0),
+        PropKind::Mug => vec3(0.0, 0.2, 0.0),
+        PropKind::Bell { .. } => vec3(0.0, 0.32, 0.0),
+        PropKind::Trophy => vec3(0.0, 0.42, 0.0),
+        PropKind::Popper => vec3(0.0, 0.4, 0.0),
+        PropKind::Shades => vec3(0.24, 0.06, 0.05),
+        _ => Vec3::ZERO,
+    }
+}

@@ -1,0 +1,211 @@
+use eframe::egui::{Align, Align2, Layout, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+
+use common::{ModelInfo, ProviderInfo, ProviderKind, ProviderStatus, ProviderUpdate};
+
+use crate::state::Action;
+use crate::ui::icons::{self, Icon};
+use crate::ui::theme::{self, color};
+use crate::ui::widgets::{self, IconButton};
+use crate::views::ViewContext;
+use crate::views::settings::controls::{section, setting};
+use crate::views::settings::providers::form::{button, field, submitted};
+use crate::views::settings::providers::{hairline, is_set_up, models_of, note, set_enabled};
+
+pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) {
+    let kind = info.kind;
+    if is_set_up(info) {
+        setting(
+            ui,
+            &format!("Use {}", kind.name()),
+            "Turn it off to hide its models from the model picker. The key stays saved.",
+            60.0,
+            |ui| {
+                if widgets::toggle(ui, info.enabled, kind.name()).clicked() {
+                    set_enabled(cx, info, !info.enabled);
+                }
+            },
+        );
+    }
+    ui.add_space(8.0);
+
+    let mut enter = false;
+    if kind.needs_key() {
+        section(ui, "api key");
+        enter |= key_field(ui, cx, info);
+        if let Some(saved) = &info.key_hint {
+            saved_key(ui, cx, kind, saved);
+        }
+        ui.add_space(8.0);
+    }
+    section(ui, "endpoint");
+    let url = &mut cx.state.settings.url;
+    let resp = field(ui, url, kind.default_url(), "Endpoint", false, 0.0);
+    enter |= submitted(ui, &resp);
+    if kind.needs_key() {
+        note(ui, "Only change this if you go through a proxy.");
+    }
+    ui.add_space(12.0);
+    actions(ui, cx, info, enter);
+
+    let models: Vec<&ModelInfo> = models_of(cx, kind).collect();
+    if kind.needs_key() && !models.is_empty() {
+        ui.add_space(16.0);
+        section(ui, "models");
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (i, model) in models.iter().enumerate() {
+            model_row(ui, model, i + 1 == models.len());
+        }
+    }
+}
+
+fn key_field(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) -> bool {
+    let settings = &mut cx.state.settings;
+    let hint = match info.kind.key_placeholder() {
+        _ if info.key_hint.is_some() => "Paste a new key to replace the saved one",
+        "" => "Paste your API key",
+        prefix => prefix,
+    };
+    let shown = settings.show_key;
+    let resp = field(ui, &mut settings.key, hint, "API key", !shown, 34.0);
+    if std::mem::take(&mut settings.focus_key) {
+        resp.request_focus();
+    }
+    let enter = submitted(ui, &resp);
+    let (icon, label) = if shown {
+        (Icon::EyeOff, "Hide key")
+    } else {
+        (Icon::Eye, "Show key")
+    };
+    let eye = Rect::from_center_size(
+        resp.rect.right_center() + vec2(26.0, 0.0),
+        Vec2::splat(30.0),
+    );
+    let eye = ui.new_child(UiBuilder::new().max_rect(eye)).add(
+        IconButton::new(icon, label)
+            .size(30.0, 16.0)
+            .color(color::muted()),
+    );
+    if eye.clicked() {
+        settings.show_key = !shown;
+    }
+    enter
+}
+
+fn saved_key(ui: &mut Ui, cx: &mut ViewContext<'_>, kind: ProviderKind, saved: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+    let p = ui.painter();
+    let label = p.text(
+        rect.left_center(),
+        Align2::LEFT_CENTER,
+        "Saved as",
+        theme::sans(12.5),
+        color::muted(),
+    );
+    p.text(
+        rect.left_center() + vec2(label.width() + 7.0, 0.0),
+        Align2::LEFT_CENTER,
+        saved,
+        theme::mono(12.0),
+        color::secondary(),
+    );
+    let mut end = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect.with_max_x(rect.right() + 8.0))
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    let font = theme::sans(12.5);
+    if widgets::text_button(&mut end, "Remove key", font, color::red(), "Remove key").clicked() {
+        cx.act(Action::ForgetProviderKey(kind));
+    }
+}
+
+fn actions(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, enter: bool) {
+    let kind = info.kind;
+    let settings = &cx.state.settings;
+    let key = settings.key.trim().to_owned();
+    let url = match settings.url.trim() {
+        "" => kind.default_url().to_owned(),
+        url => url.to_owned(),
+    };
+    let can_save = !key.is_empty() || url != info.base_url || !kind.needs_key();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let save = if kind.needs_key() { "Save" } else { "Connect" };
+        if button(ui, save, true, can_save).clicked() || (enter && can_save) {
+            cx.act(Action::UpdateProvider(ProviderUpdate {
+                kind,
+                enabled: true,
+                api_key: (!key.is_empty()).then_some(key),
+                base_url: url,
+            }));
+            cx.state.settings.key.clear();
+            cx.state.settings.show_key = false;
+        }
+        if kind.needs_key()
+            && button(ui, "Test connection", false, info.key_hint.is_some()).clicked()
+        {
+            cx.act(Action::TestProvider(kind));
+        }
+        ui.add_space(6.0);
+        status(ui, cx, info);
+    });
+}
+
+pub(super) fn status(ui: &mut Ui, cx: &ViewContext<'_>, info: &ProviderInfo) {
+    let (text, tint) = match &info.status {
+        _ if !info.enabled => return,
+        ProviderStatus::NotConfigured => return,
+        ProviderStatus::Checking => ("Checking…".to_owned(), color::secondary()),
+        ProviderStatus::Connected { models: 1 } => {
+            ("Connected, 1 model".to_owned(), color::secondary())
+        }
+        ProviderStatus::Connected { models } => {
+            (format!("Connected, {models} models"), color::secondary())
+        }
+        ProviderStatus::Failed(why) => (why.clone(), color::red()),
+    };
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+    let p = ui.painter();
+    let mut x = rect.left();
+    let mark = pos2(x + 7.0, rect.center().y);
+    match &info.status {
+        ProviderStatus::Checking => {
+            widgets::spinner(p, mark, 5.0, cx.time, cx.state.reduce_motion);
+            x += 22.0;
+        }
+        ProviderStatus::Connected { .. } => {
+            let area = Rect::from_center_size(mark, Vec2::splat(14.0));
+            icons::paint(p, area, Icon::Check, tint);
+            x += 22.0;
+        }
+        _ => {}
+    }
+    let line = widgets::truncated(p, &text, theme::sans(13.0), tint, rect.right() - x);
+    p.galley(pos2(x, rect.center().y - line.size().y / 2.0), line, tint);
+}
+
+fn model_row(ui: &mut Ui, model: &ModelInfo, last: bool) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
+    let p = ui.painter();
+    p.text(
+        rect.left_center(),
+        Align2::LEFT_CENTER,
+        &model.name,
+        theme::sans(13.5),
+        if model.available {
+            color::text()
+        } else {
+            color::muted()
+        },
+    );
+    p.text(
+        rect.right_center(),
+        Align2::RIGHT_CENTER,
+        &model.id,
+        theme::mono(12.0),
+        color::muted(),
+    );
+    if !last {
+        hairline(p, rect);
+    }
+}

@@ -13,6 +13,11 @@ pub enum ProviderStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderInfo {
     pub kind: ProviderKind,
+    pub name: String,
+    pub label: String,
+    pub needs_key: bool,
+    pub key_placeholder: String,
+    pub default_url: String,
     pub enabled: bool,
     pub key_hint: Option<String>,
     pub base_url: String,
@@ -20,16 +25,6 @@ pub struct ProviderInfo {
 }
 
 impl ProviderInfo {
-    pub fn new(kind: ProviderKind) -> Self {
-        Self {
-            kind,
-            enabled: true,
-            key_hint: None,
-            base_url: kind.default_url().to_owned(),
-            status: ProviderStatus::NotConfigured,
-        }
-    }
-
     pub fn is_connected(&self) -> bool {
         self.enabled && matches!(self.status, ProviderStatus::Connected { .. })
     }

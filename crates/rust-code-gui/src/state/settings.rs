@@ -1,0 +1,99 @@
+use serde::{Deserialize, Serialize};
+
+use common::ProviderKind;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsPage {
+    #[default]
+    General,
+    Appearance,
+    Providers,
+    Shortcuts,
+    About,
+}
+
+impl SettingsPage {
+    pub const ALL: [Self; 5] = [
+        Self::General,
+        Self::Appearance,
+        Self::Providers,
+        Self::Shortcuts,
+        Self::About,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Appearance => "Appearance",
+            Self::Providers => "Providers",
+            Self::Shortcuts => "Shortcuts",
+            Self::About => "About",
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct SettingsState {
+    pub open: bool,
+    pub page: SettingsPage,
+    pub editing: Option<ProviderKind>,
+    pub key: String,
+    pub url: String,
+    pub show_key: bool,
+    pub focus_key: bool,
+}
+
+impl SettingsState {
+    pub fn edit(&mut self, kind: Option<ProviderKind>, url: &str) {
+        self.editing = kind;
+        self.key.clear();
+        self.url = url.to_owned();
+        self.show_key = false;
+        self.focus_key = false;
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeChoice {
+    #[default]
+    Dark,
+    Light,
+    System,
+}
+
+impl ThemeChoice {
+    pub const ALL: [Self; 3] = [Self::Dark, Self::Light, Self::System];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+            Self::System => "System",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    pub theme: ThemeChoice,
+    pub show_mascot: bool,
+    pub mascot_naps: bool,
+    pub send_with_enter: bool,
+    pub close_to_tray: bool,
+    pub desktop_ferris: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            theme: ThemeChoice::default(),
+            show_mascot: true,
+            mascot_naps: true,
+            send_with_enter: true,
+            close_to_tray: true,
+            desktop_ferris: true,
+        }
+    }
+}

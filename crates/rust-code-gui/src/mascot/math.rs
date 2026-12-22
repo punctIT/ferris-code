@@ -54,6 +54,19 @@ pub fn rot_axis(v: Vec3, k: Vec3, a: f32) -> Vec3 {
     v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
 }
 
+pub fn back_out(x: f32) -> f32 {
+    let q = clamp(x, 0.0, 1.0) - 1.0;
+    1.0 + 2.70158 * q * q * q + 1.70158 * q * q
+}
+
+pub fn angle_between(from: f32, to: f32) -> f32 {
+    (to - from + PI).rem_euclid(TAU) - PI
+}
+
+pub fn window(x: f32, a: f32, b: f32, ease: f32) -> f32 {
+    sstep(a, a + ease, x) * (1.0 - sstep(b - ease, b, x))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +77,10 @@ mod tests {
         assert_eq!(bump(2.0, 0.0, 1.0), 0.0);
         let h = hash1(3.0);
         assert!((0.0..1.0).contains(&h));
+        assert!(back_out(0.0).abs() < 1e-5);
+        assert!((back_out(1.0) - 1.0).abs() < 1e-5);
+        assert!((angle_between(0.1, 0.1 + TAU + 0.2) - 0.2).abs() < 1e-5);
+        assert_eq!(window(0.5, 0.0, 1.0, 0.2), 1.0);
         let r = rot_axis(Vec3::X, Vec3::Y, PI / 2.0);
         assert!((r - Vec3::new(0.0, 0.0, -1.0)).length() < 1e-5);
     }
