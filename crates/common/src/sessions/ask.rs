@@ -58,6 +58,8 @@ pub enum Concern {
     RunsCommand,
     StartsServer,
     UsesServer,
+    OpensSite,
+    OpensNearby,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -23,7 +23,11 @@ fn pretends_to_be_a_server() {
 
 pub fn pretended(kind: &str) -> Place {
     let this = std::env::current_exe().unwrap();
-    let args = ["--exact", "mcp::tests::pretends_to_be_a_server", "--nocapture"];
+    let args = [
+        "--exact",
+        "mcp::tests::pretends_to_be_a_server",
+        "--nocapture",
+    ];
     let env = [(mcp::KIND, kind), ("NOTE", "here")];
     Place::Program {
         command: this.display().to_string(),
@@ -152,7 +156,10 @@ fn a_server_that_learns_or_stops_is_noticed() {
     let Problem::Closed(words) = &end else {
         panic!("not closed: {end:?}");
     };
-    assert_eq!(words[..], ["cannot find the settings, going on without them"]);
+    assert_eq!(
+        words[..],
+        ["cannot find the settings, going on without them"]
+    );
     scene.settled(|state| matches!(state, State::Resting));
     assert!(scene.names().is_empty());
     assert!(matches!(scene.started(), State::Ready(_)));
@@ -216,9 +223,7 @@ fn at(url: String, headers: &[(&str, &str)]) -> Place {
     let headers = headers.iter();
     Place::Address {
         url,
-        headers: headers
-            .map(|(n, v)| (n.to_string(), Key::new(v)))
-            .collect(),
+        headers: headers.map(|(n, v)| (n.to_string(), Key::new(v))).collect(),
     }
 }
 
@@ -245,7 +250,10 @@ fn a_modern_address_gets_the_headers_it_needs() {
     let model = FakeModel::start(vec![
         json(&result(1, json!({ "supportedVersions": ["2026-07-28"] }))),
         json(&result(2, json!({ "tools": [a_tool()] }))),
-        json(&result(3, json!({ "content": [{ "type": "text", "text": "Here" }] }))),
+        json(&result(
+            3,
+            json!({ "content": [{ "type": "text", "text": "Here" }] }),
+        )),
     ]);
     let place = at(model.url(), &[("Authorization", "Bearer hunter2")]);
     let scene = Scene::new(None, place, Allowance::Given);
@@ -257,7 +265,10 @@ fn a_modern_address_gets_the_headers_it_needs() {
     for asked in &asked {
         assert_eq!(asked.header("authorization"), Some("Bearer hunter2"));
         assert_eq!(asked.header("mcp-protocol-version"), Some("2026-07-28"));
-        assert_eq!(asked.header("mcp-method"), Some(method(&asked.body).as_str()));
+        assert_eq!(
+            asked.header("mcp-method"),
+            Some(method(&asked.body).as_str())
+        );
     }
     let call = &asked[2];
     assert_eq!(call.header("mcp-name"), Some("find"));
@@ -276,8 +287,11 @@ fn a_modern_address_gets_the_headers_it_needs() {
 #[test]
 fn an_older_address_keeps_a_session_and_starts_again_when_it_is_lost() {
     let hello = |id, session: &str| {
-        json(&result(id, json!({ "protocolVersion": "2025-06-18", "capabilities": {} })))
-            .header(&format!("mcp-session-id: {session}"))
+        json(&result(
+            id,
+            json!({ "protocolVersion": "2025-06-18", "capabilities": {} }),
+        ))
+        .header(&format!("mcp-session-id: {session}"))
     };
     let events = format!(
         "event: message\ndata: {}\n\ndata: {}\n\n",
@@ -285,7 +299,10 @@ fn an_older_address_keeps_a_session_and_starts_again_when_it_is_lost() {
         result(3, json!({ "tools": [a_tool()] })),
     );
     let model = FakeModel::start(vec![
-        Reply::status(400, r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"No session"}}"#),
+        Reply::status(
+            400,
+            r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"No session"}}"#,
+        ),
         hello(2, "one"),
         Reply::status(202, ""),
         Reply::status(200, &events).header("content-type: text/event-stream"),
@@ -300,7 +317,10 @@ fn an_older_address_keeps_a_session_and_starts_again_when_it_is_lost() {
     let answer = scene.call("find", &json!({ "where": "a" })).unwrap();
     assert!(answer.text.contains("nothing"));
     let asked = model.requests();
-    let asked: Vec<_> = asked.iter().filter(|a| method(&a.body) != "reply").collect();
+    let asked: Vec<_> = asked
+        .iter()
+        .filter(|a| method(&a.body) != "reply")
+        .collect();
     let seen: Vec<_> = asked
         .iter()
         .map(|a| (method(&a.body), a.header("mcp-session-id").unwrap_or("-")))
@@ -343,7 +363,8 @@ fn an_address_that_does_not_work_says_why() {
     model.reply(Reply::status(404, "Not here"));
     model.reply(Reply::status(404, "Not here"));
     assert!(why(at(model.url(), &[])).contains("no MCP server"));
-    let newer = json!({ "jsonrpc": "2.0", "id": 1, "result": { "supportedVersions": ["2030-01-01"] } });
+    let newer =
+        json!({ "jsonrpc": "2.0", "id": 1, "result": { "supportedVersions": ["2030-01-01"] } });
     model.reply(json(&newer));
     assert!(why(at(model.url(), &[])).contains("doesn't know"));
     let far = "http://mcp.example.com/mcp".to_owned();

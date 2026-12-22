@@ -15,6 +15,8 @@ pub enum Ending {
 
 impl Hub {
     pub(in crate::sessions::hub) fn finished(&mut self, id: SessionId, ending: Ending) {
+        let folder = self.folder_of(id);
+        self.mcp.used(folder.as_deref());
         let Some(run) = self.session_mut(id).and_then(|s| s.run.take()) else {
             return;
         };
@@ -41,6 +43,9 @@ impl Hub {
                 self.helper_ended(id, began, how);
                 if let Some(tokens) = outcome.context {
                     self.used(id, tokens as f32 / most as f32);
+                }
+                if self.answer_the_first_in_line(id) {
+                    return;
                 }
                 let after = if job == Job::Answer && !helper {
                     Activity::Done

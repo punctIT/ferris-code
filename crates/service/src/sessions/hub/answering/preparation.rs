@@ -1,13 +1,15 @@
 use std::path::{Path, PathBuf};
 
-use agent::context::{Budget, Setting, instructions};
+use agent::context::{Budget, Setting, instructions, typed};
 use agent::provider::ChatMessage;
 use agent::rules::Rules;
 use agent::skills::Skills;
 use agent::subagent::{Crew, OwnAgents};
-use agent::tools::{Kit, Toolbox, most_bytes};
+use agent::tools::{Kit, Toolbox};
 use agent::workspace::Boundary;
 use common::{MessageId, SessionKind, SessionSummary};
+
+use crate::mcp::Pool;
 
 pub struct Preparation {
     pub summary: SessionSummary,
@@ -17,6 +19,7 @@ pub struct Preparation {
     pub home: Option<PathBuf>,
     pub typed: Option<String>,
     pub talk: Vec<ChatMessage>,
+    pub servers: Option<Pool>,
 }
 
 pub struct Ready {
@@ -52,15 +55,10 @@ impl Preparation {
         })];
         history.extend(self.talk);
         let crew = Crew::new(workspace, rules.as_deref(), own);
-        let completed = self.typed.and_then(|typed| {
-            let room = most_bytes(self.budget.most);
+        let completed = self.typed.and_then(|text| {
             let grants = &self.kit.permissions.grants;
-            let skill = skills.started_by(&typed, room, grants);
-            let agents = crew.asked_for(&typed).filter(|_| in_folder);
-            match (skill, agents) {
-                (skill, None) => skill,
-                (skill, Some(agents)) => Some(format!("{}\n\n{agents}", skill.unwrap_or(typed))),
-            }
+            let crew = in_folder.then_some(&crew);
+            typed::whole(&text, &skills, crew, self.budget.most, grants)
         });
         let completed = completed.map(ChatMessage::user);
         if let Some(message) = &completed {
@@ -68,8 +66,16 @@ impl Preparation {
             history.push(message.clone());
         }
         let turn = self.question.map_or(0, |question| question.0);
-        let tools = boundary
-            .map(|boundary| Toolbox::new(boundary, skills.into(), self.kit, turn).leading(crew));
+        let tools = boundary.map(|boundary| {
+            let tools = Toolbox::new(boundary, skills.into(), self.kit, turn).leading(crew);
+            match self.servers {
+                Some(pool) => {
+                    pool.refresh(true);
+                    tools.served_by(pool.servers, self.budget)
+                }
+                None => tools,
+            }
+        });
         Some(Ready {
             history,
             tools,

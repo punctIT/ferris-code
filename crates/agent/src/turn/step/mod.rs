@@ -5,6 +5,7 @@ mod look;
 mod plan;
 mod serve;
 mod talk;
+mod web;
 
 use tokio::task::spawn_blocking;
 
@@ -64,6 +65,7 @@ pub async fn take(call: &Call, tools: Option<&Toolbox>, budget: Budget, host: &i
     match tools.read(call) {
         Err(why) => Done::unclear(why),
         Ok(Action::Look(look)) => desk.look(look).await,
+        Ok(Action::OpenPage(wanted)) => desk.open_page(&wanted).await,
         Ok(Action::Change(change)) => desk.change(change).await,
         Ok(Action::Run(command)) => desk.run(command).await,
         Ok(Action::Check(check)) => desk.check(&check).await,

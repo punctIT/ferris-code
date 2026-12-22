@@ -11,7 +11,7 @@ mod settings;
 pub mod store;
 pub mod suggestions;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use common::{SessionId, SessionKind};
 
@@ -23,11 +23,11 @@ pub use action::{Action, ToolKey};
 pub use composer::{ComposerState, FolderAnswer, Pick};
 pub use dialog::Dialog;
 pub use notices::SharedNotices;
-pub use panels::SidePanel;
+pub use panels::{DetailsList, SidePanel};
 pub use preview::{PreviewKind, PreviewState, PreviewTab};
 pub use reply::ReplyState;
 pub use saved::Saved;
-pub use settings::{Prefs, SettingsPage, SettingsState, ThemeChoice};
+pub use settings::{McpForm, McpPage, McpRow, Prefs, SettingsPage, SettingsState, ThemeChoice};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
@@ -58,6 +58,7 @@ pub struct UiState {
     pub dialog: Option<Dialog>,
     pub reply: ReplyState,
     pub collapsed_groups: HashSet<String>,
+    pub hidden_lists: BTreeSet<DetailsList>,
     pub tool_toggles: HashSet<ToolKey>,
     pub reduce_motion: bool,
     pub tray: bool,
@@ -83,6 +84,7 @@ impl Default for UiState {
             dialog: None,
             reply: ReplyState::default(),
             collapsed_groups: HashSet::new(),
+            hidden_lists: BTreeSet::new(),
             tool_toggles: HashSet::new(),
             reduce_motion: false,
             tray: false,
@@ -118,11 +120,11 @@ impl UiState {
     }
 
     pub fn navigate(&mut self, view: View) {
-        if view == View::NewSession {
-            self.greeting.change();
-        }
         if self.view == view {
             return;
+        }
+        if view == View::NewSession {
+            self.greeting.change();
         }
         self.history.truncate(self.history_pos + 1);
         self.history.push(view);
@@ -192,6 +194,19 @@ mod tests {
         assert_eq!(ui.step_history(true), Some(View::Session(SessionId(1))));
         ui.navigate(View::Session(SessionId(3)));
         assert!(!ui.can_go_forward());
+    }
+
+    #[test]
+    fn opening_the_page_you_are_on_changes_nothing() {
+        let mut ui = UiState::default();
+        let greeting = ui.greeting.text();
+        ui.navigate(View::NewSession);
+        assert_eq!((ui.greeting.text(), ui.history.len()), (greeting, 1));
+        ui.navigate(View::Session(SessionId(1)));
+        ui.navigate(View::Session(SessionId(1)));
+        assert_eq!(ui.history.len(), 2);
+        ui.navigate(View::NewSession);
+        assert_ne!(ui.greeting.text(), greeting);
     }
 
     #[test]

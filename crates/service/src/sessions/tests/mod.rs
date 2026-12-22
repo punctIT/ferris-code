@@ -3,10 +3,13 @@ mod helping;
 mod managing;
 mod planning;
 mod projects;
+mod serving;
 mod spending;
 mod talking;
+mod waiting;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -48,7 +51,7 @@ impl App {
         let setup = Setup {
             home: Some(folder.join("home")),
             folder: Some(folder),
-            keys: Box::new(keys.clone()),
+            keys: Arc::new(keys.clone()),
             pace: Pace(Duration::from_millis(4)),
         };
         let service = thread::spawn(move || sessions::run(queue, setup).unwrap());

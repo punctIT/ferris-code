@@ -3,7 +3,7 @@ use keyring::{Entry, Error};
 
 const APP: &str = "rust-code";
 
-pub trait Keys: Send {
+pub trait Keys: Send + Sync {
     fn read(&self, name: &str) -> Result<Option<Key>, String>;
     fn save(&self, name: &str, key: &Key) -> Result<(), String>;
     fn forget(&self, name: &str) -> Result<(), String>;

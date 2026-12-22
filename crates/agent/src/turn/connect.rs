@@ -13,11 +13,7 @@ use crate::turn::step::card::{Card, Yes};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
-pub(super) async fn connect<H: Host>(
-    tools: &Toolbox,
-    history: &mut [ChatMessage],
-    host: &H,
-) {
+pub(super) async fn connect<H: Host>(tools: &Toolbox, history: &mut [ChatMessage], host: &H) {
     if tools.talks_to_the_user() {
         start(tools, host).await;
     }

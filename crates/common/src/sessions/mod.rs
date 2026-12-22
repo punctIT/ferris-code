@@ -8,11 +8,11 @@ mod session;
 mod subagent;
 
 pub use ask::{Ask, AskAbout, AskId, AskReply, AskedBy, Concern, Permission, Question};
-pub use ids::{MessageId, SessionId};
+pub use ids::{MessageId, SessionId, WaitingId};
 pub use mention::{Mention, in_a_name, may_start_after, mentions};
 pub use message::{
     Block, Diff, DiffLine, DiffLineKind, Message, Notice, Remedy, Role, Task, TaskState, ToolCall,
-    ToolKind, ToolOutput, ToolStatus,
+    ToolKind, ToolOutput, ToolStatus, WaitingMessage,
 };
 pub use mode::{HowToAnswer, PermissionMode};
 pub use process::{Process, ProcessId, ProcessStatus};

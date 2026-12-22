@@ -1,6 +1,7 @@
 mod budget;
 mod instructions;
 pub(crate) mod notes;
+pub mod typed;
 mod window;
 
 pub use budget::Budget;

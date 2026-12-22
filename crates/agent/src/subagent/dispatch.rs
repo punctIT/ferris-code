@@ -11,7 +11,6 @@ use crate::subagent::{Crew, Errand, Helper};
 use crate::tools::{SpawnAgent, Toolbox, most_bytes};
 use crate::turn::{Done, Host, Model, Outcome, Pace, Task, agents_at_once, run};
 
-const TOO_MANY: &str = "You have started enough agents for one request. Do the rest yourself.";
 const STOPPED: &str =
     "The user stopped this agent. Go on without it, and don't start it again unless they ask.";
 
@@ -76,14 +75,10 @@ fn work<'a, H: Host>(
 }
 
 impl<H: Host> Dispatch<'_, H> {
-    pub async fn send(&self, calls: &[Call], room: usize, at_once: usize) -> Vec<Done> {
+    pub async fn send(&self, calls: &[Call], at_once: usize) -> Vec<Done> {
         let mut hired = Vec::with_capacity(calls.len());
-        for (i, call) in calls.iter().enumerate() {
-            hired.push(if i < room {
-                self.hire(call).await
-            } else {
-                Err(Done::badly(TOO_MANY))
-            });
+        for call in calls {
+            hired.push(self.hire(call).await);
         }
         let helpers = hired.iter().flatten();
         let turns = &Turns::new(at_once, helpers.filter_map(|hand| hand.helper.model()));

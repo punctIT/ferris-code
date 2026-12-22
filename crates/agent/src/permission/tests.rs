@@ -70,3 +70,51 @@ fn names_that_only_look_like_git_can_be_changed() {
         assert_eq!(permissions.change(&place(path, true)), Verdict::Fine);
     }
 }
+
+#[test]
+fn tools_of_servers_ask_until_they_are_always_allowed() {
+    let written = [
+        serde_json::json!({ "name": "send" }),
+        serde_json::json!({ "name": "look", "annotations": { "readOnlyHint": true } }),
+    ];
+    let tools = ServedTool::all("hub", &written, false);
+    let (send, look) = (&tools[0], &tools[1]);
+    let ask = Verdict::Ask(Concern::UsesServer);
+    for mode in [AskBeforeEdits, AutoAcceptEdits] {
+        let permissions = in_mode(mode);
+        assert_eq!([send, look].map(|tool| permissions.serve(tool)), [ask, ask]);
+        permissions.set_served(["hub: send".to_owned()].into());
+        assert_eq!(permissions.serve(send), Verdict::Fine);
+    }
+    let permissions = in_mode(Plan);
+    permissions.always_allow_served(send);
+    assert_eq!(permissions.serve(send), Verdict::Never(ONLY_PLANS));
+    assert_eq!(permissions.serve(look), ask);
+}
+
+#[test]
+fn a_site_asks_until_it_is_always_allowed() {
+    let permissions = in_mode(Plan);
+    let visit = |address: &str| permissions.visit(&Address::read(address).unwrap());
+    let site = Verdict::Ask(Concern::OpensSite);
+    let nearby = Verdict::Ask(Concern::OpensNearby);
+    assert_eq!(visit("https://docs.example.com/a"), site);
+    assert_eq!(visit("http://localhost:3000/"), nearby);
+    permissions.always_allow_site(&Address::read("https://www.example.com/a?b").unwrap());
+    permissions.allow_sites(BTreeSet::from(["localhost:3000".to_owned()]));
+    for allowed in [
+        "example.com",
+        "http://www.example.com/c",
+        "http://localhost:3000/x",
+    ] {
+        assert_eq!(visit(allowed), Verdict::Fine);
+    }
+    for other in [
+        "https://docs.example.com/",
+        "https://example.com:8443/",
+        "https://example.com.evil.org/",
+    ] {
+        assert_eq!(visit(other), site);
+    }
+    assert_eq!(visit("http://localhost:3001/"), nearby);
+}

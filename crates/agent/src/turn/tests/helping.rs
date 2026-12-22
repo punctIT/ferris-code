@@ -69,6 +69,10 @@ impl Host for Assistant {
     async fn helper(&self, _: &Errand) -> Result<Self, String> {
         panic!("an agent never starts another one")
     }
+
+    async fn words(&self) -> Option<Words> {
+        None
+    }
 }
 
 impl Helper for Assistant {
@@ -97,7 +101,7 @@ impl Helper for Assistant {
     }
 }
 
-fn errand(kind: &str, task: &str) -> (&'static str, Value) {
+pub(super) fn errand(kind: &str, task: &str) -> (&'static str, Value) {
     (
         "spawn_agent",
         json!({ "kind": kind, "title": task, "task": task }),
@@ -112,14 +116,14 @@ fn leading(bench: &Bench, model: &FakeModel) -> Task {
     leading_with(bench, model, OwnAgents::default())
 }
 
-fn leading_with(bench: &Bench, model: &FakeModel, own: OwnAgents) -> Task {
+pub(super) fn leading_with(bench: &Bench, model: &FakeModel, own: OwnAgents) -> Task {
     let mut task = bench.task(model);
     let crew = Members::new(None, Some("Use tabs."), own);
     task.tools = task.tools.map(|tools| tools.leading(crew));
     task
 }
 
-fn results(person: &Person) -> Vec<(String, bool)> {
+pub(super) fn results(person: &Person) -> Vec<(String, bool)> {
     let said = person.seen().into_iter();
     let results = said.filter_map(|progress| match progress {
         Progress::Said(ChatMessage::Tool {
@@ -130,7 +134,7 @@ fn results(person: &Person) -> Vec<(String, bool)> {
     results.collect()
 }
 
-fn tools_in(model: &FakeModel, request: usize) -> Vec<String> {
+pub(super) fn tools_in(model: &FakeModel, request: usize) -> Vec<String> {
     let body = body(model, request);
     let tools = body["tools"].as_array().unwrap().iter();
     let names = tools.map(|tool| tool["function"]["name"].as_str().unwrap().to_owned());
@@ -154,7 +158,7 @@ fn only_the_report_of_an_agent_comes_back() {
     );
     assert_eq!(bench.person.heard(), "Found");
 
-    let looking = ["list_files", "search", "read_file"];
+    let looking = ["list_files", "search", "read_file", "read_web_page"];
     assert_eq!(tools_in(&model, 1), looking);
     assert!(tools_in(&model, 0).contains(&"spawn_agent".into()));
     let sent = body(&model, 1)["messages"].clone();
@@ -337,7 +341,7 @@ fn an_agent_from_a_file_works_as_the_file_says() {
         "reviewer.md",
         "---\ndescription: Reviews\ntools: Read, Grep\nmodel: opus\n---\nBe strict.",
     );
-    agent("web.md", "---\ndescription: Surfs\ntools: WebFetch\n---\n");
+    agent("web.md", "---\ndescription: Surfs\ntools: WebSearch\n---\n");
     let own = OwnAgents::find(None, Some(home.path()));
     let bench = Bench::new("agent-own", &[]);
     let model = FakeModel::start(vec![
@@ -359,7 +363,7 @@ fn an_agent_from_a_file_works_as_the_file_says() {
     let known = "There is no agent boss. There are: explore, general, reviewer.";
     assert_eq!(results[2], (known.into(), true));
 
-    let kinds = &body(&model, 0)["tools"][9]["function"]["parameters"]["properties"];
+    let kinds = &body(&model, 0)["tools"][10]["function"]["parameters"]["properties"];
     let kinds = &kinds["kind"]["enum"];
     assert_eq!(*kinds, json!(["explore", "general", "reviewer"]));
     assert_eq!(tools_in(&model, 1), ["search", "read_file"]);
@@ -409,17 +413,16 @@ fn an_agent_that_fails_leaves_the_work_to_the_main_one() {
 }
 
 #[test]
-fn one_request_never_starts_a_whole_crowd() {
+fn one_request_starts_as_many_as_it_needs() {
     let bench = Bench::new("agent-crowd", &[]);
     let many: Vec<_> = (1..=14)
         .map(|i| errand("explore", &format!("Part {i}")))
         .collect();
     let mut replies = vec![Reply::calls(&[], &many)];
-    replies.extend((1..=13).map(|_| Reply::answer(&["Seen"])));
+    replies.extend((1..=15).map(|_| Reply::answer(&["Seen"])));
     let model = FakeModel::start(replies);
     play(&leading(&bench, &model), &bench.person).unwrap();
-    assert_eq!(bench.person.crew.hired.lock().unwrap().len(), 12);
+    assert_eq!(bench.person.crew.hired.lock().unwrap().len(), 14);
     let results = results(&bench.person);
-    assert_eq!(results.iter().filter(|(_, failed)| *failed).count(), 2);
-    assert!(results[13].0.contains("enough agents"));
+    assert!(results.len() == 14 && results.iter().all(|(_, failed)| !failed));
 }

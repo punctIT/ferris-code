@@ -66,6 +66,7 @@ fn a_file_says_what_its_agent_can_do() {
     assert_eq!(can("planner"), only_looks);
     let writes = Abilities {
         change_files: true,
+        use_servers: true,
         ..only_looks
     };
     assert_eq!(can("docs-writer"), writes);

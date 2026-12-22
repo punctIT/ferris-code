@@ -14,6 +14,7 @@ pub enum AppCommand {
     Search,
     Agents,
     Skills,
+    Mcp,
     Providers,
     Usage,
     Settings,
@@ -28,7 +29,7 @@ pub struct Scope {
 }
 
 impl AppCommand {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::New,
         Self::Folder,
         Self::Rename,
@@ -39,6 +40,7 @@ impl AppCommand {
         Self::Search,
         Self::Agents,
         Self::Skills,
+        Self::Mcp,
         Self::Providers,
         Self::Usage,
         Self::Settings,
@@ -56,6 +58,7 @@ impl AppCommand {
             Self::Search => "search",
             Self::Agents => "agents",
             Self::Skills => "skills",
+            Self::Mcp => "mcp",
             Self::Providers => "providers",
             Self::Usage => "usage",
             Self::Settings => "settings",
@@ -74,6 +77,7 @@ impl AppCommand {
             Self::Search => "Find a session",
             Self::Agents => "See your agents, choose their models and learn how to add one",
             Self::Skills => "See your skills and learn how to add one",
+            Self::Mcp => "See your MCP servers and add one",
             Self::Providers => "Add a key and connect models",
             Self::Usage => "See what you used and what is left",
             Self::Settings => "Open settings",
@@ -89,6 +93,7 @@ impl AppCommand {
             Self::Search
             | Self::Agents
             | Self::Skills
+            | Self::Mcp
             | Self::Providers
             | Self::Usage
             | Self::Settings => true,

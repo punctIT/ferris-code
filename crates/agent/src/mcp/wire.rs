@@ -121,7 +121,7 @@ mod tests {
             id: Some(3),
             result: Ok(json!({ "a": 1 })),
         };
-        assert_eq!(answer, [expected.clone()]);
+        assert_eq!(answer, std::slice::from_ref(&expected));
         let both = r#"[{"jsonrpc":"2.0","id":"3","result":{"a":1}},
             {"jsonrpc":"2.0","method":"notifications/message"}]"#;
         let method = "notifications/message".to_owned();
@@ -139,7 +139,13 @@ mod tests {
         let text = r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32022,"message":" No ",
             "data":{"supported":["2025-11-25"],"requested":"2026-07-28"}}}"#;
         let heard = Heard::all(text.as_bytes());
-        let [Heard::Answer { id: None, result: Err(refusal) }] = &heard[..] else {
+        let [
+            Heard::Answer {
+                id: None,
+                result: Err(refusal),
+            },
+        ] = &heard[..]
+        else {
             panic!("not a refusal: {heard:?}");
         };
         assert!(refusal.is_modern() && refusal.message == "No");

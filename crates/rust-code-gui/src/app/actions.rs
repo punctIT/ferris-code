@@ -1,11 +1,11 @@
 use eframe::egui;
 
-use common::{AskId, AskReply, ClientRequest, PermissionMode, SessionId, SessionKind};
+use common::{AskId, AskReply, ClientRequest, PermissionMode, SessionId, SessionKind, WaitingId};
 
 use crate::app::RustCodeApp;
 use crate::app::panels::details_shown;
 use crate::platform::file_manager;
-use crate::state::{Action, Dialog, PreviewKind, PreviewTab, View};
+use crate::state::{Action, Dialog, PreviewKind, PreviewTab, SettingsPage, View};
 
 impl RustCodeApp {
     pub(super) fn open_session(&mut self, id: SessionId) {
@@ -146,11 +146,33 @@ impl RustCodeApp {
                     settings.usage_due = 0.0;
                     if let Some(page) = page {
                         settings.page = page;
-                        settings.edit(None, "");
+                        settings.back();
                     }
                     if self.state.settings.page.shows_prompts() {
                         self.read_prompts();
+                    } else if self.state.settings.page == SettingsPage::McpServers {
+                        self.read_servers();
                     }
+                }
+                Action::ShowMcp(page) => {
+                    let open = Action::OpenSettings(Some(SettingsPage::McpServers));
+                    self.handle(ctx, vec![open]);
+                    self.state.settings.mcp = page;
+                }
+                Action::SaveMcpServer(draft) => {
+                    let folder = self.state.folder(&self.store).map(str::to_owned);
+                    self.request(ClientRequest::SaveMcpServer { folder, draft });
+                }
+                Action::RemoveMcpServer(name) => {
+                    self.request(ClientRequest::RemoveMcpServer(name));
+                }
+                Action::SwitchMcpServer { name, on } => {
+                    let folder = self.state.folder(&self.store).map(str::to_owned);
+                    self.request(ClientRequest::SwitchMcpServer { folder, name, on });
+                }
+                Action::StartMcpServer(name) => {
+                    let folder = self.state.folder(&self.store).map(str::to_owned);
+                    self.request(ClientRequest::StartMcpServer { folder, name });
                 }
                 Action::SetZoom(zoom) => ctx.set_zoom_factor(zoom),
                 Action::Quit => self.quit(ctx),
@@ -180,6 +202,17 @@ impl RustCodeApp {
                 Action::Interrupt => {
                     if let Some(id) = self.open_view_session() {
                         self.request(ClientRequest::Interrupt(id));
+                    }
+                }
+                Action::SendWaiting(message) => {
+                    if let Some(session) = self.open_view_session() {
+                        self.request(ClientRequest::SendWaiting { session, message });
+                    }
+                }
+                Action::EditWaiting(message) => self.edit_waiting(ctx, message),
+                Action::DropWaiting(message) => {
+                    if let Some(session) = self.open_view_session() {
+                        self.request(ClientRequest::DropWaiting { session, message });
                     }
                 }
                 Action::Reply {
@@ -224,6 +257,11 @@ impl RustCodeApp {
                         self.state.collapsed_groups.insert(name);
                     }
                 }
+                Action::ToggleList(list) => {
+                    if !self.state.hidden_lists.remove(&list) {
+                        self.state.hidden_lists.insert(list);
+                    }
+                }
                 Action::ToggleTool(key) => {
                     if !self.state.tool_toggles.remove(&key) {
                         self.state.tool_toggles.insert(key);
@@ -263,9 +301,6 @@ impl RustCodeApp {
                 self.pending_prompt = Some(text);
             }
             View::Session(id) => {
-                if self.busy() {
-                    return;
-                }
                 let folder = self
                     .store
                     .session(id)
@@ -275,6 +310,14 @@ impl RustCodeApp {
                     self.send_prompt(id, text);
                 }
             }
+        }
+    }
+
+    fn edit_waiting(&mut self, ctx: &egui::Context, message: WaitingId) {
+        let open = self.store.open.as_ref();
+        if let Some(text) = open.and_then(|open| open.waiting_text(message)) {
+            self.state.composer.take_back(text);
+            self.handle(ctx, vec![Action::DropWaiting(message)]);
         }
     }
 

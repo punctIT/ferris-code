@@ -1,5 +1,6 @@
 mod agent_card;
 mod answer_text;
+mod busy_words;
 mod changed_files;
 mod message;
 mod plan_card;
@@ -23,19 +24,11 @@ use crate::state::store::OpenSession;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, IconButton, Shimmer};
+use crate::views::conversation::busy_words::{THINKING, busy_words};
 use crate::views::conversation::changed_files::changed_files;
 use crate::views::{ViewContext, composer, requests};
 
 pub const COLUMN: f32 = 760.0;
-
-const VERBS: &[&str] = &[
-    "Scuttling…",
-    "Borrow-checking…",
-    "Pinching bugs…",
-    "Clawing through crates…",
-    "Sidestepping lifetimes…",
-    "Molting…",
-];
 
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, id: SessionId) {
     let store = cx.store;
@@ -54,6 +47,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, id: SessionId) {
         }))
         .show(ui, |ui| {
             widgets::centered(ui, COLUMN, |ui| {
+                composer::waiting(ui, cx, &open.waiting);
                 if let Some(ask) = open.asks.first() {
                     requests::show(ui, cx, id, ask);
                     return;
@@ -255,8 +249,12 @@ fn doing(cx: &ViewContext<'_>, open: &OpenSession) -> String {
     match open.seconds_to_wait(cx.time) {
         Some(0) => "Continuing…".into(),
         Some(secs) => format!("Limit reached, continuing in {}", elapsed(secs.into())),
-        None if cx.state.reduce_motion => VERBS[0].into(),
-        None => VERBS[(cx.time / 2.2) as usize % VERBS.len()].into(),
+        None if cx.state.reduce_motion => THINKING.into(),
+        None => {
+            let secs = open.busy_since.map_or(0.0, |since| cx.time - since);
+            let answer = open.messages.last().map_or(0, |message| message.id.0);
+            busy_words(secs, answer).into()
+        }
     }
 }
 

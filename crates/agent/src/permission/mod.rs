@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use common::{Concern, PermissionMode};
 
 use crate::mcp::ServedTool;
+use crate::web::Address;
 use crate::workspace::Place;
 pub use grants::{Grants, Reach};
 
@@ -29,6 +30,7 @@ pub struct Permissions {
     mode: Mutex<PermissionMode>,
     commands: Mutex<BTreeSet<String>>,
     served: Mutex<BTreeSet<String>>,
+    sites: Mutex<BTreeSet<String>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -71,6 +73,24 @@ impl Permissions {
             Verdict::Fine
         } else {
             Verdict::Ask(Concern::UsesServer)
+        }
+    }
+
+    pub fn allow_sites(&self, always_allowed: BTreeSet<String>) {
+        lock(&self.sites).extend(always_allowed);
+    }
+
+    pub fn always_allow_site(&self, address: &Address) {
+        lock(&self.sites).insert(address.site());
+    }
+
+    pub fn visit(&self, address: &Address) -> Verdict {
+        if lock(&self.sites).contains(&address.site()) {
+            Verdict::Fine
+        } else if address.is_nearby() {
+            Verdict::Ask(Concern::OpensNearby)
+        } else {
+            Verdict::Ask(Concern::OpensSite)
         }
     }
 

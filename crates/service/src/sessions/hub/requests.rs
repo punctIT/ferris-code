@@ -26,6 +26,10 @@ impl Hub {
             ClientRequest::SendPrompt { session, text, how } => {
                 self.prompt(app, session, &text, &how)
             }
+            ClientRequest::SendWaiting { session, message } => self.send_now(session, message),
+            ClientRequest::DropWaiting { session, message } => {
+                self.leave_line(session, message);
+            }
             ClientRequest::Retry { session, how } => self.retry(app, session, &how),
             ClientRequest::Compact { session, how } => self.compact(app, session, &how),
             ClientRequest::Interrupt(id) => self.interrupt(id),
@@ -63,6 +67,17 @@ impl Hub {
                 self.publish_providers();
             }
             ClientRequest::ReadUsage => self.publish_usage(To::Only(app)),
+            ClientRequest::ReadMcpServers(folder) => self.read_servers(folder.as_deref()),
+            ClientRequest::SaveMcpServer { folder, draft } => {
+                self.save_server(app, folder.as_deref(), draft);
+            }
+            ClientRequest::RemoveMcpServer(name) => self.remove_server(app, &name),
+            ClientRequest::SwitchMcpServer { folder, name, on } => {
+                self.switch_server(folder.as_deref(), name, on);
+            }
+            ClientRequest::StartMcpServer { folder, name } => {
+                self.start_server(folder.as_deref(), &name);
+            }
         }
     }
 }

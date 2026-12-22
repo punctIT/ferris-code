@@ -156,6 +156,14 @@ impl Reply {
         }
     }
 
+    pub fn page(kind: &str, body: &str) -> Self {
+        Self::status(200, body).header(&format!("content-type: {kind}"))
+    }
+
+    pub fn moved(place: &str) -> Self {
+        Self::status(302, "").header(&format!("location: {place}"))
+    }
+
     pub fn header(mut self, header: &str) -> Self {
         self.headers.push(header.into());
         self

@@ -196,6 +196,9 @@ mod tests {
             "\u{feff}{ \"mcpServers\": { \"files\": { \"command\": \"npx\" } } }",
         );
         let found = in_project(&project);
-        assert_eq!((found[0].name.as_str(), found[0].origin), ("files", Origin::Project));
+        assert_eq!(
+            (found[0].name.as_str(), found[0].origin),
+            ("files", Origin::Project)
+        );
     }
 }

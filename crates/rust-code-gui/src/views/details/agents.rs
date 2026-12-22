@@ -1,27 +1,35 @@
-use eframe::egui::Ui;
+use eframe::egui::{ScrollArea, Ui};
 
 use common::{Subagent, SubagentState};
 
 use crate::state::store::OpenSession;
-use crate::state::{Action, PreviewKind};
-use crate::ui::theme;
+use crate::state::{Action, DetailsList, PreviewKind};
 use crate::views::ViewContext;
-use crate::views::agents::{about, mark, words};
-use crate::views::details::entry::{Clicked, Entry};
-use crate::views::details::{Section, empty, section_header};
+use crate::views::agents::{FEW, row};
+use crate::views::details::entry::HEIGHT;
+use crate::views::details::more::link;
+use crate::views::details::section::section;
 
 pub(super) fn agents(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let agents = open.agents();
-    section_header(ui, "Agents", &summary(&agents));
-    if agents.is_empty() {
-        empty(ui, "Agents sent to do a part of the work show up here.");
-        return;
-    }
-    let section = Section::new("agents", open.summary.id, agents.len());
-    for agent in &agents[..section.shown(ui)] {
-        row(ui, cx, agent);
-    }
-    section.more(ui);
+    let note = summary(&agents);
+    section(ui, cx, DetailsList::Agents, &note, |ui, cx| {
+        if agents.is_empty() {
+            return;
+        }
+        ScrollArea::vertical()
+            .id_salt(("agents", open.summary.id.0))
+            .max_height(FEW as f32 * HEIGHT)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for agent in &agents {
+                    row(ui, cx, agent);
+                }
+            });
+        if agents.len() > FEW && link(ui, &format!("Show all {}", agents.len())).clicked() {
+            cx.act(Action::OpenPreview(PreviewKind::Agents));
+        }
+    });
 }
 
 fn summary(agents: &[&Subagent]) -> String {
@@ -32,21 +40,5 @@ fn summary(agents: &[&Subagent]) -> String {
         (_, 0) => "all finished".to_owned(),
         _ if going.clone().any(|agent| waiting(&agent)) => "asks you".to_owned(),
         (_, n) => format!("{n} at work"),
-    }
-}
-
-fn row(ui: &mut Ui, cx: &mut ViewContext<'_>, agent: &Subagent) {
-    let words = words(agent.state);
-    let entry = Entry {
-        title: (&agent.title, theme::sans(13.5)),
-        detail: Some((&about(agent), theme::sans(12.0))),
-        status: (words.short, words.tint),
-        can_stop: !agent.state.is_over(),
-        hint: "Show what it did",
-    };
-    match entry.show(ui, |p, at| mark(p, cx, agent.state, at)) {
-        Some(Clicked::Open) => cx.act(Action::OpenPreview(PreviewKind::Agent(agent.session))),
-        Some(Clicked::Stop) => cx.act(Action::StopAgent(agent.session)),
-        None => {}
     }
 }

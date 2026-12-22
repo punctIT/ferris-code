@@ -19,7 +19,7 @@ pub struct ListFiles {
 pub fn spec() -> ToolSpec {
     ToolSpec {
         name: NAME.into(),
-        description: "List files. Without a pattern: what is directly in a folder. With a pattern such as *.rs or src/**/*.ts: every matching file below it. Ignored files are left out.".into(),
+        description: "List files. Without a pattern: what is directly in a folder. With a pattern such as *.md or src/**/*.{js,ts}: every matching file below it. Ignored files are left out.".into(),
         parameters: json!({
             "type": "object",
             "properties": {

@@ -35,7 +35,7 @@ pub fn spec() -> ToolSpec {
             "type": "object",
             "properties": {
                 "pattern": { "type": "string" },
-                "files": { "type": "string", "description": "Only files like this, such as *.rs" },
+                "files": { "type": "string", "description": "Only files like this, such as *.{html,css}" },
                 "path": { "type": "string", "description": "File or folder to search in" },
             },
             "required": ["pattern"],

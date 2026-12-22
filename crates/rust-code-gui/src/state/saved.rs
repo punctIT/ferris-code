@@ -1,9 +1,10 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use common::AgentModels;
 use serde::{Deserialize, Serialize};
 
-use crate::state::panels::{DETAILS, PREVIEW, PanelSize, SIDEBAR};
+use crate::state::panels::{DETAILS, DetailsList, PREVIEW, PanelSize, SIDEBAR};
 use crate::state::{Prefs, UiState};
 
 const SMALLEST: u32 = 50;
@@ -17,6 +18,7 @@ pub struct Saved {
     recent_folders: Vec<String>,
     model: String,
     thinking: bool,
+    hidden_lists: BTreeSet<DetailsList>,
     agent_models: AgentModels,
     panels: Widths,
     preferences: Prefs,
@@ -60,6 +62,7 @@ impl Saved {
                 .collect(),
             model: state.composer.favourite_model.clone(),
             thinking: !state.composer.without_thinking,
+            hidden_lists: state.hidden_lists.clone(),
             agent_models: state.composer.agents.clone(),
             panels: Widths {
                 sidebar: state.sidebar.width.round() as u32,
@@ -72,6 +75,7 @@ impl Saved {
 
     pub fn restore(&self, state: &mut UiState) {
         state.reduce_motion = self.reduce_motion;
+        state.hidden_lists.clone_from(&self.hidden_lists);
         state.prefs = self.preferences.clone();
         state.sidebar.width = width(self.panels.sidebar, &SIDEBAR);
         state.details.width = width(self.panels.details, &DETAILS);
@@ -104,6 +108,7 @@ mod tests {
         before.prefs.show_mascot = false;
         before.reduce_motion = true;
         before.sidebar.width = 333.4;
+        before.hidden_lists.insert(DetailsList::Processes);
         before.composer.favourite_model = "groq/fast".into();
         before.composer.without_thinking = true;
         before.composer.agents.explore = Some("google/neon".into());
@@ -118,6 +123,7 @@ mod tests {
         assert_eq!(after.prefs, before.prefs);
         assert!(after.reduce_motion);
         assert_eq!(after.sidebar.width, 333.0);
+        assert_eq!(after.hidden_lists, before.hidden_lists);
         assert_eq!(after.composer.recent, [folder]);
         assert_eq!(after.composer.favourite_model, "groq/fast");
         assert!(after.composer.without_thinking);

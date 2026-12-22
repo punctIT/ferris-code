@@ -7,6 +7,7 @@ mod wording;
 mod tests;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
@@ -19,7 +20,7 @@ use crate::storage::Keys;
 pub struct Setup {
     pub folder: Option<PathBuf>,
     pub home: Option<PathBuf>,
-    pub keys: Box<dyn Keys>,
+    pub keys: Arc<dyn Keys>,
     pub pace: Pace,
 }
 

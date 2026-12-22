@@ -113,7 +113,7 @@ fn paint_gap(p: &egui::Painter, row: Rect, code: f32, line: &DiffLine) {
     p.galley(Pos2::new(code, top), text, color::muted());
 }
 
-const CARGO_VERBS: &[&str] = &[
+const GOOD: &[&str] = &[
     "Checking",
     "Compiling",
     "Finished",
@@ -121,6 +121,26 @@ const CARGO_VERBS: &[&str] = &[
     "Fresh",
     "Updating",
     "Downloaded",
+    "Successfully",
+    "BUILD SUCCESS",
+    "PASS",
+    "ok ",
+    "✓",
+    "✔",
+];
+const BAD: &[&str] = &[
+    "error",
+    "Error",
+    "ERROR",
+    "npm ERR!",
+    "npm error",
+    "fatal:",
+    "Traceback",
+    "BUILD FAIL",
+    "FAIL",
+    "✗",
+    "✕",
+    "✖",
 ];
 
 pub(super) fn terminal_box(ui: &mut Ui, id: Id, lines: &[String]) {
@@ -177,9 +197,13 @@ pub(super) fn terminal_box(ui: &mut Ui, id: Id, lines: &[String]) {
     }
 }
 
+fn is_bad(line: &str) -> bool {
+    BAD.iter().any(|word| line.starts_with(word)) || line.contains("FAILED")
+}
+
 pub(super) fn terminal_line(p: &egui::Painter, at: Pos2, line: &str) {
     let trimmed = line.trim_start();
-    let verb = CARGO_VERBS.iter().find(|v| trimmed.starts_with(*v));
+    let verb = GOOD.iter().find(|word| trimmed.starts_with(*word));
     let (prefix, prefix_color) = if let Some(v) = verb {
         (
             &line[..line.len() - trimmed.len() + v.len()],
@@ -190,7 +214,7 @@ pub(super) fn terminal_line(p: &egui::Painter, at: Pos2, line: &str) {
             &line[..line.len() - trimmed.len() + "test result:".len()],
             color::muted(),
         )
-    } else if trimmed.starts_with("error") || trimmed.contains("FAILED") {
+    } else if is_bad(trimmed) {
         (line, color::red())
     } else {
         ("", color::secondary())

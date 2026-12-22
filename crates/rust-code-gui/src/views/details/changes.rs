@@ -3,26 +3,30 @@ use eframe::egui::{Pos2, Rect, Ui, Vec2};
 use common::FileChange;
 
 use crate::state::store::OpenSession;
-use crate::state::{Action, PreviewKind};
+use crate::state::{Action, DetailsList, PreviewKind};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
-use crate::views::details::{Section, section_header, value_colored};
+use crate::views::details::more::More;
+use crate::views::details::section::section;
+use crate::views::details::value_colored;
 
 pub(super) fn changes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let changes = &open.details.changes;
     let note = match changes.len() {
-        0 => "none yet".to_owned(),
+        0 => "none".to_owned(),
         1 => "1 file".to_owned(),
         n => format!("{n} files"),
     };
-    section_header(ui, "Changes", &note);
-    let section = Section::new("changes", open.summary.id, changes.len());
-    for file in &changes[..section.shown(ui)] {
-        row(ui, cx, file);
-    }
-    section.more(ui);
+    let list = DetailsList::Changes;
+    section(ui, cx, list, &note, |ui, cx| {
+        let more = More::new(list, open.summary.id, changes.len());
+        for file in &changes[..more.shown(ui)] {
+            row(ui, cx, file);
+        }
+        more.show(ui);
+    });
 }
 
 fn row(ui: &mut Ui, cx: &mut ViewContext<'_>, file: &FileChange) {

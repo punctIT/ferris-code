@@ -13,7 +13,7 @@ impl<H: Host> Desk<'_, H> {
             Ok(place) => place,
             Err(why) => return Done::badly(format!("{why}.")),
         };
-        let (kit, turn) = (self.tools.kit.clone(), self.tools.turn);
+        let (kit, turn) = (self.tools.kit.clone(), self.tools.turn());
         let permissions = &self.tools.kit.permissions;
         let shown = boundary.show(&place.path);
         let mut card = Card::new(change.kind(), shown.clone(), self.host);

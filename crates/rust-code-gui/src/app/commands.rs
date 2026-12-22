@@ -32,6 +32,7 @@ impl RustCodeApp {
             AppCommand::Agents => Action::OpenSettings(Some(SettingsPage::Agents)),
             AppCommand::Skills => Action::OpenSettings(Some(SettingsPage::Skills)),
             AppCommand::Providers => Action::OpenSettings(Some(SettingsPage::Providers)),
+            AppCommand::Mcp => Action::OpenSettings(Some(SettingsPage::McpServers)),
             AppCommand::Usage => Action::OpenSettings(Some(SettingsPage::Usage)),
             AppCommand::Settings => Action::OpenSettings(None),
         })

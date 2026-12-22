@@ -6,6 +6,7 @@ mod usage;
 mod wanted;
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
 use agent::context::Budget;
@@ -35,12 +36,12 @@ pub struct Chosen {
 
 pub struct Providers {
     list: Vec<Provider>,
-    keys: Box<dyn Keys>,
+    keys: Arc<dyn Keys>,
     file: SavedFile<Saved>,
 }
 
 impl Providers {
-    pub fn load(folder: Option<&Path>, keys: Box<dyn Keys>) -> Self {
+    pub fn load(folder: Option<&Path>, keys: Arc<dyn Keys>) -> Self {
         let file = SavedFile::new(folder, FILE);
         let mut saved: Saved = file.read();
         let list = KNOWN

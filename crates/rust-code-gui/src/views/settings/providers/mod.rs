@@ -1,15 +1,11 @@
 mod detail;
 mod list;
 
-use eframe::egui::{
-    Align2, Color32, CursorIcon, Id, Label, Painter, Rect, RichText, Role, Sense, Stroke, Ui, Vec2,
-    WidgetInfo, pos2, vec2,
-};
+use eframe::egui::{Label, Painter, Rect, RichText, Stroke, Ui};
 
 use common::{ModelInfo, ProviderInfo, ProviderKind, ProviderStatus, ProviderUpdate};
 
 use crate::state::Action;
-use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::views::ViewContext;
 use crate::views::settings::providers::detail::detail;
@@ -24,43 +20,6 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         }
         None => list(ui, cx),
     }
-}
-
-pub fn breadcrumb(ui: &mut Ui, head: Rect, name: &str) -> bool {
-    let font = theme::medium(21.0);
-    let cy = head.center().y + 2.0;
-    let p = ui.painter().clone();
-    let root = p.layout_no_wrap("Providers".to_owned(), font.clone(), Color32::PLACEHOLDER);
-    let at = pos2(head.left() + 34.0, cy - root.size().y / 2.0);
-    let hit = Rect::from_min_size(at, root.size()).expand2(vec2(6.0, 4.0));
-    let back = ui
-        .interact(hit, Id::unique("providers-back"), Sense::click())
-        .on_hover_cursor(CursorIcon::PointingHand);
-    back.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Back to providers"));
-    let next = at.x + root.size().x;
-    p.galley(
-        at,
-        root,
-        if back.hovered() {
-            color::text()
-        } else {
-            color::muted()
-        },
-    );
-    icons::paint(
-        &p,
-        Rect::from_center_size(pos2(next + 16.0, cy + 1.0), Vec2::splat(13.0)),
-        Icon::ChevronRight,
-        color::disabled(),
-    );
-    p.text(
-        pos2(next + 32.0, cy),
-        Align2::LEFT_CENTER,
-        name,
-        font,
-        color::text(),
-    );
-    back.clicked()
 }
 
 pub(super) fn models_of<'a>(
@@ -91,7 +50,7 @@ pub(super) fn set_enabled(cx: &mut ViewContext<'_>, info: &ProviderInfo, enabled
     }));
 }
 
-pub(super) fn hairline(p: &Painter, row: Rect) {
+pub(in crate::views::settings) fn hairline(p: &Painter, row: Rect) {
     p.hline(
         row.x_range(),
         row.bottom(),
@@ -99,7 +58,7 @@ pub(super) fn hairline(p: &Painter, row: Rect) {
     );
 }
 
-pub(super) fn note(ui: &mut Ui, text: &str) {
+pub(in crate::views::settings) fn note(ui: &mut Ui, text: &str) {
     ui.add(
         Label::new(
             RichText::new(text)

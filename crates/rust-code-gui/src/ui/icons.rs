@@ -1,5 +1,6 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
+use eframe::egui::emath::Rot2;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +48,8 @@ pub enum Icon {
     Thought,
     ThoughtLit,
     At,
+    Plug,
+    Globe,
 }
 
 impl Icon {
@@ -73,6 +76,17 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         color,
     };
     pen.draw(icon);
+}
+
+pub fn chevron(painter: &Painter, rect: Rect, openness: f32, color: Color32) {
+    let middle = rect.center();
+    let scale = rect.width().min(rect.height()) / 24.0;
+    let turn = Rot2::from_angle(openness * FRAC_PI_2);
+    let points = [(-3.0, -6.0), (3.0, 0.0), (-3.0, 6.0)];
+    let points = points.map(|(x, y)| middle + turn * (vec2(x, y) * scale));
+    let width = Icon::ChevronRight.stroke_width() * scale;
+    let stroke = Stroke::new(width.max(1.0), color);
+    painter.add(Shape::line(points.to_vec(), stroke));
 }
 
 struct Pen<'a> {
@@ -161,6 +175,21 @@ impl Pen<'_> {
             Icon::FileCode => {
                 self.line(&[(8.0, 8.0), (4.0, 12.0), (8.0, 16.0)]);
                 self.line(&[(16.0, 8.0), (20.0, 12.0), (16.0, 16.0)]);
+            }
+            Icon::Plug => {
+                self.line(&[(9.0, 2.5), (9.0, 7.5)]);
+                self.line(&[(15.0, 2.5), (15.0, 7.5)]);
+                let mut body = vec![(6.0, 7.5), (18.0, 7.5)];
+                body.extend(arc(12.0, 11.5, 6.0, 0.0, PI, 16));
+                self.path(body, true);
+                self.line(&[(12.0, 17.5), (12.0, 21.5)]);
+            }
+            Icon::Globe => {
+                self.circle(12.0, 12.0, 8.5);
+                self.line(&[(3.5, 12.0), (20.5, 12.0)]);
+                let round = arc(0.0, 0.0, 1.0, 0.0, 2.0 * PI, 32).into_iter();
+                let round = round.map(|(x, y)| (12.0 + x * 3.6, 12.0 + y * 8.5));
+                self.path(round.collect(), true);
             }
             Icon::Plus => {
                 self.line(&[(12.0, 5.0), (12.0, 19.0)]);

@@ -130,7 +130,10 @@ mod tests {
     fn what_goes_out_is_shown_line_by_line() {
         let input = json!({ "body": "One\nTwo", "labels": ["bug"], "title": "Hi" });
         let shown = shown_input(&input);
-        assert_eq!(shown, ["body: One", "Two", "labels: [\"bug\"]", "title: Hi"]);
+        assert_eq!(
+            shown,
+            ["body: One", "Two", "labels: [\"bug\"]", "title: Hi"]
+        );
         assert!(shown_input(&json!({})).is_empty());
     }
 }

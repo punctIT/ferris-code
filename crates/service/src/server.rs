@@ -79,6 +79,7 @@ fn talk(
 mod tests {
     use std::fs;
     use std::io::{Read, Write};
+    use std::sync::Arc;
     use std::time::Duration;
 
     use agent::fake::TestFolder;
@@ -151,7 +152,7 @@ mod tests {
             let setup = Setup {
                 folder: Some(folder.path().join("data")),
                 home: None,
-                keys: Box::new(MemoryKeys::default()),
+                keys: Arc::new(MemoryKeys::default()),
                 pace: Pace(Duration::from_millis(4)),
             };
             let work = thread::spawn(move || sessions::run(queue, setup).unwrap());

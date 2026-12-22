@@ -22,7 +22,9 @@ fn with_ending(path: &Path) -> Option<PathBuf> {
 
     let known = path.extension().is_some_and(|ending| {
         let ending = ending.to_string_lossy();
-        ENDINGS.iter().any(|known| ending.eq_ignore_ascii_case(known))
+        ENDINGS
+            .iter()
+            .any(|known| ending.eq_ignore_ascii_case(known))
     });
     if known {
         return path.is_file().then(|| path.to_owned());

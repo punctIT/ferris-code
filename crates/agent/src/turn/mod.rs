@@ -1,5 +1,6 @@
 mod connect;
 mod guard;
+mod listen;
 mod patience;
 mod step;
 mod summarize;
@@ -19,6 +20,8 @@ use crate::subagent::{Dispatch, Errand, Helper};
 use crate::tools::{SPAWN_AGENT, Toolbox};
 use crate::turn::connect::connect;
 use crate::turn::guard::Guard;
+pub use crate::turn::listen::Words;
+use crate::turn::listen::listen;
 pub use crate::turn::patience::Pace;
 use crate::turn::patience::Patience;
 pub(crate) use crate::turn::patience::agents_at_once;
@@ -27,7 +30,6 @@ use crate::turn::summarize::summarize;
 pub use crate::turn::task::{Model, Task};
 
 const MOST_STEPS: usize = 50;
-const MOST_AGENTS: usize = 12;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Progress {
@@ -39,6 +41,7 @@ pub enum Progress {
     Offline,
     LimitReached(Duration),
     Said(ChatMessage),
+    Completed(ChatMessage),
     Tasks(Vec<common::Task>),
     ToolStarted(ToolCall),
     ToolChanged(ToolCall),
@@ -50,6 +53,7 @@ pub trait Host: Sync {
     fn report(&self, progress: Progress);
     fn ask(&self, about: AskAbout) -> impl Future<Output = AskReply> + Send;
     fn helper(&self, errand: &Errand) -> impl Future<Output = Result<Self::Helper, String>> + Send;
+    fn words(&self) -> impl Future<Output = Option<Words>> + Send;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -87,8 +91,13 @@ pub async fn run<H: Host>(
     let mut guard = Guard::default();
     let mut outcome = Outcome::default();
     let mut may_summarize = true;
-    let mut agents = 0;
-    for _ in 0..MOST_STEPS {
+    let mut steps = 0;
+    while steps < MOST_STEPS {
+        steps += 1;
+        if listen(task, &mut window, host).await {
+            steps = 1;
+            guard = Guard::default();
+        }
         let now = specs_now();
         if now != specs {
             window.set_tools(&now);
@@ -141,9 +150,7 @@ pub async fn run<H: Host>(
                         pace,
                         host,
                     };
-                    let room = MOST_AGENTS.saturating_sub(agents);
-                    agents += group.len();
-                    dispatch.send(group, room, patience.agents_at_once()).await
+                    dispatch.send(group, patience.agents_at_once()).await
                 }
                 None => vec![step::take(&group[0], tools, budget, host).await],
             };

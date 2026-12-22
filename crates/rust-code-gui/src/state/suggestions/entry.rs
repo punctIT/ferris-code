@@ -142,6 +142,7 @@ mod tests {
                 look,
                 change_files,
                 run_commands: false,
+                use_servers: false,
             },
             model: None,
             origin: Origin::Personal,
@@ -181,7 +182,7 @@ mod tests {
         );
         assert_eq!(names(HOME, "/folder"), ["folder"]);
         assert!(names(SESSION, "/folder").is_empty());
-        assert_eq!(names(HOME, "/").len(), 10);
+        assert_eq!(names(HOME, "/").len(), 11);
         assert_eq!(
             names(HOME, "ask @re"),
             ["Reviewer", "code-reviewer", "explore"]

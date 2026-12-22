@@ -5,12 +5,13 @@ use eframe::egui::Ui;
 use common::{Process, ProcessStatus};
 
 use crate::state::store::OpenSession;
-use crate::state::{Action, PreviewKind};
+use crate::state::{Action, DetailsList, PreviewKind};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
+use crate::views::details::duration;
 use crate::views::details::entry::{Clicked, Entry};
-use crate::views::details::{duration, empty, section_header};
+use crate::views::details::section::section;
 
 pub(super) fn processes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let list = &open.details.processes;
@@ -20,17 +21,14 @@ pub(super) fn processes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSessio
         (_, 0) => "all finished".to_owned(),
         (_, n) => format!("{n} running"),
     };
-    section_header(ui, "Processes", &note);
-    if list.is_empty() {
-        empty(ui, "Long-running commands show up here.");
-        return;
-    }
-    for process in list {
-        row(ui, cx, open, process);
-    }
-    if running > 0 {
-        ui.ctx().request_repaint_after(Duration::from_millis(500));
-    }
+    section(ui, cx, DetailsList::Processes, &note, |ui, cx| {
+        for process in list {
+            row(ui, cx, open, process);
+        }
+        if running > 0 {
+            ui.ctx().request_repaint_after(Duration::from_millis(500));
+        }
+    });
 }
 
 fn row(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, process: &Process) {

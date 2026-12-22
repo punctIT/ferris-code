@@ -19,6 +19,8 @@ pub(super) fn ask(
     let icon = match permission.kind {
         ToolKind::Command => Icon::Terminal,
         ToolKind::Edit | ToolKind::Write => Icon::Pencil,
+        ToolKind::Connect | ToolKind::Mcp => Icon::Plug,
+        ToolKind::Web => Icon::Globe,
         _ => Icon::Shield,
     };
     heading(ui, icon, color::yellow(), title(permission.kind));
@@ -53,10 +55,12 @@ fn about(ui: &mut Ui, permission: &Permission) {
             Frame::new()
                 .inner_margin(Margin::symmetric(12, 9))
                 .show(ui, |ui| target(ui, &permission.target));
-            let ToolOutput::Diff(diff) = &permission.preview else {
-                return;
+            let is_empty = match &permission.preview {
+                ToolOutput::Diff(diff) => diff.lines.is_empty(),
+                ToolOutput::Text(lines) => lines.is_empty(),
+                _ => true,
             };
-            if diff.lines.is_empty() {
+            if is_empty {
                 return;
             }
             let (line, _) = ui.allocate_exact_size(
@@ -68,9 +72,24 @@ fn about(ui: &mut Ui, permission: &Permission) {
             ScrollArea::vertical()
                 .id_salt("change-preview")
                 .max_height(tallest(ui))
-                .show(ui, |ui| {
-                    diff_rows(ui, diff, &FileView::lang_of(&permission.target));
+                .show(ui, |ui| match &permission.preview {
+                    ToolOutput::Diff(diff) => {
+                        diff_rows(ui, diff, &FileView::lang_of(&permission.target));
+                    }
+                    ToolOutput::Text(lines) => given(ui, lines),
+                    _ => {}
                 });
+        });
+}
+
+fn given(ui: &mut Ui, lines: &[String]) {
+    Frame::new()
+        .inner_margin(Margin::symmetric(12, 9))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let text = RichText::new(lines.join("\n")).font(theme::mono(12.5));
+            let text = text.color(color::secondary());
+            ui.add(Label::new(text).wrap().selectable(true));
         });
 }
 
@@ -99,6 +118,9 @@ fn title(kind: ToolKind) -> &'static str {
         ToolKind::Write => "Can I write this file?",
         ToolKind::Edit => "Can I change this file?",
         ToolKind::Command => "Can I run this command?",
+        ToolKind::Connect => "Can I start this MCP server?",
+        ToolKind::Mcp => "Can I use this tool?",
+        ToolKind::Web => "Can I open this web page?",
         ToolKind::Check | ToolKind::Ask | ToolKind::Skill | ToolKind::Plan | ToolKind::Summary => {
             "Can I go on?"
         }
@@ -119,6 +141,22 @@ fn longer_yes(concern: Concern) -> (&'static str, AskReply) {
             "Yes, and always allow exactly this command in this project",
             AskReply::AllowAlways,
         ),
+        Concern::StartsServer => (
+            "Yes, and always start it in this project",
+            AskReply::AllowAlways,
+        ),
+        Concern::UsesServer => (
+            "Yes, and always allow this tool in this project",
+            AskReply::AllowAlways,
+        ),
+        Concern::OpensSite => (
+            "Yes, and always allow this site in this project",
+            AskReply::AllowAlways,
+        ),
+        Concern::OpensNearby => (
+            "Yes, and don't ask about it again in this session",
+            AskReply::AllowInSession,
+        ),
     }
 }
 
@@ -131,6 +169,16 @@ fn reason(permission: &Permission) -> &'static str {
             "It may hold passwords or keys. What I read is sent to the model you chose."
         }
         Concern::ChangesFiles => "You can undo it later.",
+        Concern::StartsServer => {
+            "This project brings it along to give the model more tools. Say yes only if you know what it is: a program runs with your rights, and a link gets what the model asks its tools."
+        }
+        Concern::UsesServer => "It belongs to an MCP server. What it does can't be undone here.",
+        Concern::OpensSite => {
+            "The site can see that you opened it. What is on the page is sent to the model you chose."
+        }
+        Concern::OpensNearby => {
+            "It is on this computer or in your network. What is on the page is sent to the model you chose."
+        }
         Concern::RunsCommand => {
             "It runs with your rights, so it can reach outside this project. What it does can't be undone here."
         }
@@ -142,9 +190,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_command_can_be_allowed_for_good() {
+    fn only_what_is_exactly_known_can_be_allowed_for_good() {
         let always = |concern| longer_yes(concern).1 == AskReply::AllowAlways;
         assert!(always(Concern::RunsCommand));
+        assert!(always(Concern::StartsServer) && always(Concern::UsesServer));
+        assert!(always(Concern::OpensSite) && !always(Concern::OpensNearby));
         assert!(!always(Concern::ChangesFiles));
         assert!(!always(Concern::OutsideFolder));
         assert!(!always(Concern::MayHoldSecrets));

@@ -1,0 +1,82 @@
+use eframe::egui::{
+    Align, CursorIcon, Layout, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder,
+    WidgetInfo, pos2, vec2,
+};
+
+use common::WaitingMessage;
+
+use crate::state::Action;
+use crate::ui::icons::Icon;
+use crate::ui::theme::{self, color};
+use crate::ui::widgets::{self, IconButton};
+use crate::views::ViewContext;
+
+const ROW: f32 = 40.0;
+const GAP: f32 = 6.0;
+const MOST_ROWS: f32 = 3.5;
+
+pub fn waiting(ui: &mut Ui, cx: &mut ViewContext<'_>, line: &[WaitingMessage]) {
+    if line.is_empty() {
+        return;
+    }
+    ScrollArea::vertical()
+        .id_salt("waiting-messages")
+        .max_height(MOST_ROWS * (ROW + GAP))
+        .auto_shrink([false, true])
+        .stick_to_bottom(true)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = GAP;
+            for message in line {
+                ui.push_id(message.id.0, |ui| row(ui, cx, message));
+            }
+        });
+    ui.add_space(GAP);
+}
+
+fn row(ui: &mut Ui, cx: &mut ViewContext<'_>, message: &WaitingMessage) {
+    let size = vec2(ui.available_width(), ROW);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    let label = format!("Waiting: {}", message.text);
+    resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, &label));
+    let p = ui.painter();
+    let border = Stroke::new(1.0, color::border());
+    p.rect(rect, 10, color::surface(), border, StrokeKind::Inside);
+    widgets::waiting_badge(p, pos2(rect.left() + 18.0, rect.center().y), 5.5);
+
+    let builder = UiBuilder::new()
+        .max_rect(rect.shrink2(vec2(6.0, 0.0)))
+        .layout(Layout::right_to_left(Align::Center));
+    let buttons = ui.scope_builder(builder, |ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let remove = IconButton::new(Icon::Close, "Remove this message").size(28.0, 13.0);
+        if ui.add(remove).clicked() {
+            cx.act(Action::DropWaiting(message.id));
+        }
+        let edit = IconButton::new(Icon::Pencil, "Edit this message").size(28.0, 14.0);
+        if ui.add(edit).clicked() {
+            cx.act(Action::EditWaiting(message.id));
+        }
+        ui.add_space(6.0);
+        let font = theme::medium(13.0);
+        let send = widgets::text_button(ui, "Send now", font, color::accent_text(), "Send now");
+        let send = send.on_hover_text("Stops what the agent does at the moment and sends this");
+        if send.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+            cx.act(Action::SendWaiting(message.id));
+        }
+        ui.min_rect().left()
+    });
+    let left = rect.left() + 34.0;
+    let text = message
+        .text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let font = theme::sans(14.0);
+    let room = buttons.inner - 12.0 - left;
+    let text = widgets::truncated(ui.painter(), &text, font, color::text(), room);
+    let area = Rect::from_min_max(pos2(left, rect.top()), pos2(left + room, rect.bottom()));
+    let at = pos2(left, rect.center().y - text.size().y / 2.0);
+    ui.painter().galley(at, text, color::text());
+    ui.interact(area, resp.id.with("text"), Sense::hover())
+        .on_hover_text(&message.text);
+}

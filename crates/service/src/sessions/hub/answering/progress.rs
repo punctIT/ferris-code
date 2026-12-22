@@ -33,6 +33,7 @@ impl Hub {
                 }
                 self.settle(id);
             }
+            Progress::Completed(question) => self.message_completed(id, question),
             Progress::Tasks(tasks) => {
                 let blocks = self.session_mut(id).and_then(|s| s.answer_mut());
                 let known = blocks.and_then(|message| {

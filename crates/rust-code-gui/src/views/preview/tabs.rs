@@ -9,7 +9,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, IconButton};
 use crate::views::ViewContext;
-use crate::views::agents::words;
+use crate::views::agents::{FEW, words};
 
 const HEIGHT: f32 = 40.0;
 const SIDES: f32 = 7.0;
@@ -62,6 +62,7 @@ fn tab_label(open: &OpenSession, kind: &PreviewKind) -> (Icon, String) {
             open.agent(*id)
                 .map_or_else(|| "Agent".to_owned(), |agent| agent.title.clone()),
         ),
+        PreviewKind::Agents => (Icon::List, "All agents".to_owned()),
     }
 }
 
@@ -77,7 +78,7 @@ fn preview_tab(
     let running = match tab.kind {
         PreviewKind::Process(id) => open.process(id).is_some_and(|p| p.status.is_running()),
         PreviewKind::Agent(id) => open.agent(id).is_some_and(|agent| !agent.state.is_over()),
-        PreviewKind::Changes | PreviewKind::File(_) => false,
+        PreviewKind::Changes | PreviewKind::File(_) | PreviewKind::Agents => false,
     };
     let text_max = max_w - 10.0 - 14.0 - 7.0 - 22.0;
     let galley = widgets::truncated(
@@ -161,7 +162,11 @@ fn add_menu(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let agents = open.agents();
     if !agents.is_empty() {
         widgets::menu_divider(ui);
-        for agent in agents {
+        let count = agents.len().to_string();
+        if widgets::menu_item(ui, "All agents", Some(&count)).clicked() {
+            cx.act(Action::OpenPreview(PreviewKind::Agents));
+        }
+        for agent in agents.into_iter().take(FEW) {
             let note = words(agent.state).short;
             if widgets::menu_item(ui, &agent.title, Some(note)).clicked() {
                 cx.act(Action::OpenPreview(PreviewKind::Agent(agent.session)));

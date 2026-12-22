@@ -1,7 +1,10 @@
 mod changing;
 mod helping;
+mod listening;
+mod opening;
 mod planning;
 mod providers;
+mod serving;
 mod summarizing;
 
 use std::collections::VecDeque;
@@ -27,6 +30,7 @@ struct Person {
     seen: Arc<Mutex<Vec<Progress>>>,
     asked: Arc<Mutex<Vec<AskAbout>>>,
     replies: Arc<Mutex<VecDeque<AskReply>>>,
+    says: Arc<Mutex<VecDeque<(usize, Words)>>>,
     crew: Arc<Crew>,
 }
 
@@ -45,6 +49,17 @@ impl Host for Person {
 
     async fn helper(&self, errand: &Errand) -> Result<Assistant, String> {
         Assistant::hire(errand, self)
+    }
+
+    async fn words(&self) -> Option<Words> {
+        let steps = self.seen().into_iter();
+        let steps = steps.filter(|p| matches!(p, Progress::Used(_))).count();
+        let mut says = self.says.lock().unwrap();
+        let ready = says.front().is_some_and(|(after, _)| *after <= steps);
+        ready
+            .then(|| says.pop_front())
+            .flatten()
+            .map(|(_, words)| words)
     }
 }
 
@@ -344,7 +359,7 @@ fn it_finds_the_answer_by_itself() {
             .unwrap()
             .contains("settings.toml")
     );
-    assert_eq!(last["tools"].as_array().unwrap().len(), 9);
+    assert_eq!(last["tools"].as_array().unwrap().len(), 10);
 }
 
 #[test]

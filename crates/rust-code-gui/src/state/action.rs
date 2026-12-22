@@ -1,11 +1,12 @@
 use common::{
-    AskId, AskReply, MessageId, PermissionMode, ProcessId, ProviderKind, ProviderUpdate, SessionId,
-    SessionKind, SubagentKind, Workspace,
+    AskId, AskReply, McpDraft, MessageId, PermissionMode, ProcessId, ProviderKind, ProviderUpdate,
+    SessionId, SessionKind, SubagentKind, WaitingId, Workspace,
 };
 
 use crate::state::composer::Pick;
+use crate::state::panels::DetailsList;
 use crate::state::preview::{PreviewKind, PreviewTab};
-use crate::state::settings::SettingsPage;
+use crate::state::settings::{McpPage, SettingsPage};
 use crate::state::suggestions::AppCommand;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -59,12 +60,23 @@ pub enum Action {
     UpdateProvider(ProviderUpdate),
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
+    ShowMcp(McpPage),
+    SaveMcpServer(McpDraft),
+    RemoveMcpServer(String),
+    SwitchMcpServer {
+        name: String,
+        on: bool,
+    },
+    StartMcpServer(String),
     Send,
     Run(AppCommand),
     ReadPrompts,
     ReadUsage,
     Compact(SessionId),
     Interrupt,
+    SendWaiting(WaitingId),
+    EditWaiting(WaitingId),
+    DropWaiting(WaitingId),
     Reply {
         session: SessionId,
         ask: AskId,
@@ -82,6 +94,7 @@ pub enum Action {
     RefreshBranches,
     Detach(usize),
     ToggleGroup(String),
+    ToggleList(DetailsList),
     ToggleTool(ToolKey),
     Copy(String),
     Retry,

@@ -2,10 +2,15 @@ use common::Abilities;
 
 use crate::mcp::PREFIX;
 use crate::tools::{
-    check_command, edit_file, list_files, read_file, run_command, search, write_file,
+    check_command, edit_file, list_files, read_file, read_web_page, run_command, search, write_file,
 };
 
-const LOOKING: [&str; 3] = [list_files::NAME, search::NAME, read_file::NAME];
+const LOOKING: [&str; 4] = [
+    list_files::NAME,
+    search::NAME,
+    read_file::NAME,
+    read_web_page::NAME,
+];
 const WORKING: [&str; 4] = [
     edit_file::NAME,
     write_file::NAME,
@@ -111,6 +116,7 @@ fn meant_by(name: &str) -> Vec<&'static str> {
         "read" | "notebookread" | read_file::NAME => vec![read_file::NAME],
         "grep" | search::NAME => vec![search::NAME],
         "glob" | "ls" | list_files::NAME => vec![list_files::NAME],
+        "webfetch" | "fetch" | read_web_page::NAME => vec![read_web_page::NAME],
         "edit" | "multiedit" | edit_file::NAME => vec![edit_file::NAME],
         "write" | write_file::NAME => vec![write_file::NAME],
         "bash" | "powershell" | run_command::NAME => {
@@ -131,9 +137,12 @@ mod tests {
 
     #[test]
     fn tools_are_known_by_our_names_and_by_the_usual_ones() {
-        assert_eq!(named(&["Read", "grep", "Glob"]), Allowed::looking());
         assert_eq!(
-            named(&["search", "list_files", "read_file"]),
+            named(&["Read", "grep", "Glob", "WebFetch(domain:x.org)"]),
+            Allowed::looking()
+        );
+        assert_eq!(
+            named(&["search", "list_files", "read_file", "read_web_page"]),
             Allowed::looking()
         );
         assert_eq!(named(&["Read", "*"]), Allowed::everything());

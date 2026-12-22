@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Activity, Ask, AskId, AskReply, Block, FileView, FolderInfo, HowToAnswer, Message, MessageId,
-    ModelInfo, PermissionMode, Process, ProcessId, Prompts, ProviderInfo, ProviderKind,
-    ProviderUpdate, ProviderUsage, SessionDetails, SessionId, SessionKind, SessionSummary,
-    Workspace,
+    Activity, Ask, AskId, AskReply, Block, FileView, FolderInfo, HowToAnswer, McpDraft, McpServer,
+    Message, MessageId, ModelInfo, PermissionMode, Process, ProcessId, Prompts, ProviderInfo,
+    ProviderKind, ProviderUpdate, ProviderUsage, SessionDetails, SessionId, SessionKind,
+    SessionSummary, WaitingId, WaitingMessage, Workspace,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -28,6 +28,14 @@ pub enum ClientRequest {
         session: SessionId,
         text: String,
         how: HowToAnswer,
+    },
+    SendWaiting {
+        session: SessionId,
+        message: WaitingId,
+    },
+    DropWaiting {
+        session: SessionId,
+        message: WaitingId,
     },
     Retry {
         session: SessionId,
@@ -66,6 +74,21 @@ pub enum ClientRequest {
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
     ReadUsage,
+    ReadMcpServers(Option<String>),
+    SaveMcpServer {
+        folder: Option<String>,
+        draft: McpDraft,
+    },
+    RemoveMcpServer(String),
+    SwitchMcpServer {
+        folder: Option<String>,
+        name: String,
+        on: bool,
+    },
+    StartMcpServer {
+        folder: Option<String>,
+        name: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -95,6 +118,11 @@ pub enum ServerEvent {
         messages: Vec<Message>,
         details: SessionDetails,
         asks: Vec<Ask>,
+        waiting: Vec<WaitingMessage>,
+    },
+    WaitingChanged {
+        session: SessionId,
+        waiting: Vec<WaitingMessage>,
     },
     MessageStarted {
         session: SessionId,
@@ -154,6 +182,12 @@ pub enum ServerEvent {
         session: SessionId,
         file: FileView,
     },
+    McpServers {
+        folder: Option<String>,
+        servers: Vec<McpServer>,
+    },
+    McpServerSaved(String),
+    McpServerRefused(String),
     Error {
         session: Option<SessionId>,
         message: String,

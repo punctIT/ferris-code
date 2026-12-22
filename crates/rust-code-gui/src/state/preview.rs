@@ -6,6 +6,7 @@ pub enum PreviewKind {
     File(String),
     Process(ProcessId),
     Agent(SessionId),
+    Agents,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

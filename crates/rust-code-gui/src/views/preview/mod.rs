@@ -1,4 +1,5 @@
 mod agent;
+mod agents;
 mod changes;
 mod file;
 mod process;
@@ -13,6 +14,7 @@ use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self};
 use crate::views::ViewContext;
 use crate::views::preview::agent::agent;
+use crate::views::preview::agents::agents;
 use crate::views::preview::changes::changes;
 use crate::views::preview::file::file;
 use crate::views::preview::process::process;
@@ -36,6 +38,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
             None => note(ui, "This command is no longer listed."),
         },
         PreviewKind::Agent(id) => agent(ui, cx, open, *id),
+        PreviewKind::Agents => agents(ui, cx, open),
     }
 }
 

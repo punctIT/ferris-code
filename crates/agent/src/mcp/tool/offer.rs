@@ -105,7 +105,11 @@ mod tests {
             tool("list_branches", "Lists the branches"),
         ];
         let mut tools = ServedTool::all("hub", &hub, false);
-        tools.extend(ServedTool::all("mail", &[tool("send", "Sends a letter")], false));
+        tools.extend(ServedTool::all(
+            "mail",
+            &[tool("send", "Sends a letter")],
+            false,
+        ));
         tools
     }
 

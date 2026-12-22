@@ -8,6 +8,7 @@ use crate::ui::theme::color;
 
 const GRAB_INSIDE: f32 = 6.0;
 const GRAB_OUTSIDE: f32 = 2.0;
+const SHUTS_UNDER: f32 = 0.5;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
@@ -73,8 +74,24 @@ pub struct Handle {
     pub limits: RangeInclusive<f32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pull {
+    pub open: bool,
+    pub width: f32,
+}
+
+#[derive(Clone, Copy)]
+struct Grip {
+    offset: f32,
+    width: f32,
+}
+
 impl Handle {
-    pub fn show(&self, ui: &mut Ui, panel: Rect) -> Option<f32> {
+    pub fn is_held(&self, ui: &Ui) -> bool {
+        ui.ctx().is_being_dragged(Id::unique(self.label))
+    }
+
+    pub fn show(&self, ui: &mut Ui, panel: Rect, open: bool) -> Option<Pull> {
         let (border, reach) = match self.edge {
             Edge::Left => (panel.right(), -GRAB_INSIDE..=GRAB_OUTSIDE),
             Edge::Right => (panel.left(), -GRAB_OUTSIDE..=GRAB_INSIDE),
@@ -92,7 +109,7 @@ impl Handle {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         }
         let glow = if resp.dragged() { 0.9 } else { 0.5 };
-        let glow = glow * ui.ctx().animate_bool(id.with("glow"), active);
+        let glow = glow * ui.ctx().animate_bool(id.with("glow"), active && open);
         if glow > 0.0 {
             let line = Rect::from_x_y_ranges(border - 1.0..=border + 1.0, panel.y_range());
             ui.painter()
@@ -100,23 +117,38 @@ impl Handle {
         }
 
         if resp.double_clicked() {
-            return Some(self.clamped(self.usual));
+            return Some(Pull {
+                open: true,
+                width: self.clamped(self.usual),
+            });
         }
         let grip = id.with("grip");
         if resp.drag_started()
             && let Some(start) = ui.input(|i| i.pointer.press_origin())
         {
-            ui.data_mut(|d| d.insert_temp(grip, border - start.x));
+            let held = Grip {
+                offset: border - start.x,
+                width: panel.width(),
+            };
+            ui.data_mut(|d| d.insert_temp(grip, held));
         }
         if !resp.dragged() {
             return None;
         }
         let pointer = resp.interact_pointer_pos()?;
-        let border = pointer.x + ui.data(|d| d.get_temp(grip)).unwrap_or(0.0);
-        Some(self.clamped(match self.edge {
+        let held: Grip = ui.data(|d| d.get_temp(grip))?;
+        let border = pointer.x + held.offset;
+        let wanted = match self.edge {
             Edge::Left => border - panel.left(),
             Edge::Right => panel.right() - border,
-        }))
+        };
+        let open = wanted >= self.limits.start() * SHUTS_UNDER;
+        let width = if open {
+            self.clamped(wanted)
+        } else {
+            held.width
+        };
+        Some(Pull { open, width })
     }
 
     fn clamped(&self, width: f32) -> f32 {
@@ -134,6 +166,7 @@ mod tests {
         ctx: Context,
         edge: Edge,
         width: f32,
+        open: bool,
         scrolling: bool,
         time: f64,
     }
@@ -144,6 +177,7 @@ mod tests {
                 ctx: Context::default(),
                 edge,
                 width: 300.0,
+                open: true,
                 scrolling: false,
                 time: 0.0,
             };
@@ -175,8 +209,12 @@ mod tests {
                 let scrollbar = Rect::from_x_y_ranges(693.0..=699.0, 0.0..=600.0);
                 let scrollbar = ui.interact(scrollbar, Id::unique("bar"), Sense::drag());
                 self.scrolling = scrollbar.dragged();
-                if let Some(width) = handle.show(ui, panel) {
-                    self.width = width;
+                if !self.open && !handle.is_held(ui) {
+                    return;
+                }
+                if let Some(pull) = handle.show(ui, panel, self.open) {
+                    self.width = pull.width;
+                    self.open = pull.open;
                 }
             });
             out.textures_delta.clear();
@@ -206,14 +244,33 @@ mod tests {
                 (50.0, 350.0),
                 (300.0, 400.0),
                 (50.0, 350.0),
-                (-250.0, 200.0),
+                (-190.0, 200.0),
             ] {
                 play.point(grip + outward * moved);
-                assert_eq!(play.width, width, "{moved}");
+                assert_eq!((play.width, play.open), (width, true), "{moved}");
             }
             play.press(grip, false);
             play.point(500.0);
             assert_eq!(play.width, 200.0);
+        }
+    }
+
+    #[test]
+    fn a_panel_pulled_very_narrow_closes_and_keeps_its_width_for_later() {
+        for (edge, grip, outward) in [(Edge::Left, 298.0, 1.0), (Edge::Right, 702.0, -1.0)] {
+            let mut play = Play::new(edge);
+            play.point(grip);
+            play.press(grip, true);
+            play.point(grip - outward * 150.0);
+            assert_eq!((play.width, play.open), (200.0, true));
+            play.point(grip - outward * 210.0);
+            assert_eq!((play.width, play.open), (300.0, false));
+            play.point(grip - outward * 60.0);
+            assert_eq!((play.width, play.open), (240.0, true));
+            play.point(grip - outward * 260.0);
+            play.press(grip - outward * 260.0, false);
+            play.point(grip);
+            assert_eq!((play.width, play.open), (300.0, false));
         }
     }
 

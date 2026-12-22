@@ -1,5 +1,6 @@
 mod consent;
 mod log;
+mod mcp;
 mod project;
 mod providers;
 mod server;
@@ -8,6 +9,7 @@ mod storage;
 
 use std::io::{self, ErrorKind};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
@@ -66,7 +68,7 @@ fn work(queue: Receiver<Input>) -> Result<(), String> {
         sessions::Setup {
             folder: common::data::folder(),
             home: std::env::home_dir(),
-            keys: Box::new(storage::SystemKeys),
+            keys: Arc::new(storage::SystemKeys),
             pace: agent::turn::Pace::default(),
         },
     )

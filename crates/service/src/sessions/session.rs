@@ -5,7 +5,7 @@ use agent::provider::ChatMessage;
 use agent::tools::Kit;
 use common::{
     Activity, Ask, Block, ChangedBy, HowToAnswer, Message, MessageId, ProviderKind, Role,
-    SessionDetails, SessionId, SessionSummary,
+    SessionDetails, SessionId, SessionSummary, WaitingMessage,
 };
 use tokio::sync::{Notify, oneshot};
 use tokio::task::AbortHandle;
@@ -42,10 +42,16 @@ impl Run {
     }
 }
 
+pub struct Waiting {
+    pub message: WaitingMessage,
+    pub how: HowToAnswer,
+}
+
 pub struct Session {
     pub summary: SessionSummary,
     pub talk: Option<Talk>,
     pub run: Option<Run>,
+    pub waiting: Vec<Waiting>,
     pub kit: Kit,
     pub rest_at: Option<Instant>,
 }
@@ -64,6 +70,7 @@ impl Session {
             },
             talk,
             run: None,
+            waiting: Vec::new(),
             kit: Kit::default(),
             rest_at: None,
         }
@@ -113,6 +120,11 @@ impl Session {
     pub fn messages(&self) -> Vec<Message> {
         let talk = self.talk.iter().flat_map(|t| &t.messages);
         talk.map(|(message, _)| message.clone()).collect()
+    }
+
+    pub fn waiting(&self) -> Vec<WaitingMessage> {
+        let line = self.waiting.iter();
+        line.map(|waiting| waiting.message.clone()).collect()
     }
 
     pub fn history(&self) -> Vec<ChatMessage> {

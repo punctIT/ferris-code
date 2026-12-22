@@ -129,6 +129,14 @@ impl ComposerState {
         self.text.trim().is_empty() && self.attachments.is_empty()
     }
 
+    pub fn take_back(&mut self, text: &str) {
+        self.suggestions.cursor = Some(text.chars().count());
+        let draft = std::mem::replace(&mut self.text, text.to_owned());
+        if !draft.trim().is_empty() {
+            self.text += &format!("\n{draft}");
+        }
+    }
+
     pub fn take_message(&mut self, folder: Option<&str>) -> Option<String> {
         if self.is_empty() {
             return None;
@@ -163,6 +171,16 @@ mod tests {
 
     use super::*;
     use crate::state::suggestions::Typed;
+
+    #[test]
+    fn a_waiting_message_comes_back_before_the_draft() {
+        let mut composer = ComposerState::default();
+        composer.take_back("Be brief");
+        assert_eq!(composer.text, "Be brief");
+        composer.take_back("In French");
+        assert_eq!(composer.text, "In French\nBe brief");
+        assert_eq!(composer.suggestions.cursor, Some(9));
+    }
 
     #[test]
     fn attachments_become_mentions() {

@@ -26,7 +26,6 @@ const TIME_TO_END: Duration = Duration::from_secs(2);
 const LAST_WORDS: Duration = Duration::from_millis(300);
 const STACK: usize = 256 * 1024;
 
-
 type Told = Result<Value, Problem>;
 
 pub struct Program(Arc<Shared>);
@@ -160,7 +159,10 @@ impl Shared {
     fn listen(&self, out: ChildStdout) {
         let mut out = BufReader::new(out);
         let mut line = Vec::new();
-        while let Ok(size) = out.by_ref().take(LONGEST_MESSAGE).read_until(b'\n', &mut line)
+        while let Ok(size) = out
+            .by_ref()
+            .take(LONGEST_MESSAGE)
+            .read_until(b'\n', &mut line)
             && size > 0
         {
             self.hear(&line);
@@ -171,7 +173,10 @@ impl Shared {
     fn note(&self, err: impl Read) {
         let mut err = BufReader::new(err);
         let mut line = Vec::new();
-        while let Ok(size) = err.by_ref().take(LONGEST_WORDS).read_until(b'\n', &mut line)
+        while let Ok(size) = err
+            .by_ref()
+            .take(LONGEST_WORDS)
+            .read_until(b'\n', &mut line)
             && size > 0
         {
             let text = String::from_utf8_lossy(&line).trim_end().to_owned();

@@ -4,6 +4,7 @@ mod ending;
 mod helpers;
 mod preparation;
 mod progress;
+mod waiting;
 mod work;
 
 use std::sync::Arc;
@@ -20,7 +21,7 @@ use crate::sessions::hub::Hub;
 use crate::sessions::hub::answering::preparation::Preparation;
 use crate::sessions::hub::answering::work::{Desk, work};
 use crate::sessions::hub::publishing::To;
-use crate::sessions::session::{Run, Session};
+use crate::sessions::session::{Run, Session, Waiting};
 use crate::sessions::wording;
 
 pub use ending::Ending;
@@ -42,9 +43,29 @@ struct Begun {
 impl Hub {
     pub(super) fn prompt(&mut self, app: ClientId, id: SessionId, text: &str, how: &HowToAnswer) {
         let text = text.trim();
-        if text.is_empty() || !self.may_begin(app, id) {
+        if text.is_empty() || self.is_helper(id) || !self.load(app, id) {
             return;
         }
+        let others_wait = self.session(id).is_some_and(|s| !s.waiting.is_empty());
+        if self.is_running(id) || others_wait {
+            self.wait_in_line(id, text, how);
+        } else {
+            self.answer(id, text, how);
+        }
+        if !self.is_running(id) {
+            self.answer_the_first_in_line(id);
+        }
+    }
+
+    fn answer_the_first_in_line(&mut self, id: SessionId) -> bool {
+        let first = self.first_in_line(id);
+        if let Some(Waiting { message, how }) = &first {
+            self.answer(id, &message.text, how);
+        }
+        first.is_some()
+    }
+
+    fn answer(&mut self, id: SessionId, text: &str, how: &HowToAnswer) {
         let history = vec![ChatMessage::user(text)];
         let blocks = vec![Block::Text(text.to_owned())];
         if let Some(message) = self.add_message(id, Role::User, blocks, history) {
@@ -117,13 +138,19 @@ impl Hub {
             self.explain_no_model(id, begun.message);
             return;
         };
+        let folder = self.folder_of(id);
+        let servers = folder
+            .as_deref()
+            .map(|folder| self.servers_in(Some(folder)));
         let Some(session) = self.session(id) else {
             return;
         };
         let permissions = &session.kit.permissions;
         permissions.set_mode(how.mode);
-        if let Some(workspace) = &session.summary.workspace {
-            permissions.set_commands(self.allowed.in_folder(&workspace.folder));
+        if let Some(folder) = &folder {
+            permissions.set_commands(self.commands.of(folder));
+            permissions.set_served(self.tools.of(folder));
+            permissions.allow_sites(self.sites.of(folder));
         }
         let preparation = Preparation {
             summary: session.summary.clone(),
@@ -133,6 +160,7 @@ impl Hub {
             home: self.home.clone(),
             typed: session.typed().filter(|_| job == Job::Answer),
             talk: session.history(),
+            servers,
         };
         let run = self.start_work(id, chosen, how, preparation, begun, job);
         if let Some(session) = self.session_mut(id) {

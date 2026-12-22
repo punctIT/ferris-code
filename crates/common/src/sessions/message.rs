@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{MessageId, Subagent};
+use crate::{MessageId, Subagent, WaitingId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Role {
@@ -47,6 +47,12 @@ impl Message {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitingMessage {
+    pub id: WaitingId,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Block {
     Text(String),
@@ -84,6 +90,7 @@ pub enum ToolKind {
     Summary,
     Connect,
     Mcp,
+    Web,
 }
 
 impl ToolKind {
@@ -102,6 +109,7 @@ impl ToolKind {
             Self::Summary => "Summary",
             Self::Connect => "Connect",
             Self::Mcp => "MCP",
+            Self::Web => "Web",
         }
     }
 }

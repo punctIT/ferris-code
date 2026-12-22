@@ -300,16 +300,17 @@ fn plan_mode_has_only_tools_that_look() {
         "list_files",
         "search",
         "read_file",
+        "read_web_page",
         "update_tasks",
         "ask_user",
     ];
-    assert_eq!(names()[..5], looking);
+    assert_eq!(names()[..6], looking);
     let changing = ["edit_file", "write_file", "run_command", "check_command"];
-    assert_eq!(names()[5..9], changing);
-    assert_eq!(names()[9..], ["spawn_agent"]);
+    assert_eq!(names()[6..10], changing);
+    assert_eq!(names()[10..], ["spawn_agent"]);
     p.kit.permissions.set_mode(common::PermissionMode::Plan);
-    assert_eq!(names()[..5], looking);
-    assert_eq!(names()[5..], ["propose_plan", "spawn_agent"]);
-    let kinds = toolbox.specs()[6].parameters["properties"]["kind"]["enum"].clone();
+    assert_eq!(names()[..6], looking);
+    assert_eq!(names()[6..], ["propose_plan", "spawn_agent"]);
+    let kinds = toolbox.specs()[7].parameters["properties"]["kind"]["enum"].clone();
     assert_eq!(kinds, json!(["explore"]));
 }

@@ -6,7 +6,7 @@ use crate::app::RustCodeApp;
 use crate::connection::Update;
 use crate::state::notices::News;
 use crate::state::store::{Applied, Link};
-use crate::state::{Dialog, FolderAnswer, PreviewKind, View};
+use crate::state::{Dialog, FolderAnswer, McpPage, PreviewKind, View};
 
 impl RustCodeApp {
     pub(super) fn pump(&mut self, ctx: &egui::Context) {
@@ -23,6 +23,8 @@ impl RustCodeApp {
                     Applied::AnswerReady(id) => self.announce(ctx, id, News::AnswerReady),
                     Applied::AnswerNeeded(id) => self.announce(ctx, id, News::AnswerNeeded),
                     Applied::SessionDeleted(id) => self.session_deleted(id),
+                    Applied::McpServerSaved(name) => self.server_saved(name),
+                    Applied::McpServerRefused(why) => self.server_refused(why),
                     Applied::Refused => self.give_prompt_back(),
                 },
                 Update::Lost => self.lost(now),
@@ -70,7 +72,39 @@ impl RustCodeApp {
         self.choose_model();
         self.refresh_branches();
         self.agent_asked_for = None;
+        self.servers_asked_for = None;
         self.reopen_session();
+    }
+
+    fn server_saved(&mut self, name: String) {
+        if matches!(&self.state.settings.mcp, McpPage::Form(form) if form.waiting) {
+            self.state.settings.mcp = McpPage::Server(name);
+        }
+    }
+
+    fn server_refused(&mut self, why: String) {
+        if let McpPage::Form(form) = &mut self.state.settings.mcp {
+            form.waiting = false;
+            form.problem = Some(why);
+        }
+    }
+
+    pub(super) fn read_servers(&mut self) {
+        let folder = self.state.folder(&self.store).map(str::to_owned);
+        self.connection
+            .send(ClientRequest::ReadMcpServers(folder.clone()));
+        self.servers_asked_for = Some(folder);
+    }
+
+    pub(super) fn read_servers_of_a_new_folder(&mut self) {
+        if !self.store.online() {
+            return;
+        }
+        let folder = self.state.folder(&self.store);
+        let known = self.servers_asked_for.as_ref();
+        if known.is_none_or(|known| known.as_deref() != folder) {
+            self.read_servers();
+        }
     }
 
     fn choose_model(&mut self) {
@@ -122,6 +156,7 @@ impl RustCodeApp {
     }
 
     fn lost(&mut self, now: f64) {
+        self.server_refused("Service unavailable. Nothing was saved.".into());
         self.store.lose_service(now);
         self.state.composer.opening = None;
         self.give_prompt_back();

@@ -60,8 +60,7 @@ impl Definition {
     }
 
     pub fn mark(&self) -> String {
-        let sum = Sha256::digest(self.whole().as_bytes());
-        sum.iter().map(|byte| format!("{byte:02x}")).collect()
+        mark_of(&self.whole())
     }
 
     pub(super) fn ready(&self) -> Place {
@@ -86,6 +85,11 @@ impl Definition {
             Place::Wrong(why) => Place::Wrong(why.clone()),
         }
     }
+}
+
+pub fn mark_of(whole: &str) -> String {
+    let sum = Sha256::digest(whole.as_bytes());
+    sum.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]

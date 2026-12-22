@@ -29,7 +29,7 @@ pub(super) fn show(ui: &mut Ui, cx: &ViewContext<'_>) {
     ui.add(
         Label::new(
             RichText::new(
-                "A desktop coding agent that works with several model providers, written in Rust.",
+                "A desktop coding agent for projects in any language, with several model providers. The app itself is written in Rust.",
             )
             .font(theme::sans(14.0))
             .color(color::secondary()),

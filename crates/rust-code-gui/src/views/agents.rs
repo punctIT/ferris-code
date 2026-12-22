@@ -1,11 +1,15 @@
-use eframe::egui::{Color32, Painter, Pos2};
+use eframe::egui::{Color32, Painter, Pos2, Ui};
 
 use common::{Abilities, Subagent, SubagentKind, SubagentState};
 
-use crate::ui::theme::color;
+use crate::state::{Action, PreviewKind};
+use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::details::duration;
+use crate::views::details::entry::{Clicked, Entry};
+
+pub(super) const FEW: usize = 5;
 
 pub(super) struct Words {
     pub(super) long: &'static str,
@@ -38,13 +42,30 @@ pub(super) fn mark(p: &Painter, cx: &ViewContext<'_>, now: SubagentState, at: Po
     }
 }
 
+pub(super) fn row(ui: &mut Ui, cx: &mut ViewContext<'_>, agent: &Subagent) {
+    let words = words(agent.state);
+    let entry = Entry {
+        title: (&agent.title, theme::sans(13.5)),
+        detail: Some((&about(agent), theme::sans(12.0))),
+        status: (words.short, words.tint),
+        can_stop: !agent.state.is_over(),
+        hint: "Show what it did",
+    };
+    match entry.show(ui, |p, at| mark(p, cx, agent.state, at)) {
+        Some(Clicked::Open) => cx.act(Action::OpenPreview(PreviewKind::Agent(agent.session))),
+        Some(Clicked::Stop) => cx.act(Action::StopAgent(agent.session)),
+        None => {}
+    }
+}
+
 pub(super) fn abilities(can: Abilities) -> &'static str {
-    match (can.change_files, can.run_commands) {
-        (true, true) => "changes files, runs commands",
-        (true, false) => "changes files",
-        (false, true) => "runs commands",
-        (false, false) if can.look => "only looks",
-        (false, false) => "its tools aren't available here",
+    match (can.change_files, can.run_commands, can.use_servers) {
+        (true, true, _) => "changes files, runs commands",
+        (true, false, _) => "changes files",
+        (false, true, _) => "runs commands",
+        (false, false, true) => "uses MCP servers",
+        (false, false, false) if can.look => "only looks",
+        (false, false, false) => "its tools aren't available here",
     }
 }
 

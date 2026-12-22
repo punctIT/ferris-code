@@ -2,6 +2,7 @@ mod about;
 mod appearance;
 mod controls;
 mod general;
+pub(super) mod mcp;
 mod models;
 mod prompts;
 mod providers;
@@ -10,7 +11,7 @@ mod theme_cards;
 pub(super) mod usage;
 
 use eframe::egui::{
-    self, Align, Align2, CornerRadius, CursorIcon, Frame, Id, Key, Layout, Margin, Modal,
+    self, Align, Align2, Color32, CornerRadius, CursorIcon, Frame, Id, Key, Layout, Margin, Modal,
     Modifiers, Rect, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
@@ -48,10 +49,10 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
     if !cx.state.settings.open {
         return;
     }
-    if cx.state.settings.editing.is_some()
+    if cx.state.settings.is_inside()
         && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
     {
-        cx.state.settings.edit(None, "");
+        cx.state.settings.back();
     }
     let screen = ctx.content_rect();
     let size = vec2(
@@ -108,12 +109,40 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
     }
 }
 
+fn breadcrumb(ui: &mut Ui, head: Rect, root: &str, name: &str) -> bool {
+    let font = theme::medium(21.0);
+    let cy = head.center().y + 2.0;
+    let p = ui.painter().clone();
+    let label = format!("Back to {root}");
+    let root = p.layout_no_wrap(root.to_owned(), font.clone(), Color32::PLACEHOLDER);
+    let at = pos2(head.left() + 34.0, cy - root.size().y / 2.0);
+    let hit = Rect::from_min_size(at, root.size()).expand2(vec2(6.0, 4.0));
+    let back = ui
+        .interact(hit, Id::unique("settings-back"), Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    back.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
+    let next = at.x + root.size().x;
+    let tint = if back.hovered() {
+        color::text()
+    } else {
+        color::muted()
+    };
+    p.galley(at, root, tint);
+    let arrow = Rect::from_center_size(pos2(next + 16.0, cy + 1.0), Vec2::splat(13.0));
+    icons::paint(&p, arrow, Icon::ChevronRight, color::disabled());
+    let left = next + 32.0;
+    let name = widgets::truncated(&p, name, font, color::text(), head.right() - 60.0 - left);
+    p.galley(pos2(left, cy - name.size().y / 2.0), name, color::text());
+    back.clicked()
+}
+
 fn page_icon(page: SettingsPage) -> Icon {
     match page {
         SettingsPage::General => Icon::Settings,
         SettingsPage::Appearance => Icon::Palette,
         SettingsPage::Providers => Icon::Key,
         SettingsPage::Usage => Icon::Usage,
+        SettingsPage::McpServers => Icon::Plug,
         SettingsPage::Agents => Icon::At,
         SettingsPage::Skills => Icon::Skill,
         SettingsPage::Shortcuts => Icon::Keyboard,
@@ -160,7 +189,9 @@ fn nav(ui: &mut Ui, cx: &mut ViewContext<'_>) {
             theme::sans(14.0),
             if on { color::text() } else { color::text_row() },
         );
-        if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() && !on {
+        if resp.on_hover_cursor(CursorIcon::PointingHand).clicked()
+            && (!on || cx.state.settings.is_inside())
+        {
             cx.act(Action::OpenSettings(Some(page)));
         }
     }
@@ -179,17 +210,22 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
     let (head, _) = ui.allocate_exact_size(vec2(width, 66.0), Sense::hover());
     let page = cx.state.settings.page;
     let editing = cx.state.settings.editing;
+    let inside = cx.state.settings.is_inside();
     let deep = motion::openness(
         ui.ctx(),
-        Id::unique("provider-detail"),
-        editing.is_some(),
+        Id::unique("settings-inside"),
+        inside,
         cx.state.reduce_motion,
     );
-    let fade = fade * if editing.is_some() { deep } else { 1.0 - deep };
+    let fade = fade * if inside { deep } else { 1.0 - deep };
     if let Some(kind) = editing {
         let name = cx.store.provider(kind).map_or("", |p| p.name.as_str());
-        if providers::breadcrumb(ui, head, name) {
-            cx.state.settings.edit(None, "");
+        if breadcrumb(ui, head, page.label(), name) {
+            cx.state.settings.back();
+        }
+    } else if let Some(name) = mcp::title(&cx.state.settings) {
+        if breadcrumb(ui, head, page.label(), &name) {
+            cx.state.settings.back();
         }
     } else {
         ui.painter().text(
@@ -214,6 +250,7 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
             "settings-body",
             page as usize,
             editing.map(|kind| kind as usize),
+            mcp::title(&cx.state.settings),
         ))
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -233,6 +270,7 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
                         SettingsPage::Appearance => appearance::show(ui, cx),
                         SettingsPage::Providers => providers::show(ui, cx),
                         SettingsPage::Usage => usage::show(ui, cx),
+                        SettingsPage::McpServers => mcp::show(ui, cx),
                         SettingsPage::Agents => prompts::agents(ui, cx),
                         SettingsPage::Skills => prompts::skills(ui, cx),
                         SettingsPage::Shortcuts => shortcuts::show(ui, cx),

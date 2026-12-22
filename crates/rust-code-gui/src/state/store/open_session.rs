@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use common::{
     Activity, Ask, Block, Message, MessageId, Process, ProcessId, Role, ServerEvent,
-    SessionDetails, SessionId, SessionSummary, Subagent,
+    SessionDetails, SessionId, SessionSummary, Subagent, WaitingId, WaitingMessage,
 };
 
 pub struct OpenSession {
@@ -10,6 +10,7 @@ pub struct OpenSession {
     pub messages: Vec<Message>,
     pub details: SessionDetails,
     pub asks: Vec<Ask>,
+    pub waiting: Vec<WaitingMessage>,
     pub busy_since: Option<f64>,
     pub activity_since: f64,
     process_seen: HashMap<ProcessId, f64>,
@@ -29,11 +30,17 @@ impl OpenSession {
             messages,
             details,
             asks,
+            waiting: Vec::new(),
             activity_since: now,
             process_seen: HashMap::new(),
         };
         open.saw_processes(now);
         open
+    }
+
+    pub fn waiting_text(&self, id: WaitingId) -> Option<&str> {
+        let known = self.waiting.iter().find(|message| message.id == id);
+        known.map(|message| message.text.as_str())
     }
 
     pub fn is_busy(&self) -> bool {
@@ -165,6 +172,7 @@ impl OpenSession {
             }
             ServerEvent::AskOpened { ask, .. } => self.asks.push(ask),
             ServerEvent::AskClosed { ask, .. } => self.asks.retain(|known| known.id != ask),
+            ServerEvent::WaitingChanged { waiting, .. } => self.waiting = waiting,
             ServerEvent::ProcessUpdated { process, .. } => {
                 self.process_seen.insert(process.id, now);
                 let list = &mut self.details.processes;

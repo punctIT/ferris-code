@@ -1,8 +1,11 @@
 use std::io::{self, BufRead, Write};
+use std::net::TcpListener;
 use std::time::Duration;
 use std::{env, thread};
 
 use serde_json::{Value, json};
+
+use crate::fake::Reply;
 
 pub const KIND: &str = "RUST_CODE_FAKE_MCP";
 
@@ -41,6 +44,29 @@ fn serve(kind: &str) {
             return;
         }
     }
+}
+
+pub fn online(kind: &str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let port = listener.local_addr().expect("an address").port();
+    let mut server = FakeMcp::new(kind);
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let Ok(asked) = super::read(&stream) else {
+                continue;
+            };
+            let message = serde_json::from_str(&asked.body).unwrap_or_default();
+            let said = server.hear(&message).into_iter().next();
+            let reply = match said {
+                Some(said) => {
+                    Reply::status(200, &said.to_string()).header("content-type: application/json")
+                }
+                None => Reply::status(202, ""),
+            };
+            let _ = super::answer(&stream, &reply);
+        }
+    });
+    format!("http://127.0.0.1:{port}/mcp")
 }
 
 pub struct FakeMcp {

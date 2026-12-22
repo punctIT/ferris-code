@@ -7,25 +7,29 @@ use crate::ui::theme::color;
 use crate::ui::widgets;
 use crate::views::details::value_colored;
 
-const HEIGHT: f32 = 54.0;
+pub(in crate::views) const HEIGHT: f32 = 54.0;
 const INSET: f32 = 8.0;
 const MARK: f32 = 14.0;
 
-pub(super) enum Clicked {
+pub(in crate::views) enum Clicked {
     Open,
     Stop,
 }
 
-pub(super) struct Entry<'a> {
-    pub(super) title: (&'a str, FontId),
-    pub(super) detail: Option<(&'a str, FontId)>,
-    pub(super) status: (&'a str, Color32),
-    pub(super) can_stop: bool,
-    pub(super) hint: &'static str,
+pub(in crate::views) struct Entry<'a> {
+    pub(in crate::views) title: (&'a str, FontId),
+    pub(in crate::views) detail: Option<(&'a str, FontId)>,
+    pub(in crate::views) status: (&'a str, Color32),
+    pub(in crate::views) can_stop: bool,
+    pub(in crate::views) hint: &'static str,
 }
 
 impl Entry<'_> {
-    pub(super) fn show(self, ui: &mut Ui, mark: impl FnOnce(&Painter, Pos2)) -> Option<Clicked> {
+    pub(in crate::views) fn show(
+        self,
+        ui: &mut Ui,
+        mark: impl FnOnce(&Painter, Pos2),
+    ) -> Option<Clicked> {
         let size = Vec2::new(ui.available_width(), HEIGHT);
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
         let (title, title_font) = self.title;

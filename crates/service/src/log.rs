@@ -22,6 +22,12 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::SendPrompt { session, how, .. } => {
             format!("prompt in session {} for {}", session.0, how.model)
         }
+        ClientRequest::SendWaiting { session, .. } => {
+            format!("send a waiting message now in session {}", session.0)
+        }
+        ClientRequest::DropWaiting { session, .. } => {
+            format!("remove a waiting message from session {}", session.0)
+        }
         ClientRequest::Retry { session, how, .. } => {
             format!("try again in session {} with {}", session.0, how.model)
         }
@@ -44,13 +50,21 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::ForgetProviderKey(kind) => format!("remove the key of {kind:?}"),
         ClientRequest::TestProvider(kind) => format!("test provider {kind:?}"),
         ClientRequest::ReadUsage => "read usage".into(),
+        ClientRequest::ReadMcpServers(_) => "read MCP servers".into(),
+        ClientRequest::SaveMcpServer { .. } => "save an MCP server".into(),
+        ClientRequest::RemoveMcpServer(name) => format!("remove MCP server {name}"),
+        ClientRequest::SwitchMcpServer { name, on, .. } => {
+            let how = if *on { "on" } else { "off" };
+            format!("turn MCP server {name} {how}")
+        }
+        ClientRequest::StartMcpServer { name, .. } => format!("start MCP server {name}"),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::{ProviderKind, ProviderUpdate, SessionKind};
+    use common::{McpDraft, McpPlace, ProviderKind, ProviderUpdate, SessionKind};
 
     #[test]
     fn keys_and_messages_never_reach_the_log() {
@@ -67,5 +81,16 @@ mod tests {
             title: "my secret".into(),
         };
         assert_eq!(describe(&request), "new session, Chat");
+        let request = ClientRequest::SaveMcpServer {
+            folder: None,
+            draft: McpDraft {
+                instead_of: None,
+                name: "notes".into(),
+                place: McpPlace::Program("node --token secret".into()),
+                key: Some("secret".into()),
+                secrets: Vec::new(),
+            },
+        };
+        assert_eq!(describe(&request), "save an MCP server");
     }
 }

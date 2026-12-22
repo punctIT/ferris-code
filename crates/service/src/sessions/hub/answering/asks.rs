@@ -1,3 +1,4 @@
+use agent::web::Address;
 use common::{
     Activity, Ask, AskAbout, AskId, AskReply, AskedBy, Concern, Permission, ServerEvent, SessionId,
 };
@@ -90,16 +91,27 @@ impl Hub {
 
     fn always_allow(&mut self, id: SessionId, about: &AskAbout) {
         let AskAbout::Permission(Permission {
-            concern: Concern::RunsCommand,
-            target,
-            ..
+            concern, target, ..
         }) = about
         else {
             return;
         };
-        let workspace = self.session(id).and_then(|s| s.summary.workspace.clone());
-        if let Some(workspace) = workspace {
-            self.allowed.add(&workspace.folder, target);
+        let Some(folder) = self.folder_of(id) else {
+            return;
+        };
+        match concern {
+            Concern::RunsCommand => self.commands.add(&folder, target),
+            Concern::UsesServer => self.tools.add(&folder, target),
+            Concern::StartsServer => self.mcp.always_allow(&folder, target),
+            Concern::OpensSite => {
+                if let Ok(address) = Address::read(target) {
+                    self.sites.add(&folder, &address.site());
+                }
+            }
+            Concern::OutsideFolder
+            | Concern::MayHoldSecrets
+            | Concern::ChangesFiles
+            | Concern::OpensNearby => {}
         }
     }
 }

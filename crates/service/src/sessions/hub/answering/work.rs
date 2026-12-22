@@ -3,7 +3,7 @@ use std::sync::mpsc::Sender;
 
 use agent::provider::{Failure, Provider};
 use agent::subagent::{Errand, Helper};
-use agent::turn::{self, Host, Model, Outcome, Pace, Progress, Task};
+use agent::turn::{self, Host, Model, Outcome, Pace, Progress, Task, Words};
 use common::{AskAbout, AskReply, SessionId};
 use tokio::sync::{Notify, oneshot};
 use tokio::task::spawn_blocking;
@@ -49,6 +49,12 @@ impl Host for Desk {
         self.tell(|session, run| News::HelperWanted(session, run, errand, ready));
         desk.await.unwrap_or(Err(wording::NOT_STARTED.into()))
     }
+
+    async fn words(&self) -> Option<Words> {
+        let (heard, words) = oneshot::channel();
+        self.tell(|session, run| News::Listening(session, run, heard));
+        words.await.ok()
+    }
 }
 
 impl Helper for Desk {
@@ -81,7 +87,7 @@ pub async fn work(
     let ending = match ready.ok().flatten() {
         Some(ready) => {
             if let Some(message) = ready.completed {
-                desk.tell(|session, run| News::MessageCompleted(session, run, message));
+                desk.report(Progress::Completed(message));
             }
             task.history = ready.history;
             task.tools = ready.tools;

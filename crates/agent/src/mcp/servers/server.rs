@@ -8,7 +8,7 @@ use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
 use crate::mcp::connection::{Connection, LONGEST_START};
-use crate::mcp::definition::Definition;
+use crate::mcp::definition::{Definition, Place};
 use crate::mcp::line::Problem;
 use crate::mcp::servers::{Allowance, Around};
 use crate::mcp::tool::{Answer, ServedTool};
@@ -67,7 +67,10 @@ impl Server {
     }
 
     pub fn allowance(&self) -> Allowance {
-        let known = *self.allowance.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = *self
+            .allowance
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if known == Allowance::Wanted && self.allowed_for_now.load(Ordering::Relaxed) {
             Allowance::Given
         } else {
@@ -76,7 +79,10 @@ impl Server {
     }
 
     pub(super) fn set_allowance(&self, allowance: Allowance) {
-        *self.allowance.lock().unwrap_or_else(PoisonError::into_inner) = allowance;
+        *self
+            .allowance
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = allowance;
         if self.allowance() != Allowance::Given {
             self.stop();
         }
@@ -91,7 +97,9 @@ impl Server {
     }
 
     pub fn has_to_ask(&self) -> bool {
-        self.allowance() == Allowance::Wanted && !self.refused_for_now.load(Ordering::Relaxed)
+        let refused = self.refused_for_now.load(Ordering::Relaxed);
+        let can_start = !matches!(self.definition.place, Place::Wrong(_));
+        self.allowance() == Allowance::Wanted && can_start && !refused
     }
 
     pub fn start(self: &Arc<Self>) {

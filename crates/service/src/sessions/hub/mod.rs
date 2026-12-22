@@ -5,20 +5,22 @@ mod managing;
 mod publishing;
 mod requests;
 mod saving;
+mod serving;
 mod spending;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use agent::provider::{ChatMessage, Failure, Provider, RemoteModel};
+use agent::provider::{Failure, Provider, RemoteModel};
 use agent::subagent::Errand;
-use agent::turn::{Pace, Progress};
+use agent::turn::{Pace, Progress, Words};
 use common::{Activity, AskAbout, Process, ProviderKind, ServerEvent, SessionId};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::oneshot;
 
-use crate::consent::{AllowedCommands, Trust};
+use crate::consent::{PerFolder, Trust};
+use crate::mcp::McpServers;
 use crate::providers::{Check, Providers, Usage};
 use crate::server::{ClientId, Input};
 use crate::sessions::Setup;
@@ -35,13 +37,14 @@ const LONG_TIME: Duration = Duration::from_secs(3600);
 pub enum News {
     Input(Input),
     Progress(SessionId, u64, Progress),
-    MessageCompleted(SessionId, u64, ChatMessage),
+    Listening(SessionId, u64, oneshot::Sender<Words>),
     Asked(SessionId, u64, AskAbout, Answered),
     HelperWanted(SessionId, u64, Errand, oneshot::Sender<Hired>),
     HelperBegan(SessionId, u64),
     Finished(SessionId, u64, Ending),
     ProcessChanged(SessionId, Process),
     Checked(ProviderKind, u64, Result<Vec<RemoteModel>, Failure>),
+    ServersChanged(Option<String>),
 }
 
 pub struct Hub {
@@ -51,7 +54,10 @@ pub struct Hub {
     archive: Archive,
     providers: Providers,
     trust: Trust,
-    allowed: AllowedCommands,
+    commands: PerFolder,
+    tools: PerFolder,
+    sites: PerFolder,
+    mcp: McpServers,
     usage: Usage,
     home: Option<PathBuf>,
     sessions: Vec<Session>,
@@ -59,6 +65,7 @@ pub struct Hub {
     tell: Sender<News>,
     runs: u64,
     asks: u64,
+    waited: u64,
 }
 
 impl Hub {
@@ -84,9 +91,12 @@ impl Hub {
             client,
             pace: setup.pace,
             archive,
-            providers: Providers::load(folder, setup.keys),
+            providers: Providers::load(folder, setup.keys.clone()),
             trust: Trust::load(folder),
-            allowed: AllowedCommands::load(folder),
+            commands: PerFolder::allowed_commands(folder),
+            tools: PerFolder::allowed_tools(folder),
+            sites: PerFolder::allowed_sites(folder),
+            mcp: McpServers::load(folder, setup.keys),
             usage: Usage::load(folder),
             home: setup.home,
             sessions,
@@ -94,6 +104,7 @@ impl Hub {
             tell,
             runs: 0,
             asks: 0,
+            waited: 0,
         })
     }
 
@@ -120,6 +131,7 @@ impl Hub {
         for session in &self.sessions {
             session.kit.commands.stop_all();
         }
+        self.mcp.stop_all();
         self.runtime.shutdown_background();
     }
 
@@ -128,6 +140,7 @@ impl Hub {
             .iter()
             .filter_map(|s| s.rest_at)
             .chain(self.providers.next_check())
+            .chain(self.mcp.next_rest())
             .min()
             .map_or(LONG_TIME, |at| at.saturating_duration_since(Instant::now()))
     }
@@ -148,6 +161,9 @@ impl Hub {
             self.start(checks);
             self.publish_providers();
         }
+        if self.mcp.next_rest().is_some_and(|at| at <= now) {
+            self.rest_servers(now);
+        }
     }
 
     fn handle(&mut self, news: News) {
@@ -164,9 +180,9 @@ impl Hub {
                     self.progress(id, progress);
                 }
             }
-            News::MessageCompleted(id, number, question) => {
+            News::Listening(id, number, heard) => {
                 if self.is_current(id, number) {
-                    self.message_completed(id, question);
+                    self.listening(id, heard);
                 }
             }
             News::Asked(id, number, about, answered) => {
@@ -196,6 +212,7 @@ impl Hub {
                     self.emit(To::Everyone, &updated);
                 }
             }
+            News::ServersChanged(folder) => self.publish_servers(&folder),
             News::Checked(kind, number, result) => {
                 if self.providers.checked(kind, number, result) {
                     self.publish_providers();

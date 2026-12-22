@@ -4,6 +4,7 @@ mod mode_picker;
 mod model_picker;
 mod suggestions;
 mod thinking;
+mod waiting;
 mod workspace_menu;
 
 use eframe::egui::{
@@ -19,6 +20,7 @@ use crate::state::suggestions::missing_words;
 use crate::ui::theme::{self, color};
 use crate::views::ViewContext;
 use crate::views::composer::footer::footer;
+pub use crate::views::composer::waiting::waiting;
 
 const TEXT: f32 = 15.0;
 
@@ -40,6 +42,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
     let entries = suggestions::entries(cx, focused, cursor);
     suggestions::keys(ui, cx, &entries);
     let placeholder = match opts.kind {
+        _ if opts.busy => "Tell the agent something while it works…",
         SessionKind::Code => "Describe what to build, fix or explain…",
         SessionKind::Chat => "Write a message…",
     };
@@ -78,7 +81,7 @@ fn input(ui: &mut Ui, cx: &mut ViewContext<'_>, id: Id, placeholder: &str, opts:
     } else {
         Modifiers::COMMAND
     };
-    if focused && ui.input_mut(|i| i.consume_key(send, Key::Enter)) && !opts.busy {
+    if focused && ui.input_mut(|i| i.consume_key(send, Key::Enter)) {
         cx.act(Action::Send);
     }
     let prompts = cx.store.prompts(cx.state.folder(cx.store));

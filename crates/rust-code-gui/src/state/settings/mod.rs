@@ -1,6 +1,10 @@
+mod mcp;
+
 use serde::{Deserialize, Serialize};
 
 use common::ProviderKind;
+
+pub use mcp::{McpForm, McpPage, McpRow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SettingsPage {
@@ -9,6 +13,7 @@ pub enum SettingsPage {
     Appearance,
     Providers,
     Usage,
+    McpServers,
     Agents,
     Skills,
     Shortcuts,
@@ -16,11 +21,12 @@ pub enum SettingsPage {
 }
 
 impl SettingsPage {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::General,
         Self::Appearance,
         Self::Providers,
         Self::Usage,
+        Self::McpServers,
         Self::Agents,
         Self::Skills,
         Self::Shortcuts,
@@ -33,6 +39,7 @@ impl SettingsPage {
             Self::Appearance => "Appearance",
             Self::Providers => "Providers",
             Self::Usage => "Usage",
+            Self::McpServers => "MCP servers",
             Self::Agents => "Agents",
             Self::Skills => "Skills",
             Self::Shortcuts => "Shortcuts",
@@ -50,6 +57,7 @@ pub struct SettingsState {
     pub open: bool,
     pub page: SettingsPage,
     pub editing: Option<ProviderKind>,
+    pub mcp: McpPage,
     pub key: String,
     pub url: String,
     pub show_key: bool,
@@ -58,6 +66,15 @@ pub struct SettingsState {
 }
 
 impl SettingsState {
+    pub fn is_inside(&self) -> bool {
+        self.editing.is_some() || self.mcp != McpPage::List
+    }
+
+    pub fn back(&mut self) {
+        self.edit(None, "");
+        self.mcp = McpPage::List;
+    }
+
     pub fn edit(&mut self, kind: Option<ProviderKind>, url: &str) {
         self.editing = kind;
         self.key.clear();

@@ -58,10 +58,7 @@ pub(super) fn changes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession)
         right_text(ui, x - 6.0, cy, &format!("+{added}"), color::green())
     });
     if list.is_empty() {
-        note(
-            ui,
-            "Edits the agent makes in this session will show up here.",
-        );
+        note(ui, "None");
         return;
     }
     ScrollArea::vertical()

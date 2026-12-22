@@ -34,7 +34,7 @@ regex = "1"
 rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
 similar = { version = "2.7", default-features = false, features = ["text"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "json", "system-proxy"] }
-tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["net", "rt-multi-thread", "sync", "time"] }
 toml = { version = "1.1", default-features = false, features = ["std", "serde", "parse", "display"] }
 eframe = "0.38"
 glam = "0.34"

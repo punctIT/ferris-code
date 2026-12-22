@@ -65,6 +65,7 @@ impl Hub {
                 messages: session.messages(),
                 details: session.details(self.providers.connected()),
                 asks: self.asks_of(id),
+                waiting: session.waiting(),
             };
             self.emit(To::Only(app), &opened);
         }

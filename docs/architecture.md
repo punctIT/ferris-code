@@ -5,6 +5,8 @@ keeps the sessions, the providers and the keys, and runs the agent. The **deskto
 (`crates/rust-code-gui`) shows it all. It is built with [egui](https://github.com/emilk/egui) through
 `eframe`, drawn with `wgpu`, and has no data of its own.
 
+To build it and to find where a change goes, see [Development](development.md).
+
 ## The idea in one minute
 
 egui redraws the window from scratch every frame. So the app keeps its data in one place, the views
@@ -144,6 +146,7 @@ crates/service/src/
 ├── log.rs          the lines in the log; messages and API keys never get there
 ├── sessions/       the sessions, explained below
 ├── providers/      which providers there are, how they are and what they used
+├── mcp/            the MCP servers of the user and of the projects
 ├── consent/        what the user agreed to
 ├── project/        what can be read from the user's folder
 └── storage/        how things are kept on this computer
@@ -158,7 +161,12 @@ crates/service/src/
 | `providers/saved.rs`     | What is in `providers.toml`                                                  |
 | `providers/usage.rs`     | What was used in the last 7 days and the newest limits, in `usage.toml`      |
 | `consent/folders.rs`     | Which folders the user trusts, in `trusted.toml`                             |
-| `consent/commands.rs`    | Which commands are always allowed in each folder, in `allowed-commands.toml` |
+| `consent/per_folder.rs`  | What is always allowed in each folder: commands, sites, MCP servers and their tools, in a file for each |
+| `mcp/mod.rs`             | Keeps the running servers of each folder and stops those nobody uses         |
+| `mcp/own.rs`             | The servers the user added, in `mcp-servers.toml`, and their secrets         |
+| `mcp/draft.rs`           | Turns what was written in Settings into a server, or says what is wrong      |
+| `mcp/choices.rs`         | Which servers are on, and which of a project may start                       |
+| `mcp/shown.rs`           | What the apps see of a server                                                |
 | `project/files.rs`       | Reads a file for the preview, never outside the folder of the session        |
 | `project/branches.rs`    | Reads the branches of a folder from its `.git` files, without running git    |
 | `storage/keys.rs`        | API keys, in the credential store of the system                              |
@@ -181,10 +189,18 @@ methods spread by subject:
 | `hub/publishing.rs` | Sends events to one app, to the others or to all                            |
 | `hub/managing.rs`   | Open, create, rename, pin, delete                                           |
 | `hub/lookups.rs`    | Reads a folder, a file or the skills and agents on another thread and answers the app |
-| `hub/answering/`    | One answer: `mod.rs` starts it, `preparation.rs` gathers what the model needs, `work.rs` runs the agent, `progress.rs` writes down what it reports, `blocks.rs` changes a message, `asks.rs` handles questions, `helpers.rs` keeps the agents it sends, `ending.rs` closes it |
+| `hub/answering/`    | One answer: `mod.rs` starts it, `preparation.rs` gathers what the model needs, `work.rs` runs the agent, `progress.rs` writes down what it reports, `blocks.rs` changes a message, `asks.rs` handles questions, `helpers.rs` keeps the agents it sends, `waiting.rs` keeps what the user writes meanwhile, `ending.rs` closes it |
 | `hub/changing.rs`   | Changes the mode while the agent works, stops a process, undoes changes     |
 | `hub/spending.rs`   | Counts what an answer used, for the session and for the provider            |
+| `hub/serving.rs`    | Adds, changes, switches and starts MCP servers                              |
 | `hub/saving.rs`     | Writes a message down, and says so when that fails                          |
+
+**Messages sent while the agent works.** A `SendPrompt` for a session that is busy goes in its line (`Session::waiting`), and
+the apps get the whole line with `WaitingChanged`. Before each step the agent asks `Host::words` for the next message
+(`turn/listen.rs`). The hub then closes the answer so far, adds the message to the conversation and starts a new answer
+in the same run, so changes made after it are counted, and undone, with that message. What still waits when the answer ends
+starts the next one. `SendWaiting` stops the run and answers that message first. After a stop or a failure the line stays as
+it is. It isn't saved on disk.
 
 **Trusted folders.** The app starts with no folder. When the user picks one, `ReadFolder` answers with a
 `FolderAccess`: `Trusted` comes with its branches, `Untrusted` with nothing, because nothing in it is read
@@ -214,25 +230,33 @@ each model. Providers refill their limits little by little, so `Limit::after` wo
 left then.
 
 **Keys.** They go from the app to the service once, and from there into the credential store. The app only ever gets a
-masked hint back.
+masked hint back. The variables and headers of an MCP server are kept the same way, and the app gets only their names.
+
+**MCP servers.** `mcp/` decides which servers a folder has: those in its `.mcp.json`, if the folder is trusted, then those of the
+user. A server of a project starts only after a yes for exactly that definition, kept as a fingerprint in
+`allowed-servers.toml`, so a change to the file asks again. The servers of a folder run once, whatever number of sessions use them, and
+stop after 30 minutes without an answer. When something changes, `News::ServersChanged` makes the hub send `McpServers` to all
+apps. The app asks for the list with `ReadMcpServers` whenever the folder on the screen changes, and keeps one for each folder.
 
 ## The agent
 
 | Module         | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
-| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, one file for each kind of tool, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `guard.rs` stops a model that goes in circles |
+| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, one file for each kind of tool, `listen.rs` reads what the user wrote meanwhile, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `guard.rs` stops a model that goes in circles |
 | `provider/`    | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq.rs` for what is different at Groq, `responses/` for OpenAI, `claude/` for Anthropic, through its SDK, and `gemini/` for Google. `http.rs` sends and listens, `events.rs` cuts a stream into events, `problem.rs` reads what a provider says when it refuses. `endpoint.rs` has addresses and keys, `limits.rs` reads the limits in the headers, `failure.rs` names what can go wrong |
 | `tools/`       | What the model can do, one file for each tool. `kit.rs` holds what the tools of a session share, `role.rs` says who may use which, `allowed.rs` is the set of tools an agent gets |
 | `subagent/`    | Agents sent by the main one: `own/` finds the ones the user wrote, `crew.rs` knows all of them and writes their instructions, `dispatch.rs` runs them, `report.rs` writes what the main agent reads |
 | `files/`       | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal.rs` can undo it |
 | `commands/`    | Running commands: `shell.rs` picks the shell, `family.rs` holds everything a command started, `transcript.rs` keeps what it printed, `running.rs` is one command |
 | `workspace/`   | `boundary.rs` decides what is inside the folder, `secrets.rs` which files may hold secrets |
+| `mcp/`         | MCP servers: `definition/` reads `.mcp.json`, `line/` carries messages to a program or an address, `connection.rs` greets the server and asks for its tools, `tool/` makes them look like ours, `servers/` starts them, watches them and says how they are |
+| `web/`         | Web pages: `address.rs` says what is an address and which site it belongs to, `network.rs` keeps public names out of private networks, `visit.rs` opens a page and follows it when it moved, `html/` turns it into text, `page.rs` splits that into lines, `shelf.rs` keeps the last pages of an answer |
 | `permission/`  | The mode, what the user already agreed to, and what still needs a question        |
 | `skills/`      | Finds skills, fills in their arguments, writes the list the model sees           |
 | `rules/`       | Reads `AGENTS.md` and the other rule files                                       |
 | `markdown/`    | What skills, agents and rules share: front matter, reading files from the project or from home (`shelf.rs`), the lists the model sees (`catalog.rs`), cutting a text that is too long |
 | `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window.rs` leaves out what doesn't, `notes.rs` asks for a summary and reads it |
-| `fake/`        | A small web server that plays the model in tests, behind the `fake-model` feature |
+| `fake/`        | A small web server that plays the model in tests, and a pretended MCP server, behind the `fake-model` feature |
 
 It knows nothing about windows, pipes or sessions: `turn::run` gets a `Task` and talks to a `Host`, which hears
 the `Progress` and answers questions.
@@ -270,9 +294,11 @@ Files that may hold secrets are asked for one by one, and `search` skips them an
    instead.
 3. Outside the folder, ask.
 4. A file that may hold secrets, ask, even inside the folder and in every mode.
-5. A command the user always allows, go on. Only exactly the same text counts, so allowing `cargo test` doesn't allow
-   `cargo test && something else`.
-6. Otherwise the mode decides: edits are asked for or accepted, commands are always asked for.
+5. A tool of an MCP server: ask, unless the user always allows that tool here. In plan mode only those that say they just
+   look are offered.
+6. A command the user always allows, go on. Only exactly the same text counts, so allowing `npm test` doesn't allow
+   `npm test && something else`.
+7. Otherwise the mode decides: edits are asked for or accepted, commands are always asked for.
 
 The mode is shared with the running turn, so a change counts from the next step.
 
@@ -364,6 +390,28 @@ service to know who was asked for. A path such as `@src/main.rs` is not a name. 
 see the conversation. The list of agents that opens after `@` comes from the service too (`PromptsRead`), built-in ones
 included.
 
+**Web pages.** `read_web_page` is a tool that looks, so plan mode and the *Explore* agent have it. `turn/step/web.rs` asks about the
+site, then `visit` opens the page: only `http` and `https`, no address with a password in it, at most 4 MB and 30 seconds, and
+without cookies. It follows a page that moved only within its site or to one that is already allowed; anything else comes back
+as `Answer::Moved` and is asked about. Going from `https` to `http`, or from a public site into a private network, always counts
+as another site. `Guard` looks up the names: when a public one leads to a private address, the page isn't opened, so a site
+can't use the agent to reach your router. What is near is asked about as such, and only for the session.
+
+`html/` is small and our own: `tokens.rs` cuts the page into tags and text, `writer.rs` writes it down as Markdown, and `mod.rs`
+leaves out menus, scripts and what is hidden, then keeps the main part when the page says which one that is. Broken HTML never
+fails, it only reads worse. Everything goes through once, so a page can't be made to take long. The model is told that the text comes from
+the site, and gets as much of it as fits, with the line to go on from; that part comes from the `Shelf`, without a second visit.
+
+**MCP servers.** `Servers` gets the definitions from the service and starts them when an answer begins; `turn/connect.rs` waits for
+them 20 seconds at most, shows a card for each new one and asks about those of a project. After that the answer
+goes on without the slow ones, and their tools come with a later step. `connection.rs` first tries the newest version of the protocol, which has no
+greeting, and falls back to the older one with `initialize`. A program is started without a window and in the same job as
+everything else, and its last words are kept, to say why it stopped.
+
+Their tools are named `mcp__server__tool`. Descriptions can be long, so `Offer` measures them against `Budget::served_bytes`: when
+they fit, the model gets each tool; when they don't, it gets `find_mcp_tools` and `use_mcp_tool` instead, and looks for what it
+needs. What a server says about its own tools is a hint: `only_reads` lets a tool into plan mode, but never skips a question.
+
 **Rules.** `Rules::find` takes the first of `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`, adds `CLAUDE.local.md` and
 `.claude/rules/`, and puts the user's own rules first. Rules with `paths` are only named, and the model reads them when
 it gets to those files. `@file` brings in another file, only from inside the folder and never one with secrets.
@@ -418,7 +466,7 @@ the window:
 | `reply.rs`     | The answer to a question of the agent, until it is sent              |
 | `notices.rs`   | The answers to announce                                             |
 | `preview.rs`, `panels.rs` | Open tabs; side panels and their sizes                    |
-| `settings.rs`, `saved.rs` | Settings and preferences; what is remembered between runs |
+| `settings/`, `saved.rs` | Settings and preferences, `mcp.rs` is the form for a server; what is remembered between runs |
 
 A card for a permission or a question takes the keyboard, so `ReplyState` ignores keys for a moment after it opens:
 an Enter meant for a message must not become a yes.
@@ -432,8 +480,8 @@ an Enter meant for a message must not become a yes.
 | `session_menu.rs` | The menu of a session, from the list and from the title bar          |
 | `home/`         | New session screen: `backdrop.rs` and `beach.wgsl` paint the beach     |
 |                 | (it runs under the sidebar), `ferris.rs` is the crab                   |
-| `conversation/` | Messages, tool calls, task lists, notices; `plan_card.rs` is a plan, `agent_card.rs` shows the agents that were sent, `agent_bar.rs` takes the place of the composer in the conversation of one, `answer_text.rs` draws the Markdown of an answer, `changed_files.rs` offers to undo its changes |
-| `composer/`     | The text box and its menus: `attachments.rs`, `workspace_menu.rs`      |
+| `conversation/` | Messages, tool calls, task lists, notices; `plan_card.rs` is a plan, `agent_card.rs` shows the agents that were sent, `answer_text.rs` draws the Markdown of an answer, `busy_words.rs` has what is said next to Ferris while the agent works, `changed_files.rs` offers to undo its changes |
+| `composer/`     | The text box, the messages that wait above it (`waiting.rs`) and its menus: `attachments.rs`, `workspace_menu.rs` |
 |                 | (folder and branch), `mode_picker.rs`, `model_picker.rs`, `thinking.rs`, `suggestions.rs`; |
 |                 | `footer.rs` shares the row under the text between them, so a long name never covers its neighbour |
 | `requests/`     | The cards that take the place of the composer when the agent asks: `permission.rs`, `question.rs`, `plan.rs` |
@@ -441,11 +489,11 @@ an Enter meant for a message must not become a yes.
 | `connection.rs` | The connecting card and the “Service unavailable” notice                     |
 | `notices/`      | “Answer ready” and “Needs your answer”: `card.rs` is one card, `window.rs` shows them over     |
 |                 | other programs                                                         |
-| `details/`      | Panel with the environment, agents, processes and changed files; `entry.rs` is a row of the first two lists |
-| `preview/`      | Panel with changes, a file, a process or the conversation of an agent; `tabs.rs` switches between them |
+| `details/`      | Panel with the environment, agents, MCP servers, processes and changed files; `section.rs` is a list with a name that hides and shows it, `entry.rs` a row of the first three, `more.rs` the *Show more* under them |
+| `preview/`      | Panel with changes, a file, a process, the conversation of an agent or the list of all agents; `tabs.rs` switches between them |
 | `agents.rs`     | How the state of an agent looks and reads, used by `conversation`, `details` and `preview` |
 | `search/`       | Session search; `matching.rs` ranks the results                        |
-| `settings/`     | One file per page; `providers/` has its own list and detail screens, `prompts/` has the pages of skills and agents, `models.rs` the buttons that choose a model |
+| `settings/`     | One file per page; `providers/` and `mcp/` have their own list and detail screens, `prompts/` has the pages of skills and agents, `models.rs` the buttons that choose a model |
 | `output.rs`     | Diffs and terminal text, used by `conversation` and `preview`          |
 
 Dialogs over the beach look like frosted glass. egui can't blur what is behind a pane, so the beach does it: `Look::hush`
@@ -456,7 +504,7 @@ the list of actions.
 
 ### `ui`
 
-`theme/` (colours for the dark and light themes, fonts), `icons.rs`, `widgets/` (buttons, inputs, menus, shimmering placeholders), `text/` (Markdown,
+`theme/` (colours for the dark and light themes, fonts), `icons.rs`, `widgets/` (buttons, inputs, menus, shimmering placeholders, `fold.rs` for what opens and closes), `text/` (Markdown,
 syntax highlighting), `drawer.rs` (side panels that slide and resize), `floating_card.rs` (the detached cards the side panels are drawn on), `motion.rs` (open and close timing) and
 `frame_pacing.rs` (how often to redraw).
 
@@ -486,56 +534,6 @@ MascotState  ──▶  Act  ──▶  Pose  ──▶  Scene  ──▶  pixel
 with `unsafe` code; `unsupported.rs` is the fallback for other systems. `tray.rs`,
 `single_instance.rs`, `service_process.rs`, `overlay.rs` and `app_icon.rs` do what their names say.
 
-## How to…
+---
 
-**Add something the user can do.** Add a variant to `Action` in `state/action.rs`, run it in
-`app/actions.rs`, and push it from a view with `cx.act(...)`.
-
-**Show something that isn't built yet.** Never leave a button that does nothing. Push `Action::NotYet("its name")`: it opens
-the “Not implemented yet” dialog, with the crabs at work. Take it out when the real thing is there.
-
-**Add a tool for the agent.** Write `tools/<name>.rs` with a `NAME`, a `spec` and what it does, then add it to `specs`, to
-`Action`, `Look` or `Change`, and to `Action::read` in `tools/mod.rs`. If it touches a path, take it from the `Scene`: by
-then the boundary was checked. If it changes something, leave it out of `specs` in plan mode. Say in `tools/role.rs` whether
-helpers get it. Keep the description short, because it is sent with every request.
-
-**Add a `/` command to the app.** Add it to `AppCommand` in `state/suggestions/app_command.rs` and say in `app/commands.rs` which `Action`
-it stands for.
-
-**Add a settings page.** Add it to `SettingsPage` in `state/settings.rs`, write
-`views/settings/<page>.rs` with a `show` function, and connect it in `views/settings/mod.rs`.
-
-**Add or change a colour.** Edit the table in `ui/theme/palette.rs`: each row has a name, the dark value
-and the light value. Views read it with `color::<name>()`, which also follows the fade between themes.
-The beach has its own table at the top of `beach.wgsl`.
-
-**Add a menu.** Draw a button, pass its `Response` to `widgets::dropdown`, and fill it with
-`widgets::MenuRow`s.
-
-**Add a provider.** If its API looks like Groq's, add it to `KNOWN` in `providers/catalog.rs`, with a new
-`ProviderKind` in `crates/common/src/providers/model.rs`. For another kind of API, write a module next to
-`provider/chat_completions/` and add it to `Api`. The settings page and the model picker follow.
-Say which of its models think (`Thinking`), and how to turn it on and off.
-
-**Try the app without a key.** Point Ollama's address in Settings → Providers at any server with the
-same kind of API; `FakeModel` in `crates/agent/src/fake/` is one.
-
-**Remember another setting.** If it is in `Prefs`, it is already saved. Otherwise add it to `Saved` in
-`state/saved.rs`, in both `of` and `restore`.
-
-**Add an animation.** Write a function in the right file under `mascot/animation/acts/`, then add the
-act to `Act`, `length`, `at` and `for_state` in `acts/mod.rs`. Each state has exactly `PER_STATE` acts.
-
-**Add an object for Ferris to hold.** Add it to `PropKind` in `mascot/animation/pose.rs`, build it in
-`mascot/model/props/catalog.rs` (or `festive.rs`, for the announcements), and connect it in `props/mod.rs`.
-
-**Support another system.** Write a file next to `platform/windows.rs` with the same functions, and
-select it in `platform/mod.rs`.
-
-## Conventions
-
-- The code has no comments. Names should say what a thing does; what they can't say goes in this file.
-- `mod.rs` holds the entry point of a module. Helpers go in files next to it.
-- Items are private by default, `pub(super)` when a neighbour needs them.
-- Imports come in four groups: `std`, external crates, `common`, `crate`.
-- Tests sit at the end of the file they test, or in `tests.rs` next to it when there are many.
+[All pages](README.md)

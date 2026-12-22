@@ -3,8 +3,8 @@ mod open_session;
 use std::collections::HashMap;
 
 use common::{
-    Activity, FileView, FolderInfo, ModelInfo, Prompts, ProviderInfo, ProviderKind, ProviderUsage,
-    ServerEvent, SessionId, SessionKind, SessionSummary,
+    Activity, FileView, FolderInfo, McpServer, ModelInfo, Prompts, ProviderInfo, ProviderKind,
+    ProviderUsage, ServerEvent, SessionId, SessionKind, SessionSummary,
 };
 
 pub use open_session::OpenSession;
@@ -45,6 +45,7 @@ pub struct Store {
     pub error: Option<String>,
     pub files: HashMap<(SessionId, String), FileView>,
     prompts: HashMap<Option<String>, Prompts>,
+    servers: HashMap<Option<String>, Vec<McpServer>>,
 }
 
 static NO_PROMPTS: Prompts = Prompts {
@@ -62,6 +63,8 @@ pub enum Applied {
     AnswerReady(SessionId),
     AnswerNeeded(SessionId),
     SessionDeleted(SessionId),
+    McpServerSaved(String),
+    McpServerRefused(String),
     Refused,
 }
 
@@ -90,6 +93,7 @@ impl Store {
         for open in self.open.iter_mut().chain(&mut self.agent) {
             open.lose_service(now);
         }
+        self.servers.clear();
     }
 
     pub fn session(&self, id: SessionId) -> Option<&SessionSummary> {
@@ -119,6 +123,11 @@ impl Store {
     pub fn prompts(&self, folder: Option<&str>) -> &Prompts {
         let known = self.prompts.get(&folder.map(str::to_owned));
         known.unwrap_or(&NO_PROMPTS)
+    }
+
+    pub fn servers(&self, folder: Option<&str>) -> &[McpServer] {
+        let known = self.servers.get(&folder.map(str::to_owned));
+        known.map_or(&[], Vec::as_slice)
     }
 
     pub fn open_id(&self) -> Option<SessionId> {
@@ -182,12 +191,15 @@ impl Store {
                 messages,
                 details,
                 asks,
+                waiting,
             } => {
                 let place = match summary.parent {
                     Some(_) => &mut self.agent,
                     None => &mut self.open,
                 };
-                *place = Some(OpenSession::new(summary, messages, details, asks, now));
+                let mut opened = OpenSession::new(summary, messages, details, asks, now);
+                opened.waiting = waiting;
+                *place = Some(opened);
             }
             ServerEvent::ActivityChanged { session, activity } => {
                 return self.activity_changed(session, activity, now);
@@ -195,6 +207,11 @@ impl Store {
             ServerEvent::PromptsRead { folder, prompts } => {
                 self.prompts.insert(folder, prompts);
             }
+            ServerEvent::McpServers { folder, servers } => {
+                self.servers.insert(folder, servers);
+            }
+            ServerEvent::McpServerSaved(name) => return Applied::McpServerSaved(name),
+            ServerEvent::McpServerRefused(why) => return Applied::McpServerRefused(why),
             ServerEvent::FileRead { session, file } => {
                 self.files.insert((session, file.path.clone()), file);
             }
@@ -219,6 +236,7 @@ impl Store {
             | ServerEvent::TextDelta { session, .. }
             | ServerEvent::AskOpened { session, .. }
             | ServerEvent::AskClosed { session, .. }
+            | ServerEvent::WaitingChanged { session, .. }
             | ServerEvent::ProcessUpdated { session, .. } => {
                 if let Some(open) = self.open_mut(session) {
                     open.hear(ev, now);
@@ -249,7 +267,7 @@ mod tests {
     use super::*;
     use common::{
         Ask, AskAbout, AskId, Block, FileChange, Message, MessageId, Process, ProcessId, Question,
-        Role, SessionDetails, Subagent, SubagentKind, SubagentState,
+        Role, SessionDetails, Subagent, SubagentKind, SubagentState, WaitingId, WaitingMessage,
     };
 
     fn summary(id: u64) -> SessionSummary {
@@ -273,6 +291,7 @@ mod tests {
                 messages: vec![],
                 details: SessionDetails::default(),
                 asks: vec![],
+                waiting: vec![],
             },
             0.0,
         );
@@ -326,6 +345,7 @@ mod tests {
                 ..Default::default()
             },
             asks: vec![],
+            waiting: vec![],
         };
         store.apply(opened, 1.0);
         store.lose_service(4.0);
@@ -345,6 +365,7 @@ mod tests {
                 messages: vec![],
                 details: SessionDetails::default(),
                 asks: vec![],
+                waiting: vec![],
             },
             0.0,
         );
@@ -419,6 +440,7 @@ mod tests {
             messages: vec![],
             details: SessionDetails::default(),
             asks: vec![],
+            waiting: vec![],
         };
         store.apply(event, 0.0);
         assert_eq!(store.open_id(), Some(SessionId(1)));
@@ -478,8 +500,27 @@ mod tests {
             messages: vec![],
             details: SessionDetails::default(),
             asks,
+            waiting: vec![],
         };
         store.apply(event, 0.0);
+    }
+
+    #[test]
+    fn messages_wait_until_the_agent_reads_them() {
+        let mut store = Store::default();
+        opened(&mut store, vec![]);
+        let waiting = vec![WaitingMessage {
+            id: WaitingId(4),
+            text: "Be brief".into(),
+        }];
+        let session = SessionId(1);
+        store.apply(ServerEvent::WaitingChanged { session, waiting }, 0.0);
+        let open = store.open.as_ref().unwrap();
+        assert_eq!(open.waiting_text(WaitingId(4)), Some("Be brief"));
+        assert_eq!(open.waiting_text(WaitingId(5)), None);
+        let waiting = vec![];
+        store.apply(ServerEvent::WaitingChanged { session, waiting }, 0.0);
+        assert!(store.open.as_ref().unwrap().waiting.is_empty());
     }
 
     #[test]

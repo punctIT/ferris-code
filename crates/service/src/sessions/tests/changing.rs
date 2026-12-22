@@ -57,7 +57,7 @@ impl Work {
         });
     }
 
-    fn reply(&self, reply: AskReply) -> Concern {
+    pub(super) fn reply(&self, reply: AskReply) -> Concern {
         let ask = self.app.wait_for_ask();
         let common::AskAbout::Permission(permission) = &ask.about else {
             panic!("it is not a question");

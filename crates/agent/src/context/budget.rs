@@ -27,7 +27,7 @@ impl Budget {
     }
 
     pub fn served_bytes(self) -> usize {
-        (self.most as usize / 2).clamp(1500, 80_000)
+        (self.most as usize / 2).clamp(600, 80_000)
     }
 
     pub(super) fn halved(self) -> Self {

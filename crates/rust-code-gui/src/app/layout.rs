@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align2, CentralPanel, Id, RichText, UiBuilder, vec2};
+use eframe::egui::{self, Align2, CentralPanel, Id, Rect, RichText, UiBuilder, vec2};
 
 use common::SessionKind;
 
@@ -7,7 +7,7 @@ use crate::app::panels::{Fit, Openness, Panels, details_shown};
 use crate::app::window::window_edges;
 use crate::state::View;
 use crate::state::panels::{DETAILS, PREVIEW, PanelSize, SIDEBAR};
-use crate::ui::drawer::{self, Drawer, Edge, Handle, Padding};
+use crate::ui::drawer::{self, Drawer, Edge, Handle, Padding, Pull};
 use crate::ui::floating_card::{AROUND, FloatingCard};
 use crate::ui::motion;
 use crate::ui::theme::{self, color};
@@ -154,17 +154,20 @@ impl RustCodeApp {
             }
         });
 
-        if open.sidebar >= 1.0 {
-            let handle = handle("Resize the sidebar", Edge::Left, &SIDEBAR, panels.sidebar);
-            resize(ui, &sidebar_card, &handle, &mut cx.state.sidebar.width);
+        let grip = handle("Resize the sidebar", Edge::Left, &SIDEBAR, panels.sidebar);
+        if let Some(pull) = resize(ui, whole, &grip, panels.sidebar, open.sidebar) {
+            cx.state.sidebar.width = pull.width;
+            cx.state.sidebar.open = pull.open;
         }
-        if open.details >= 1.0 {
-            let handle = handle("Resize the details", Edge::Right, &DETAILS, panels.details);
-            resize(ui, &details_card, &handle, &mut cx.state.details.width);
+        let grip = handle("Resize the details", Edge::Right, &DETAILS, panels.details);
+        if let Some(pull) = resize(ui, beside, &grip, panels.details, open.details) {
+            cx.state.details.width = pull.width;
+            cx.state.details.open = pull.open;
         }
-        if open.preview >= 1.0 {
-            let handle = handle("Resize the preview", Edge::Right, &PREVIEW, panels.preview);
-            resize(ui, &preview_card, &handle, &mut cx.state.preview.width);
+        let grip = handle("Resize the preview", Edge::Right, &PREVIEW, panels.preview);
+        if let Some(pull) = resize(ui, below, &grip, panels.preview, open.preview) {
+            cx.state.preview.width = pull.width;
+            cx.state.preview.open = pull.open;
         }
 
         settings::show(ctx, &mut cx);
@@ -179,6 +182,7 @@ impl RustCodeApp {
 
         self.handle(ctx, actions);
         self.open_the_shown_agent();
+        self.read_servers_of_a_new_folder();
     }
 }
 
@@ -191,10 +195,13 @@ fn handle(label: &'static str, edge: Edge, size: &PanelSize, fit: Fit) -> Handle
     }
 }
 
-fn resize(ui: &mut egui::Ui, card: &FloatingCard, handle: &Handle, width: &mut f32) {
-    if let Some(wanted) = handle.show(ui, card.straight_part()) {
-        *width = wanted;
+fn resize(ui: &mut egui::Ui, room: Rect, handle: &Handle, fit: Fit, open: f32) -> Option<Pull> {
+    let is_open = open >= 1.0;
+    if !is_open && !handle.is_held(ui) {
+        return None;
     }
+    let card = FloatingCard::new(handle.edge, room, fit.width, fit.width);
+    handle.show(ui, card.straight_part(), is_open)
 }
 
 fn error_toast(ctx: &egui::Context, error: Option<&str>) -> f32 {

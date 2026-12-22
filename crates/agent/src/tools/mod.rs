@@ -9,6 +9,7 @@ mod kit;
 mod list_files;
 mod propose_plan;
 mod read_file;
+mod read_web_page;
 mod role;
 mod run_command;
 mod search;
@@ -19,6 +20,7 @@ mod use_skill;
 mod write_file;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
 use common::{Question, Task, ToolKind, ToolOutput};
@@ -37,12 +39,14 @@ use crate::tools::list_files::ListFiles;
 use crate::tools::read_file::ReadFile;
 use crate::tools::search::Search;
 use crate::tools::use_mcp_tool::UseMcpTool;
+use crate::web::Shelf;
 use crate::workspace::Boundary;
 pub use allowed::Allowed;
 pub use change::Change;
 pub use check_command::CheckCommand;
 pub use kit::Kit;
 pub use propose_plan::{NAME as PROPOSE_PLAN, title as plan_title};
+pub use read_web_page::ReadWebPage;
 pub use role::Role;
 pub use run_command::{RunCommand, in_one_line};
 pub use spawn_agent::{Errand, NAME as SPAWN_AGENT, SpawnAgent};
@@ -56,7 +60,8 @@ pub struct Toolbox {
     pub boundary: Arc<Boundary>,
     pub skills: Arc<Skills>,
     pub kit: Kit,
-    pub turn: u64,
+    pub shelf: Arc<Shelf>,
+    turn: Arc<AtomicU64>,
     pub servers: Arc<Servers>,
     role: Role,
     budget: Budget,
@@ -68,7 +73,8 @@ impl Toolbox {
             boundary: Arc::new(boundary),
             skills,
             kit,
-            turn,
+            shelf: Arc::default(),
+            turn: Arc::new(AtomicU64::new(turn)),
             servers: Arc::default(),
             role: Role::Alone,
             budget: Budget::new(None, None),
@@ -94,11 +100,20 @@ impl Toolbox {
                 seen: Arc::default(),
                 ..self.kit.clone()
             },
-            turn: self.turn,
+            shelf: Arc::default(),
+            turn: self.turn.clone(),
             servers: self.servers.clone(),
             role: Role::Helper(allowed),
             budget,
         }
+    }
+
+    pub(crate) fn turn(&self) -> u64 {
+        self.turn.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn now_in_turn(&self, turn: u64) {
+        self.turn.store(turn, Ordering::Relaxed);
     }
 
     pub(crate) fn crew(&self) -> Option<&Crew> {
@@ -131,7 +146,12 @@ impl Toolbox {
     pub fn specs(&self) -> Vec<ToolSpec> {
         let only_plans = self.kit.permissions.only_plans();
         let talks = self.role.talks_to_the_user();
-        let mut specs = vec![list_files::spec(), search::spec(), read_file::spec()];
+        let mut specs = vec![
+            list_files::spec(),
+            search::spec(),
+            read_file::spec(),
+            read_web_page::spec(),
+        ];
         if talks {
             specs.extend([update_tasks::spec(), ask_user::spec()]);
         }
@@ -194,6 +214,7 @@ impl Toolbox {
 #[derive(Debug, PartialEq)]
 pub enum Action {
     Look(Look),
+    OpenPage(ReadWebPage),
     Change(Change),
     Run(RunCommand),
     Check(CheckCommand),
@@ -218,6 +239,7 @@ impl Action {
             list_files::NAME => Ok(Self::Look(Look::List(input(call)?))),
             search::NAME => Ok(Self::Look(Look::Search(input(call)?))),
             read_file::NAME => Ok(Self::Look(Look::Read(input(call)?))),
+            read_web_page::NAME => input(call).map(Self::OpenPage),
             edit_file::NAME => Ok(Self::Change(Change::Edit(input(call)?))),
             write_file::NAME => Ok(Self::Change(Change::Write(input(call)?))),
             run_command::NAME => input::<RunCommand>(call)?.checked().map(Self::Run),

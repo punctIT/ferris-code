@@ -34,9 +34,7 @@ impl Line {
             Place::Program { command, args, env } => {
                 Program::start(command, args, env, folder).map(Self::Program)
             }
-            Place::Address { url, headers } => {
-                Address::new(url, headers, http).map(Self::Address)
-            }
+            Place::Address { url, headers } => Address::new(url, headers, http).map(Self::Address),
             Place::Wrong(why) => Err(Problem::Other(why.clone())),
         }
     }

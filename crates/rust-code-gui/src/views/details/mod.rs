@@ -1,11 +1,14 @@
 mod agents;
 mod changes;
-mod entry;
+pub(super) mod entry;
+mod more;
 mod processes;
+mod section;
+mod servers;
 
-use eframe::egui::{Align2, Color32, Id, Painter, Pos2, Rect, Response, Sense, Ui, Vec2};
+use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Response, Ui, Vec2};
 
-use common::{SessionId, Spent};
+use common::Spent;
 
 use crate::state::store::OpenSession;
 use crate::state::{Action, SettingsPage};
@@ -16,9 +19,8 @@ use crate::views::ViewContext;
 use crate::views::details::agents::agents;
 use crate::views::details::changes::changes;
 use crate::views::details::processes::processes;
+use crate::views::details::servers::servers;
 use crate::views::settings::usage;
-
-const FIRST: usize = 6;
 
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let d = &open.details;
@@ -65,81 +67,9 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     }
 
     agents(ui, cx, open);
+    servers(ui, cx, open);
     processes(ui, cx, open);
     changes(ui, cx, open);
-}
-
-struct Section {
-    id: Id,
-    count: usize,
-}
-
-impl Section {
-    fn new(name: &str, session: SessionId, count: usize) -> Self {
-        Self {
-            id: Id::unique(("details-show-all", name, session.0)),
-            count,
-        }
-    }
-
-    fn all(&self, ui: &Ui) -> bool {
-        ui.data(|data| data.get_temp(self.id)).unwrap_or(false)
-    }
-
-    fn shown(&self, ui: &Ui) -> usize {
-        if self.all(ui) {
-            self.count
-        } else {
-            self.count.min(FIRST)
-        }
-    }
-
-    fn more(&self, ui: &mut Ui) {
-        if self.count <= FIRST {
-            return;
-        }
-        let all = self.all(ui);
-        let label = if all { "Show less" } else { "Show more" };
-        let row = widgets::row(ui, 36.0, label, |p, rect, _| {
-            let at = Pos2::new(rect.left() + 8.0, rect.center().y);
-            let font = theme::sans(13.5);
-            p.text(at, Align2::LEFT_CENTER, label, font, color::secondary());
-        });
-        if row.clicked() {
-            ui.data_mut(|data| data.insert_temp(self.id, !all));
-        }
-    }
-}
-
-fn section_header(ui: &mut Ui, title: &str, note: &str) {
-    ui.add_space(20.0);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
-    let p = ui.painter();
-    p.text(
-        Pos2::new(rect.left() + 8.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        title,
-        theme::medium(14.0),
-        color::text(),
-    );
-    p.text(
-        Pos2::new(rect.right() - 8.0, rect.center().y),
-        Align2::RIGHT_CENTER,
-        note,
-        theme::mono(12.5),
-        color::muted(),
-    );
-    ui.add_space(6.0);
-}
-
-fn empty(ui: &mut Ui, text: &str) {
-    let room = ui.available_width() - 16.0;
-    let font = theme::sans(13.0);
-    let text = (ui.painter()).layout(text.to_owned(), font, color::note(), room);
-    let size = Vec2::new(ui.available_width(), text.size().y + 4.0);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    let at = rect.min + Vec2::new(8.0, 2.0);
-    ui.painter().galley(at, text, color::note());
 }
 
 pub fn duration(secs: u64) -> String {

@@ -23,8 +23,7 @@ const BIGGEST_ANSWER: usize = 16 * 1024 * 1024;
 const JUST_TOLD: Duration = Duration::from_secs(20);
 const SESSION: &str = "mcp-session-id";
 const VERSION: &str = "mcp-protocol-version";
-const UNSAFE: &str =
-    "The address has to start with https:// so that nobody else can read the key.";
+const UNSAFE: &str = "The address has to start with https:// so that nobody else can read the key.";
 const NOT_AN_ADDRESS: &str = "The address has to start with https://";
 const TOO_BIG: &str = "Its answer is too big.";
 const NO_ANSWER: &str = "It closed the connection before it answered.";
@@ -48,11 +47,7 @@ struct Talk {
 }
 
 impl Address {
-    pub fn new(
-        url: &str,
-        written: &BTreeMap<String, Key>,
-        http: &Client,
-    ) -> Result<Self, Problem> {
+    pub fn new(url: &str, written: &BTreeMap<String, Key>, http: &Client) -> Result<Self, Problem> {
         let other = |why: &str| Problem::Other(why.into());
         let url = Url::parse(url.trim()).map_err(|_| other(NOT_AN_ADDRESS))?;
         let secret = !written.is_empty() || !url.username().is_empty();

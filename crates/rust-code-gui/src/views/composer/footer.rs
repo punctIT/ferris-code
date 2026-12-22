@@ -169,15 +169,16 @@ fn send_button(ui: &mut Ui, cx: &mut ViewContext<'_>, busy: bool) {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
     let online = cx.store.online();
     let empty = cx.state.composer.is_empty() || !online;
-    let label = if busy {
+    let stops = busy && empty;
+    let label = if stops {
         "Stop (Esc)"
     } else if online {
         "Send (Enter)"
     } else {
         "Service unavailable"
     };
-    resp.widget_info(|| WidgetInfo::labeled(Role::Button, busy || !empty, label));
-    let fill = if busy || !empty {
+    resp.widget_info(|| WidgetInfo::labeled(Role::Button, stops || !empty, label));
+    let fill = if stops || !empty {
         if resp.hovered() {
             color::accent_hover()
         } else {
@@ -187,7 +188,7 @@ fn send_button(ui: &mut Ui, cx: &mut ViewContext<'_>, busy: bool) {
         color::accent().gamma_multiply(0.45)
     };
     ui.painter().rect_filled(rect, 9, fill);
-    let icon = if busy { Icon::Stop } else { Icon::ArrowUp };
+    let icon = if stops { Icon::Stop } else { Icon::ArrowUp };
     icons::paint(
         ui.painter(),
         Rect::from_center_size(rect.center(), Vec2::splat(17.0)),
@@ -198,7 +199,7 @@ fn send_button(ui: &mut Ui, cx: &mut ViewContext<'_>, busy: bool) {
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text(label);
     if resp.clicked() {
-        cx.act(if busy {
+        cx.act(if stops {
             Action::Interrupt
         } else {
             Action::Send

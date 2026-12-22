@@ -5,7 +5,7 @@ use crate::provider::{Failure, Provider};
 use crate::subagent::Errand;
 use crate::turn::patience::Patience;
 use crate::turn::step::card::Card;
-use crate::turn::{Host, Progress, Task};
+use crate::turn::{Host, Progress, Task, Words};
 
 const WHAT: &str = "what was said before";
 
@@ -26,6 +26,10 @@ impl<H: Host> Host for Quietly<'_, H> {
 
     async fn helper(&self, errand: &Errand) -> Result<Self::Helper, String> {
         self.0.helper(errand).await
+    }
+
+    async fn words(&self) -> Option<Words> {
+        self.0.words().await
     }
 }
 
