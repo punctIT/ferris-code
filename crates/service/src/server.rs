@@ -2,16 +2,22 @@ use std::io::{self, ErrorKind};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
-use common::ClientRequest;
-use common::pipe::{Listener, ListenerExt, Stream, TryClone};
-use common::wire::{self, Lines};
+use common::connection::pipe::{Listener, ListenerExt, Stream, TryClone};
+use common::connection::wire::{self, Lines};
+use common::{ClientRequest, ServerEvent};
 
 use crate::log;
-use crate::mock::{self, ClientId, Input};
 
-pub fn serve(listener: &Listener) {
-    let (inputs, queue) = mpsc::channel();
-    thread::spawn(move || mock::run(&queue));
+pub type ClientId = u64;
+
+pub enum Input {
+    Joined(ClientId, Sender<ServerEvent>),
+    Asked(ClientId, ClientRequest),
+    Left(ClientId),
+    Quit,
+}
+
+pub fn serve(listener: &Listener, inputs: &Sender<Input>) {
     for (id, stream) in (1..).zip(listener.incoming()) {
         let inputs = inputs.clone();
         match stream {
@@ -71,10 +77,18 @@ fn talk(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::io::{Read, Write};
+    use std::time::Duration;
+
+    use agent::fake::TestFolder;
+    use agent::turn::Pace;
+    use common::connection::pipe;
+    use common::{Activity, FolderAccess, FolderInfo, SessionKind, Welcome, Workspace};
+
     use super::*;
-    use common::{
-        Activity, Block, FolderInfo, PermissionMode, Role, ServerEvent, SessionKind, Welcome, pipe,
-    };
+    use crate::sessions::{self, Setup};
+    use crate::storage::MemoryKeys;
 
     struct App {
         stream: Stream,
@@ -83,6 +97,19 @@ mod tests {
     }
 
     impl App {
+        fn connect(name: &str) -> Self {
+            let stream = pipe::connect(name).unwrap();
+            let mut lines = wire::open(&stream).unwrap();
+            let ServerEvent::Welcome(welcome) = lines.read().unwrap() else {
+                panic!("the first event is the welcome");
+            };
+            Self {
+                stream,
+                lines,
+                welcome,
+            }
+        }
+
         fn ask(&mut self, request: &ClientRequest) {
             wire::write(&mut self.stream, request).unwrap();
         }
@@ -94,108 +121,142 @@ mod tests {
                 }
             }
         }
+
+        fn new_session(&mut self, title: &str) -> common::SessionId {
+            self.ask(&ClientRequest::NewSession {
+                kind: SessionKind::Chat,
+                workspace: None,
+                title: title.into(),
+            });
+            self.wait_for(|event| match event {
+                ServerEvent::SessionCreated(summary) => Some(summary.id),
+                _ => None,
+            })
+        }
     }
 
-    fn listen(test: &str) -> (Listener, String) {
-        let name = format!("rust-code-test-{}-{test}", std::process::id());
-        (pipe::listen(&name).unwrap(), name)
+    struct Service {
+        folder: TestFolder,
+        name: String,
+        inputs: Sender<Input>,
+        work: Option<thread::JoinHandle<()>>,
     }
 
-    fn start(test: &str) -> impl Fn() -> App {
-        let (listener, name) = listen(test);
-        thread::spawn(move || serve(&listener));
-        move || {
-            let stream = pipe::connect(&name).unwrap();
-            let mut lines = wire::open(&stream).unwrap();
-            let ServerEvent::Welcome(welcome) = lines.read().unwrap() else {
-                panic!("the first event is the welcome");
+    impl Service {
+        fn start(test: &str) -> Self {
+            let folder = TestFolder::new(&format!("server-{test}"));
+            let name = format!("rust-code-test-{}-{test}", std::process::id());
+            let listener = pipe::listen(&name).unwrap();
+            let (inputs, queue) = mpsc::channel();
+            let setup = Setup {
+                folder: Some(folder.path().join("data")),
+                home: None,
+                keys: Box::new(MemoryKeys::default()),
+                pace: Pace(Duration::from_millis(4)),
             };
-            App {
-                stream,
-                lines,
-                welcome,
+            let work = thread::spawn(move || sessions::run(queue, setup).unwrap());
+            let asked = inputs.clone();
+            thread::spawn(move || serve(&listener, &asked));
+            Self {
+                folder,
+                name,
+                inputs,
+                work: Some(work),
             }
+        }
+
+        fn app(&self) -> App {
+            App::connect(&self.name)
+        }
+    }
+
+    impl Drop for Service {
+        fn drop(&mut self) {
+            let _ = self.inputs.send(Input::Quit);
+            let _ = self.work.take().map(thread::JoinHandle::join);
         }
     }
 
     #[test]
     fn everything_the_app_shows_arrives_with_the_welcome() {
-        let app = start("welcome")();
-        let w = &app.welcome;
-        assert!(!w.sessions.is_empty() && !w.providers.is_empty());
-        assert!(w.models.iter().any(|m| m.id == w.default_model));
-        for model in &w.models {
-            assert!(w.providers.iter().any(|p| p.kind == model.provider));
-        }
-        for provider in &w.providers {
+        let service = Service::start("welcome");
+        let session = service.app().new_session("Hi");
+        let welcome = service.app().welcome;
+        assert_eq!(welcome.sessions.len(), 1);
+        assert_eq!(welcome.sessions[0].id, session);
+        assert!(!welcome.providers.is_empty());
+        for provider in &welcome.providers {
             assert!(!provider.name.is_empty() && !provider.default_url.is_empty());
         }
     }
 
     #[test]
-    fn a_new_session_gets_an_answer_and_the_other_app_sees_it() {
-        let connect = start("two-apps");
-        let (mut app, mut other) = (connect(), connect());
-        app.ask(&ClientRequest::NewSession {
-            kind: SessionKind::Chat,
-            workspace: None,
-            title: "Hi".into(),
-        });
-        let session = app.wait_for(|event| match event {
-            ServerEvent::SessionCreated(s) => Some(s.id),
-            _ => None,
-        });
+    fn only_the_app_that_asked_opens_the_new_session() {
+        let service = Service::start("two-apps");
+        let (mut app, mut other) = (service.app(), service.app());
+        let session = app.new_session("Hi");
         let seen = other.wait_for(|event| match event {
             ServerEvent::Sessions(list) => Some(list),
-            ServerEvent::SessionCreated(_) => panic!("only the app that asked opens it"),
+            ServerEvent::SessionCreated(_) => panic!("the other app didn't ask"),
             _ => None,
         });
-        assert_eq!(seen[0].id, session);
+        assert_eq!((seen[0].id, seen[0].activity), (session, Activity::Idle));
+    }
 
-        app.ask(&ClientRequest::SendPrompt {
-            session,
-            text: "Hello there".into(),
-            model: app.welcome.default_model.clone(),
-            mode: PermissionMode::default(),
-        });
-        let asked = app.wait_for(|event| match event {
-            ServerEvent::MessageStarted { message, .. } if message.role == Role::User => {
-                Some(message.blocks)
-            }
-            _ => None,
-        });
-        assert_eq!(asked, [Block::Text("Hello there".into())]);
-        app.wait_for(|event| matches!(event, ServerEvent::TextDelta { .. }).then_some(()));
-        app.ask(&ClientRequest::Interrupt(session));
+    fn answer(app: &mut App, request: &ClientRequest) -> FolderInfo {
+        app.ask(request);
         app.wait_for(|event| match event {
-            ServerEvent::ActivityChanged { activity, .. } => {
-                (activity == Activity::Idle).then_some(())
-            }
+            ServerEvent::FolderRead(info) => Some(info),
             _ => None,
-        });
+        })
     }
 
     #[test]
-    fn folders_come_with_their_branches() {
-        let mut app = start("folders")();
-        let mut read = |path: &str| -> FolderInfo {
-            app.ask(&ClientRequest::ReadFolder(path.into()));
-            app.wait_for(|event| match event {
-                ServerEvent::FolderRead(info) => Some(info),
-                _ => None,
-            })
+    fn a_folder_is_read_only_after_it_is_trusted() {
+        let service = Service::start("folders");
+        let project = service.folder.path().join("project");
+        fs::create_dir_all(project.join(".git/refs/heads")).unwrap();
+        fs::write(project.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(project.join(".git/refs/heads/menus"), "1").unwrap();
+        let path = project.to_string_lossy().into_owned();
+        let mut app = service.app();
+        let read = ClientRequest::ReadFolder(path.clone());
+        let before = answer(&mut app, &read);
+        assert_eq!(before.access, FolderAccess::Untrusted);
+        assert_eq!(before.repository, None);
+
+        let session = ClientRequest::NewSession {
+            kind: SessionKind::Code,
+            workspace: Some(Workspace {
+                folder: path.clone(),
+                branch: None,
+            }),
+            title: "Hi".into(),
         };
-        let sample = read("~/projects/rust-code").repository.unwrap();
-        assert!(sample.branches.contains(&sample.branch.unwrap()));
-        assert_eq!(read("~/nowhere").repository, None);
+        app.ask(&session);
+        app.wait_for(|event| match event {
+            ServerEvent::Error { message, .. } => message.contains("trust").then_some(()),
+            ServerEvent::SessionCreated(_) => panic!("nobody trusted this folder"),
+            _ => None,
+        });
+
+        let trusted = answer(&mut app, &ClientRequest::TrustFolder(path));
+        assert_eq!(trusted.access, FolderAccess::Trusted);
+        let repository = trusted.repository.unwrap();
+        assert_eq!(repository.branch.as_deref(), Some("main"));
+        assert_eq!(repository.branches, ["main", "menus"]);
+        app.ask(&session);
+        app.wait_for(|event| matches!(event, ServerEvent::SessionCreated(_)).then_some(()));
+
+        let gone = service.folder.path().join("gone");
+        let gone = ClientRequest::ReadFolder(gone.to_string_lossy().into_owned());
+        assert_eq!(answer(&mut app, &gone).access, FolderAccess::Missing);
     }
 
     #[test]
     fn strangers_are_turned_away() {
-        use std::io::{Read, Write};
-        let (listener, name) = listen("strangers");
-        thread::spawn(move || serve(&listener));
-        let mut stranger = pipe::connect(&name).unwrap();
+        let service = Service::start("strangers");
+        let mut stranger = pipe::connect(&service.name).unwrap();
         stranger.write_all(b"hello?\n").unwrap();
         let mut answer = String::new();
         let _ = stranger.read_to_string(&mut answer);

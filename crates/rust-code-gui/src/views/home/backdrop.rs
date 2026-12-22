@@ -2,15 +2,17 @@ use bytemuck::{Pod, Zeroable};
 use eframe::egui::{PaintCallbackInfo, Painter, Rect};
 use eframe::egui_wgpu::{Callback, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 
+use crate::ui::frame_pacing;
 use crate::ui::theme;
 
 const SHADER: &str = include_str!("beach.wgsl");
 const SKETCH: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const POINTS_PER_PIXEL: f32 = 2.0;
 const LOOP_SECS: f64 = 3600.0;
+const SAME_MOMENT: f32 = 0.8 / frame_pacing::CALM;
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 struct Scene {
     canvas: [f32; 2],
     origin: [f32; 2],
@@ -18,20 +20,27 @@ struct Scene {
     time: f32,
     presence: f32,
     light: f32,
-    unused: f32,
+    hush: f32,
 }
 
 struct Beach {
     draw: wgpu::RenderPipeline,
     soften: wgpu::RenderPipeline,
+    unveil: wgpu::RenderPipeline,
     scene: wgpu::Buffer,
     sampler: wgpu::Sampler,
     drawing: wgpu::BindGroup,
-    sketch: Sketch,
+    sheets: Sheets,
+    drawn: Option<Scene>,
 }
 
-struct Sketch {
+struct Sheets {
     size: [u32; 2],
+    sketch: Sheet,
+    soft: Sheet,
+}
+
+struct Sheet {
     view: wgpu::TextureView,
     bindings: wgpu::BindGroup,
 }
@@ -43,23 +52,37 @@ pub fn install(cc: &eframe::CreationContext<'_>) {
     }
 }
 
-pub(super) fn paint(painter: &Painter, canvas: Rect, stage: Rect, time: f64, presence: f32) {
+#[derive(Debug, Clone, Copy)]
+pub struct Look {
+    pub presence: f32,
+    pub hush: f32,
+}
+
+pub(super) fn paint(painter: &Painter, canvas: Rect, stage: Rect, time: f64, look: Look) {
     let scene = Scene {
         canvas: canvas.size().into(),
         origin: (stage.min - canvas.min).into(),
         size: stage.size().into(),
         time: (time % LOOP_SECS) as f32,
-        presence,
+        presence: look.presence,
         light: theme::lightness(),
-        unused: 0.0,
+        hush: look.hush,
     };
     painter.add(Callback::new_paint_callback(canvas, scene));
 }
 
 impl Scene {
-    fn sketch_size(&self) -> [u32; 2] {
+    fn sheet_size(&self) -> [u32; 2] {
         self.canvas
             .map(|side| (side / POINTS_PER_PIXEL).ceil().max(1.0) as u32)
+    }
+
+    fn looks_like(&self, drawn: &Self) -> bool {
+        let then = Self {
+            time: self.time,
+            ..*drawn
+        };
+        *self == then && (self.time - drawn.time).abs() < SAME_MOMENT
     }
 }
 
@@ -70,7 +93,8 @@ impl Beach {
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
         let draw = pipeline(device, &shader, "beach", SKETCH);
-        let soften = pipeline(device, &shader, "soften", screen);
+        let soften = pipeline(device, &shader, "soften", SKETCH);
+        let unveil = pipeline(device, &shader, "unveil", screen);
         let scene = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("beach scene"),
             size: size_of::<Scene>() as u64,
@@ -91,34 +115,50 @@ impl Beach {
                 resource: scene.as_entire_binding(),
             }],
         });
-        let sketch = Sketch::new(device, &soften, &scene, &sampler, [1, 1]);
+        let sheet = |size, reader: &wgpu::RenderPipeline| {
+            Sheet::new(device, reader, &scene, &sampler, size)
+        };
+        let sheets = Sheets {
+            size: [1, 1],
+            sketch: sheet([1, 1], &soften),
+            soft: sheet([1, 1], &unveil),
+        };
         Self {
             draw,
             soften,
+            unveil,
             scene,
             sampler,
             drawing,
-            sketch,
+            sheets,
+            drawn: None,
         }
     }
 
     fn resize(&mut self, device: &wgpu::Device, size: [u32; 2]) {
-        if self.sketch.size != size {
-            self.sketch = Sketch::new(device, &self.soften, &self.scene, &self.sampler, size);
+        if self.sheets.size == size {
+            return;
         }
+        let sheet = |reader| Sheet::new(device, reader, &self.scene, &self.sampler, size);
+        self.sheets = Sheets {
+            size,
+            sketch: sheet(&self.soften),
+            soft: sheet(&self.unveil),
+        };
+        self.drawn = None;
     }
 }
 
-impl Sketch {
+impl Sheet {
     fn new(
         device: &wgpu::Device,
-        soften: &wgpu::RenderPipeline,
+        reader: &wgpu::RenderPipeline,
         scene: &wgpu::Buffer,
         sampler: &wgpu::Sampler,
         size: [u32; 2],
     ) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("beach sketch"),
+            label: Some("beach sheet"),
             size: wgpu::Extent3d {
                 width: size[0],
                 height: size[1],
@@ -133,8 +173,8 @@ impl Sketch {
         });
         let view = texture.create_view(&Default::default());
         let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("beach softening"),
-            layout: &soften.get_bind_group_layout(0),
+            label: Some("beach sheet"),
+            layout: &reader.get_bind_group_layout(0),
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -150,11 +190,28 @@ impl Sketch {
                 },
             ],
         });
-        Self {
-            size,
-            view,
-            bindings,
-        }
+        Self { view, bindings }
+    }
+
+    fn fill(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        pipeline: &wgpu::RenderPipeline,
+        bindings: &wgpu::BindGroup,
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("beach"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &self.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Default::default(),
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, bindings, &[]);
+        pass.draw(0..3, 0..1);
     }
 }
 
@@ -199,22 +256,19 @@ impl CallbackTrait for Scene {
         let Some(beach) = resources.get_mut::<Beach>() else {
             return Vec::new();
         };
-        beach.resize(device, self.sketch_size());
+        beach.resize(device, self.sheet_size());
+        if beach
+            .drawn
+            .as_ref()
+            .is_some_and(|drawn| self.looks_like(drawn))
+        {
+            return Vec::new();
+        }
         queue.write_buffer(&beach.scene, 0, bytemuck::bytes_of(self));
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("beach"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &beach.sketch.view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: Default::default(),
-            })],
-            ..Default::default()
-        });
-        pass.set_pipeline(&beach.draw);
-        pass.set_bind_group(0, &beach.drawing, &[]);
-        pass.draw(0..3, 0..1);
-        drop(pass);
+        let Sheets { sketch, soft, .. } = &beach.sheets;
+        sketch.fill(encoder, &beach.draw, &beach.drawing);
+        soft.fill(encoder, &beach.soften, &sketch.bindings);
+        beach.drawn = Some(*self);
         Vec::new()
     }
 
@@ -225,8 +279,8 @@ impl CallbackTrait for Scene {
         resources: &CallbackResources,
     ) {
         if let Some(beach) = resources.get::<Beach>() {
-            pass.set_pipeline(&beach.soften);
-            pass.set_bind_group(0, &beach.sketch.bindings, &[]);
+            pass.set_pipeline(&beach.unveil);
+            pass.set_bind_group(0, &beach.sheets.soft.bindings, &[]);
             pass.draw(0..3, 0..1);
         }
     }
@@ -245,5 +299,28 @@ mod tests {
         let mut validator = Validator::new(ValidationFlags::all(), Capabilities::empty());
         let info = validator.validate(&module);
         assert!(info.is_ok(), "{info:?}");
+    }
+
+    #[test]
+    fn it_is_drawn_again_only_when_it_would_look_different() {
+        let scene = |time, presence| Scene {
+            canvas: [1440.0, 960.0],
+            origin: [280.0, 44.0],
+            size: [1160.0, 916.0],
+            time,
+            presence,
+            light: 0.0,
+            hush: 0.0,
+        };
+        let drawn = scene(5.0, 1.0);
+        assert!(scene(5.0 + 1.0 / 60.0, 1.0).looks_like(&drawn));
+        assert!(!scene(5.0 + 2.0 / 60.0, 1.0).looks_like(&drawn));
+        assert!(!scene(0.0, 1.0).looks_like(&drawn));
+        assert!(!scene(5.0, 0.9).looks_like(&drawn));
+        let wider = Scene {
+            canvas: [1500.0, 960.0],
+            ..drawn
+        };
+        assert!(!wider.looks_like(&drawn));
     }
 }

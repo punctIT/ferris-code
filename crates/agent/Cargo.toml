@@ -1,0 +1,34 @@
+[package]
+name = "agent"
+description = "The agent of rust-code: talks to models, uses tools and stays within its limits."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+fake-model = []
+
+[dependencies]
+anthropic.workspace = true
+common.workspace = true
+globset.workspace = true
+ignore.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+similar.workspace = true
+tokio.workspace = true
+
+[target."cfg(windows)".dependencies]
+win32job.workspace = true
+
+[target."cfg(unix)".dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true

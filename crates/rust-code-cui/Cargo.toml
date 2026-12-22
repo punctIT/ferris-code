@@ -1,6 +1,6 @@
 [package]
 name = "rust-code-cui"
-description = "Interfața din terminal (CUI) pentru rust-code."
+description = "The terminal app of rust-code."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

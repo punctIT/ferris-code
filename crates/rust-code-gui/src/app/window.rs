@@ -3,11 +3,43 @@ use std::sync::atomic::Ordering;
 use eframe::egui::{self, CursorIcon, ResizeDirection, ViewportCommand};
 
 use crate::app::RustCodeApp;
+use crate::app::launch::APP_NAME;
 use crate::platform;
 use crate::platform::tray::{Tray, TrayCommand};
 use crate::state::View;
+use crate::ui::frame_pacing;
+
+const LOOK_AGAIN: f64 = 0.5;
+
+#[derive(Default)]
+pub(super) struct Cover {
+    looked: f64,
+    covered: bool,
+}
 
 impl RustCodeApp {
+    pub(super) fn pace(&mut self, ctx: &egui::Context) {
+        let ceiling = if self.in_front(ctx) {
+            f32::INFINITY
+        } else if self.is_covered(ctx) {
+            frame_pacing::RARE
+        } else {
+            frame_pacing::CALM
+        };
+        frame_pacing::at_most(ctx, ceiling);
+    }
+
+    fn is_covered(&mut self, ctx: &egui::Context) -> bool {
+        let now = ctx.input(|i| i.time);
+        if now - self.cover.looked >= LOOK_AGAIN {
+            self.cover = Cover {
+                looked: now,
+                covered: platform::is_covered(APP_NAME),
+            };
+        }
+        self.cover.covered
+    }
+
     pub(super) fn quit(&mut self, ctx: &egui::Context) {
         self.quitting = true;
         self.write_settings(ctx);
@@ -32,8 +64,9 @@ impl RustCodeApp {
     }
 
     pub(super) fn shell(&mut self, ctx: &egui::Context) {
-        let mut show =
-            self.woken.swap(false, Ordering::Relaxed) || self.desktop.take_open_request();
+        let mut show = self.woken.swap(false, Ordering::Relaxed);
+        show |= self.desktop.take_open_request();
+        show |= self.open_from_notice();
         let commands = self.tray.as_ref().map(Tray::poll).unwrap_or_default();
         for command in commands {
             match command {
@@ -62,7 +95,8 @@ impl RustCodeApp {
         if let Some(tray) = &self.tray {
             tray.sync_desktop_ferris(self.state.prefs.desktop_ferris);
         }
-        if self.hidden && self.wants_desktop_ferris() && !self.desktop.is_shown() {
+        let pet_waits = self.hidden && self.wants_desktop_ferris() && !self.desktop.is_shown();
+        if pet_waits || self.notices_wait_for_window(ctx) {
             ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
         }
     }

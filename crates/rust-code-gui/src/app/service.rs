@@ -1,27 +1,42 @@
-use std::path::Path;
-
 use eframe::egui;
 
 use common::{ClientRequest, FolderInfo, SessionId, Workspace};
 
 use crate::app::RustCodeApp;
 use crate::connection::Update;
-use crate::state::View;
+use crate::state::notices::News;
 use crate::state::store::{Applied, Link};
+use crate::state::{Dialog, FolderAnswer, PreviewKind, View};
 
 impl RustCodeApp {
     pub(super) fn pump(&mut self, ctx: &egui::Context) {
         let now = ctx.input(|i| i.time);
         while let Some(update) = self.connection.try_recv() {
             match update {
-                Update::Event(event) => match self.store.apply(event, now) {
+                Update::Event(event) => match self.store.apply(*event, now) {
                     Applied::Nothing => {}
+                    Applied::FilesChanged(id) => self.read_shown_files_again(id),
                     Applied::Connected => self.connected(),
+                    Applied::ModelsChanged => self.choose_model(),
                     Applied::FolderRead(info) => self.folder_read(info),
                     Applied::SessionCreated(id) => self.session_created(id),
+                    Applied::AnswerReady(id) => self.announce(ctx, id, News::AnswerReady),
+                    Applied::AnswerNeeded(id) => self.announce(ctx, id, News::AnswerNeeded),
+                    Applied::SessionDeleted(id) => self.session_deleted(id),
+                    Applied::Refused => self.give_prompt_back(),
                 },
                 Update::Lost => self.lost(now),
                 Update::Incompatible => self.store.set_link(Link::Incompatible, now),
+            }
+        }
+    }
+
+    fn read_shown_files_again(&self, session: SessionId) {
+        for tab in self.state.preview.tabs_of(session) {
+            if let PreviewKind::File(path) = &tab.kind {
+                let path = path.clone();
+                self.connection
+                    .send(ClientRequest::ReadFile { session, path });
             }
         }
     }
@@ -35,9 +50,13 @@ impl RustCodeApp {
     }
 
     pub(super) fn open_folder(&mut self, workspace: Workspace) {
-        self.connection
-            .send(ClientRequest::ReadFolder(workspace.folder.clone()));
-        self.state.composer.open_folder(workspace);
+        self.request(ClientRequest::ReadFolder(workspace.folder.clone()));
+        self.state.composer.opening = Some(workspace);
+    }
+
+    pub(super) fn trust_folder(&mut self, workspace: Workspace) {
+        self.request(ClientRequest::TrustFolder(workspace.folder.clone()));
+        self.state.composer.opening = Some(workspace);
     }
 
     pub(super) fn refresh_branches(&self) {
@@ -48,18 +67,18 @@ impl RustCodeApp {
     }
 
     fn connected(&mut self) {
-        let composer = &mut self.state.composer;
-        if self.store.model(&composer.model).is_none() {
-            composer.model.clone_from(&self.store.default_model);
-        }
-        if composer.workspace.is_some() {
-            self.refresh_branches();
-        } else {
-            let here = std::env::current_dir().unwrap_or_default();
-            let here = here.to_string_lossy().into_owned();
-            self.connection.send(ClientRequest::ReadFolder(here));
-        }
+        self.choose_model();
+        self.refresh_branches();
         self.reopen_session();
+    }
+
+    fn choose_model(&mut self) {
+        let composer = &mut self.state.composer;
+        let favourite = self.store.model(&composer.favourite_model);
+        composer.model = favourite.filter(|model| model.available).map_or_else(
+            || self.store.default_model.clone(),
+            |model| model.id.clone(),
+        );
     }
 
     fn reopen_session(&mut self) {
@@ -75,28 +94,15 @@ impl RustCodeApp {
     }
 
     fn folder_read(&mut self, info: FolderInfo) {
-        if self.state.composer.workspace.is_some() {
-            self.state.composer.learn(&info.path, info.repository);
-        } else if let Some(repository) = info.repository {
-            let folder = repository.root.clone();
-            self.state.composer.open_folder(Workspace {
-                folder: folder.clone(),
-                branch: None,
-            });
-            self.state.composer.learn(&folder, Some(repository));
-        } else if let Some(workspace) = self.last_workspace() {
-            self.open_folder(workspace);
+        match self.state.composer.hear_about(info) {
+            FolderAnswer::Settled => {}
+            FolderAnswer::NeedsTrust(workspace) => {
+                self.state.dialog = Some(Dialog::Trust(workspace));
+            }
+            FolderAnswer::Missing => {
+                self.store.error = Some("This folder no longer exists.".into());
+            }
         }
-    }
-
-    fn last_workspace(&self) -> Option<Workspace> {
-        let recent = &self.state.composer.recent;
-        let kept = recent.iter().find(|folder| Path::new(folder).is_dir());
-        kept.map(|folder| Workspace {
-            folder: folder.clone(),
-            branch: None,
-        })
-        .or_else(|| self.store.sessions.iter().find_map(|s| s.workspace.clone()))
     }
 
     fn session_created(&mut self, id: SessionId) {
@@ -106,8 +112,21 @@ impl RustCodeApp {
         }
     }
 
+    fn session_deleted(&mut self, id: SessionId) {
+        let shown = self.open_view_session() == Some(id);
+        self.state.forget(id);
+        if shown {
+            self.state.navigate(View::NewSession);
+        }
+    }
+
     fn lost(&mut self, now: f64) {
         self.store.lose_service(now);
+        self.state.composer.opening = None;
+        self.give_prompt_back();
+    }
+
+    fn give_prompt_back(&mut self) {
         if let Some(text) = self.pending_prompt.take()
             && self.state.composer.text.is_empty()
         {

@@ -1,0 +1,48 @@
+use common::ClientRequest;
+
+use crate::app::RustCodeApp;
+use crate::state::commands::AppCommand;
+use crate::state::{Action, Pick, SettingsPage, View};
+
+impl RustCodeApp {
+    pub(super) fn action_of(&self, command: AppCommand) -> Option<Action> {
+        let session = match self.state.view {
+            View::Session(id) => self.store.session(id),
+            View::NewSession => None,
+        };
+        Some(match command {
+            AppCommand::New => Action::NewSession,
+            AppCommand::Folder => Action::Browse(Pick::Workspace),
+            AppCommand::Rename => Action::AskToRename(session?.id),
+            AppCommand::Pin => {
+                let session = session?;
+                Action::Pin {
+                    session: session.id,
+                    pinned: !session.pinned,
+                }
+            }
+            AppCommand::Copy => {
+                let open = self.store.open.as_ref();
+                let open = open.filter(|open| Some(open.summary.id) == session.map(|s| s.id));
+                Action::Copy(open?.as_markdown())
+            }
+            AppCommand::Compact => Action::Compact(session?.id),
+            AppCommand::Delete => Action::AskToDelete(session?.id),
+            AppCommand::Search => Action::ToggleSearch,
+            AppCommand::Skills => Action::OpenSettings(Some(SettingsPage::Skills)),
+            AppCommand::Providers => Action::OpenSettings(Some(SettingsPage::Providers)),
+            AppCommand::Usage => Action::OpenSettings(Some(SettingsPage::Usage)),
+            AppCommand::Settings => Action::OpenSettings(None),
+        })
+    }
+
+    pub(super) fn typed_command(&self) -> Option<AppCommand> {
+        let skills = self.store.skills(self.state.folder(&self.store));
+        AppCommand::typed(&self.state.composer.text, skills, self.state.scope())
+    }
+
+    pub(super) fn read_skills(&self) {
+        let folder = self.state.folder(&self.store).map(str::to_owned);
+        self.connection.send(ClientRequest::ReadSkills(folder));
+    }
+}

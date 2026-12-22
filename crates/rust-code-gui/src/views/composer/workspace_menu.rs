@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use eframe::egui::{Popup, RectAlign, ScrollArea, Ui};
+use eframe::egui::{Popup, RectAlign, Ui};
 
 use common::Workspace;
 
@@ -11,7 +11,6 @@ use crate::ui::widgets::{self, MenuRow};
 use crate::views::ViewContext;
 
 const MOST_FOLDERS: usize = 6;
-const LIST_HEIGHT: f32 = 300.0;
 
 pub(super) struct Chip<'a> {
     pub workspace: &'a Workspace,
@@ -61,8 +60,11 @@ impl Chip<'_> {
     }
 
     fn choose_folder(&self, ui: &mut Ui, cx: &mut ViewContext<'_>) {
-        widgets::menu_label(ui, "recent folders");
-        for workspace in recent(cx) {
+        let recent = recent(cx);
+        if !recent.is_empty() {
+            widgets::menu_label(ui, "recent folders");
+        }
+        for workspace in recent {
             let current = workspace.folder == self.workspace.folder;
             let row = MenuRow::new(workspace.short_name().trim_end_matches('/'))
                 .icon(Icon::Folder, color::secondary())
@@ -76,11 +78,20 @@ impl Chip<'_> {
                 ui.close();
             }
         }
-        widgets::menu_divider(ui);
+        if ui.min_rect().height() > 0.0 {
+            widgets::menu_divider(ui);
+        }
         let browse = MenuRow::new("Open folder…").icon(Icon::Plus, color::accent_text());
         if browse.show(ui).clicked() {
             cx.act(Action::Browse(Pick::Workspace));
             ui.close();
+        }
+        if !self.workspace.folder.is_empty() {
+            let none = MenuRow::new("No folder").icon(Icon::Close, color::secondary());
+            if none.show(ui).clicked() {
+                cx.act(Action::LeaveFolder);
+                ui.close();
+            }
         }
     }
 
@@ -104,21 +115,18 @@ impl Chip<'_> {
 fn choose_branch(ui: &mut Ui, cx: &mut ViewContext<'_>, current: &str) {
     widgets::menu_label(ui, "start from branch");
     let branches = &cx.state.composer.branches;
-    ScrollArea::vertical()
-        .max_height(LIST_HEIGHT)
-        .min_scrolled_height(LIST_HEIGHT)
-        .show(ui, |ui| {
-            for branch in branches {
-                let row = MenuRow::new(branch)
-                    .icon(Icon::Branch, color::secondary())
-                    .selected(branch == current)
-                    .show(ui);
-                if row.clicked() {
-                    cx.actions.push(Action::SelectBranch(branch.clone()));
-                    ui.close();
-                }
+    widgets::menu_list(ui, |ui| {
+        for branch in branches {
+            let row = MenuRow::new(branch)
+                .icon(Icon::Branch, color::secondary())
+                .selected(branch == current)
+                .show(ui);
+            if row.clicked() {
+                cx.actions.push(Action::SelectBranch(branch.clone()));
+                ui.close();
             }
-        });
+        }
+    });
 }
 
 fn recent(cx: &ViewContext<'_>) -> Vec<Workspace> {

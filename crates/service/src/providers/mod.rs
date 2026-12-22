@@ -1,0 +1,254 @@
+mod address;
+mod catalog;
+mod provider;
+mod saved;
+mod usage;
+
+use std::path::Path;
+use std::time::Instant;
+
+use agent::context::Budget;
+use agent::provider::{Endpoint, Failure, Key, RemoteModel};
+use common::{ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thinking};
+
+use crate::log;
+use crate::providers::catalog::KNOWN;
+use crate::providers::provider::{Health, Provider};
+use crate::providers::saved::{FILE, Saved};
+pub use crate::providers::usage::Usage;
+use crate::storage::Keys;
+use crate::storage::SavedFile;
+
+pub struct Check {
+    pub kind: ProviderKind,
+    pub number: u64,
+    pub endpoint: Endpoint,
+}
+
+pub struct Chosen {
+    pub kind: ProviderKind,
+    pub model: String,
+    pub endpoint: Endpoint,
+    pub budget: Budget,
+    pub longest_answer: Option<u32>,
+    pub thinking: Option<bool>,
+}
+
+pub struct Providers {
+    list: Vec<Provider>,
+    keys: Box<dyn Keys>,
+    file: SavedFile<Saved>,
+}
+
+impl Providers {
+    pub fn load(folder: Option<&Path>, keys: Box<dyn Keys>) -> Self {
+        let file = SavedFile::new(folder, FILE);
+        let mut saved: Saved = file.read();
+        let list = KNOWN
+            .iter()
+            .map(|known| {
+                Provider::load(known, &*keys, saved.remove(known.slug).unwrap_or_default())
+            })
+            .collect();
+        Self { list, keys, file }
+    }
+
+    fn get(&self, kind: ProviderKind) -> Option<&Provider> {
+        self.list.iter().find(|p| p.known.kind == kind)
+    }
+
+    fn get_mut(&mut self, kind: ProviderKind) -> Option<&mut Provider> {
+        self.list.iter_mut().find(|p| p.known.kind == kind)
+    }
+
+    fn save(&self) {
+        let saved: Saved = self
+            .list
+            .iter()
+            .map(|p| (p.known.slug.to_owned(), p.saved.clone()))
+            .collect();
+        self.file.write(&saved);
+    }
+
+    pub fn infos(&self) -> Vec<ProviderInfo> {
+        self.list.iter().map(Provider::info).collect()
+    }
+
+    pub fn models(&self) -> Vec<ModelInfo> {
+        self.list.iter().flat_map(Provider::models).collect()
+    }
+
+    pub fn default_model(&self) -> String {
+        let models = self.models();
+        let favourites = self.list.iter().flat_map(|p| {
+            let ids = p.known.favourites.iter();
+            ids.map(|id| format!("{}/{id}", p.known.slug))
+        });
+        let usable = |id: &String| models.iter().any(|m| m.available && m.id == *id);
+        favourites
+            .into_iter()
+            .find(usable)
+            .or_else(|| models.iter().find(|m| m.available).map(|m| m.id.clone()))
+            .unwrap_or_default()
+    }
+
+    pub fn connected(&self) -> u32 {
+        let good = |p: &&Provider| p.saved.enabled && p.health == Health::Good;
+        self.list.iter().filter(good).count() as u32
+    }
+
+    pub fn slug(&self, kind: ProviderKind) -> &'static str {
+        self.get(kind).map_or("", |p| p.known.slug)
+    }
+
+    pub fn name(&self, kind: ProviderKind) -> &'static str {
+        self.get(kind).map_or("The provider", |p| p.known.name)
+    }
+
+    pub fn choose(&self, id: &str, thinking: bool) -> Option<Chosen> {
+        self.list.iter().find_map(|p| {
+            let id = id.strip_prefix(p.known.slug)?.strip_prefix('/')?;
+            let model = p.saved.models.iter().find(|m| m.id == id)?;
+            let limit = model.tokens_per_minute.or(p.known.first_limit);
+            p.usable().then(|| Chosen {
+                kind: p.known.kind,
+                model: model.id.clone(),
+                endpoint: p.endpoint(),
+                budget: Budget::new(model.context_window, limit),
+                longest_answer: model.longest_answer,
+                thinking: (model.thinking == Thinking::Optional).then_some(thinking),
+            })
+        })
+    }
+
+    pub fn learn_limit(&mut self, kind: ProviderKind, model: &str, limit: u32) {
+        let Some(p) = self.get_mut(kind) else {
+            return;
+        };
+        let known = p.saved.models.iter_mut().find(|m| m.id == model);
+        if let Some(model) = known.filter(|m| m.tokens_per_minute != Some(limit)) {
+            model.tokens_per_minute = Some(limit);
+            self.save();
+        }
+    }
+
+    pub fn update(&mut self, update: ProviderUpdate) -> Result<Option<Check>, String> {
+        let Some(place) = self.list.iter().position(|p| p.known.kind == update.kind) else {
+            return Ok(None);
+        };
+        let p = &mut self.list[place];
+        let address = address::complete(&update.base_url, p.known);
+        let address = address.filter(|address| address != p.known.url);
+        let moved = address != p.saved.address;
+        let turned_on = update.enabled && !p.saved.enabled;
+        p.saved.enabled = update.enabled;
+        p.saved.address = address;
+        let key = update.api_key.map(|key| Key::new(&key));
+        let key = key.filter(|key| p.known.takes_key && !key.reveal().is_empty());
+        let renewed = key.is_some();
+        let mut stored = Ok(());
+        if let Some(key) = key {
+            stored = self.keys.save(p.known.slug, &key);
+            p.key = Some(key);
+        }
+        if moved || renewed {
+            p.saved.models.clear();
+        }
+        let check = (moved || renewed || turned_on || !p.known.needs_key).then(|| p.start_check());
+        self.save();
+        if let Err(err) = stored {
+            log::line(&format!("A key can't be stored: {err}"));
+            return Err(
+                "The key works now, but it couldn't be stored safely. You'll have to add it again next time."
+                    .into(),
+            );
+        }
+        Ok(check.flatten())
+    }
+
+    pub fn forget_key(&mut self, kind: ProviderKind) -> Result<Option<Check>, String> {
+        let Some(place) = self.list.iter().position(|p| p.known.kind == kind) else {
+            return Ok(None);
+        };
+        let p = &mut self.list[place];
+        let forgotten = self.keys.forget(p.known.slug);
+        if let Err(err) = forgotten {
+            log::line(&format!("A key can't be removed: {err}"));
+            return Err("The key couldn't be removed. Try again.".into());
+        }
+        p.key = None;
+        p.saved.models.clear();
+        p.check += 1;
+        p.next_check = None;
+        p.health = Health::Unknown;
+        let check = p.start_check();
+        self.save();
+        Ok(check)
+    }
+
+    pub fn check(&mut self, kind: ProviderKind) -> Option<Check> {
+        self.get_mut(kind)?.start_check()
+    }
+
+    pub fn check_all(&mut self) -> Vec<Check> {
+        self.list
+            .iter_mut()
+            .filter_map(Provider::start_check)
+            .collect()
+    }
+
+    pub fn next_check(&self) -> Option<Instant> {
+        self.list.iter().filter_map(|p| p.next_check).min()
+    }
+
+    pub fn due(&mut self, now: Instant) -> Vec<Check> {
+        self.list
+            .iter_mut()
+            .filter(|p| p.next_check.is_some_and(|at| at <= now))
+            .filter_map(Provider::check_again)
+            .collect()
+    }
+
+    pub fn checked(
+        &mut self,
+        kind: ProviderKind,
+        number: u64,
+        result: Result<Vec<RemoteModel>, Failure>,
+    ) -> bool {
+        let Some(p) = self.get_mut(kind).filter(|p| p.check == number) else {
+            return false;
+        };
+        match result {
+            Ok(models) if models.is_empty() => {
+                p.saved.models.clear();
+                p.fail(Health::Refused, "It has no models you can talk to".into());
+            }
+            Ok(models) => {
+                p.learn(models);
+                p.health = Health::Good;
+                self.save();
+            }
+            Err(failure) => p.failed(&failure),
+        }
+        true
+    }
+
+    pub fn answered(&mut self, kind: ProviderKind) -> bool {
+        let away = self.get_mut(kind).filter(|p| p.health == Health::Away);
+        let Some(p) = away else {
+            return false;
+        };
+        p.health = Health::Good;
+        p.next_check = None;
+        true
+    }
+
+    pub fn key_rejected(&mut self, kind: ProviderKind) {
+        if let Some(p) = self.get_mut(kind) {
+            p.failed(&Failure::KeyRejected);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

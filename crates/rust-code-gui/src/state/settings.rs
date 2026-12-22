@@ -8,15 +8,19 @@ pub enum SettingsPage {
     General,
     Appearance,
     Providers,
+    Usage,
+    Skills,
     Shortcuts,
     About,
 }
 
 impl SettingsPage {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::General,
         Self::Appearance,
         Self::Providers,
+        Self::Usage,
+        Self::Skills,
         Self::Shortcuts,
         Self::About,
     ];
@@ -26,6 +30,8 @@ impl SettingsPage {
             Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Providers => "Providers",
+            Self::Usage => "Usage",
+            Self::Skills => "Skills",
             Self::Shortcuts => "Shortcuts",
             Self::About => "About",
         }
@@ -41,6 +47,7 @@ pub struct SettingsState {
     pub url: String,
     pub show_key: bool,
     pub focus_key: bool,
+    pub usage_due: f64,
 }
 
 impl SettingsState {
@@ -83,6 +90,7 @@ pub struct Prefs {
     pub send_with_enter: bool,
     pub close_to_tray: bool,
     pub desktop_ferris: bool,
+    pub announce_answers: bool,
 }
 
 impl Default for Prefs {
@@ -94,6 +102,7 @@ impl Default for Prefs {
             send_with_enter: true,
             close_to_tray: true,
             desktop_ferris: true,
+            announce_answers: true,
         }
     }
 }

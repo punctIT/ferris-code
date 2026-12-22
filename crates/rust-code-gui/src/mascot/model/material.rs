@@ -87,6 +87,7 @@ pub const CONE: Material = shiny(0xF2637E, 0xA83049).with(Decal::Stripes);
 pub const DECK: Material = matte(0x2FB5A0, 0x176B62);
 pub const NIGHT: Material = matte(0x4666C8, 0x263B85);
 pub const WOOL: Material = matte(0xF5F1EA, 0xBDB6AB);
+pub const LEAF: Material = shiny(0x3FBF74, 0x1E7D4A);
 pub const CAPE: Material = matte(0x2F6FDB, 0x173F8C);
 pub const LENS: Material = Material {
     spec2: 0.6,

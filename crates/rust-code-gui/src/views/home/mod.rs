@@ -12,17 +12,17 @@ use crate::ui::widgets;
 use crate::views::home::ferris::toy;
 use crate::views::{ViewContext, composer, connection};
 
-pub use backdrop::install;
+pub use backdrop::{Look, install};
 
 const COLUMN: f32 = 720.0;
 const MASCOT: f32 = 150.0;
 const GAP: f32 = 20.0;
 const CONTENT: f32 = MASCOT / 2.0 + GAP + 127.0;
 
-pub fn scenery(ui: &Ui, cx: &ViewContext<'_>, stage: Rect, presence: f32) {
+pub fn scenery(ui: &Ui, cx: &ViewContext<'_>, stage: Rect, look: Look) {
     let still = cx.state.reduce_motion;
     let time = if still { 0.0 } else { cx.time };
-    backdrop::paint(ui.painter(), ui.ctx().content_rect(), stage, time, presence);
+    backdrop::paint(ui.painter(), ui.ctx().content_rect(), stage, time, look);
     if !still {
         frame_pacing::next_frame(ui.ctx(), frame_pacing::CALM);
     }
@@ -79,6 +79,8 @@ fn ferris_state(cx: &ViewContext<'_>) -> MascotState {
         MascotState::Offline
     } else if !cx.store.online() {
         MascotState::Thinking
+    } else if cx.state.notices.lock().news() {
+        MascotState::Announcing
     } else if cx.state.prefs.mascot_naps && cx.time - cx.state.last_input > SLEEP_AFTER {
         MascotState::Sleeping
     } else {

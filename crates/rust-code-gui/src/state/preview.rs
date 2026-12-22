@@ -40,6 +40,11 @@ impl PreviewState {
         self.open = true;
     }
 
+    pub fn forget(&mut self, session: SessionId) {
+        self.tabs.retain(|tab| tab.session != session);
+        self.active.take_if(|tab| tab.session == session);
+    }
+
     pub fn close(&mut self, tab: &PreviewTab) {
         let Some(pos) = self.tabs.iter().position(|t| t == tab) else {
             return;

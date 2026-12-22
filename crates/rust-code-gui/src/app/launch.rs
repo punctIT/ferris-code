@@ -8,7 +8,7 @@ use crate::app::RustCodeApp;
 use crate::platform::app_icon;
 use crate::platform::single_instance::Listener;
 
-const APP_NAME: &str = "rust-code";
+pub(super) const APP_NAME: &str = "rust-code";
 
 pub fn run(listener: Option<Listener>) -> eframe::Result {
     let options = NativeOptions {
@@ -44,6 +44,13 @@ fn wgpu_options() -> WgpuConfiguration {
     let mut config = WgpuConfiguration::default();
     if let WgpuSetup::CreateNew(setup) = &mut config.wgpu_setup {
         setup.instance_descriptor.flags = wgpu::InstanceFlags::default().with_env();
+        setup.power_preference =
+            wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::LowPower);
+        let usual = setup.device_descriptor.clone();
+        setup.device_descriptor = Arc::new(move |adapter| wgpu::DeviceDescriptor {
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..usual(adapter)
+        });
         #[cfg(windows)]
         present_with_transparency(&mut setup.instance_descriptor);
     }

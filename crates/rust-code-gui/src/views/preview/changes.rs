@@ -1,6 +1,6 @@
 use eframe::egui::{Align2, ScrollArea, Ui, pos2};
 
-use common::{Block, FileView, ToolCall, ToolOutput};
+use common::{Block, Diff, FileView, MessageId, Role, ToolCall, ToolOutput, ToolStatus};
 
 use crate::state::store::OpenSession;
 use crate::state::{Action, PreviewKind};
@@ -10,24 +10,37 @@ use crate::ui::widgets::{self};
 use crate::views::preview::{header, note, right_text};
 use crate::views::{ViewContext, output};
 
-fn edits(open: &OpenSession) -> Vec<&ToolCall> {
-    open.messages
-        .iter()
-        .flat_map(|m| &m.blocks)
-        .filter_map(|b| match b {
-            Block::Tool(call) if matches!(call.output, ToolOutput::Diff(_)) => Some(call),
-            _ => None,
-        })
-        .collect()
+fn edits(open: &OpenSession) -> Vec<(&ToolCall, &Diff)> {
+    let kept = |message: MessageId| {
+        let changed = open.details.changed_by.iter();
+        changed.map(|by| by.message).any(|known| known == message)
+    };
+    let mut asked = None;
+    let mut list = Vec::new();
+    for message in &open.messages {
+        if message.role == Role::User {
+            asked = Some(message.id);
+        } else if asked.is_some_and(kept) {
+            list.extend(message.blocks.iter().filter_map(|block| match block {
+                Block::Tool(call) if call.status == ToolStatus::Passed => match &call.output {
+                    ToolOutput::Diff(diff) => Some((call, diff)),
+                    _ => None,
+                },
+                _ => None,
+            }));
+        }
+    }
+    list
 }
+
+const RIGHT: f32 = 8.0;
 
 pub(super) fn changes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let list = edits(open);
-    let (added, removed) = list.iter().fold((0, 0), |(a, r), c| {
-        let (ca, cr) = c.diff_stats().unwrap_or_default();
-        (a + ca, r + cr)
-    });
-    let files = open.details.changes.len();
+    let changes = &open.details.changes;
+    let added: u32 = changes.iter().map(|change| change.added).sum();
+    let removed: u32 = changes.iter().map(|change| change.removed).sum();
+    let files = changes.len();
     let title = match files {
         0 => "No files changed yet".to_owned(),
         1 => "1 file changed".to_owned(),
@@ -55,12 +68,13 @@ pub(super) fn changes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession)
         .id_salt(("preview-changes", open.summary.id.0))
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            ui.set_max_width(ui.available_width() - RIGHT);
             ui.add_space(8.0);
             ui.spacing_mut().item_spacing.y = 6.0;
-            for call in list {
+            for (call, diff) in list {
                 let resp = widgets::row(ui, 32.0, &call.target, |p, rect, _| {
                     let cy = rect.center().y;
-                    let (a, r) = call.diff_stats().unwrap_or_default();
+                    let (a, r) = (diff.added, diff.removed);
                     let mut right = rect.right() - 8.0;
                     if r > 0 {
                         right = p
@@ -107,9 +121,7 @@ pub(super) fn changes(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession)
                 if resp.on_hover_text("Open the whole file").clicked() {
                     cx.act(Action::OpenPreview(PreviewKind::File(call.target.clone())));
                 }
-                if let ToolOutput::Diff(lines) = &call.output {
-                    output::diff_box(ui, lines, &FileView::lang_of(&call.target));
-                }
+                output::diff_box(ui, diff, &FileView::lang_of(&call.target));
                 ui.add_space(8.0);
             }
         });

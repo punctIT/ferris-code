@@ -1,4 +1,5 @@
 mod catalog;
+mod festive;
 mod kit;
 
 use glam::{Vec3, vec3};
@@ -8,6 +9,7 @@ use crate::mascot::model::props::catalog::{
     antenna, balloon, bell, book, bulb, cape, gamepad, gear, headphones, laptop, mug, nightcap,
     plug, popper, router, shades, sign, skateboard, socket, tin_can, trophy, wooden_crate, wrench,
 };
+use crate::mascot::model::props::festive::{flag, horn, horn_tip, party_hat, placard, surprise};
 
 pub use kit::Kit;
 
@@ -38,6 +40,11 @@ pub fn build(kit: &mut Kit<'_>, kind: PropKind) {
         PropKind::Antenna { lit } => antenna(kit, lit),
         PropKind::Router { up, blink } => router(kit, up, blink),
         PropKind::TinCan { sway } => tin_can(kit, sway),
+        PropKind::Placard => placard(kit),
+        PropKind::Flag { wave, lag } => flag(kit, wave, lag),
+        PropKind::PartyHat => party_hat(kit),
+        PropKind::Horn { out, tremble } => horn(kit, out, tremble),
+        PropKind::Surprise { lid, up, lean } => surprise(kit, lid, up, lean),
     }
 }
 
@@ -50,6 +57,9 @@ pub fn focus(kind: PropKind) -> Vec3 {
         PropKind::Trophy => vec3(0.0, 0.42, 0.0),
         PropKind::Popper => vec3(0.0, 0.4, 0.0),
         PropKind::Shades => vec3(0.24, 0.06, 0.05),
+        PropKind::Placard => vec3(0.0, 0.62, 0.0),
+        PropKind::Horn { out, .. } => horn_tip(out),
+        PropKind::Surprise { .. } => vec3(0.0, 1.05, 0.0),
         _ => Vec3::ZERO,
     }
 }

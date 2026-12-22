@@ -17,12 +17,12 @@ use crate::mascot::render::pipeline::{DrawData, Globals, MAX_BLOBS, MAX_PARTS, S
 use crate::mascot::render::target::Target;
 
 const MAX_SIDE: f32 = 1400.0;
-const STALE_PASSES: u64 = 120;
+const STALE_SECS: f64 = 4.0;
 
 struct Instance {
     target: Arc<Target>,
     texture: TextureId,
-    last_pass: u64,
+    drawn_at: f64,
 }
 
 struct Runtime {
@@ -50,7 +50,7 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
 }
 
 impl Runtime {
-    fn target(&self, id: Id, size: [u32; 2], pass: u64) -> (Arc<Target>, TextureId) {
+    fn target(&self, id: Id, size: [u32; 2], now: f64) -> (Arc<Target>, TextureId) {
         let device = &self.render_state.device;
         let mut map = self
             .instances
@@ -59,7 +59,7 @@ impl Runtime {
 
         let stale: Vec<Id> = map
             .iter()
-            .filter(|(_, i)| i.last_pass + STALE_PASSES < pass)
+            .filter(|(_, i)| i.drawn_at + STALE_SECS < now)
             .map(|(k, _)| *k)
             .collect();
         if !stale.is_empty() {
@@ -72,7 +72,7 @@ impl Runtime {
         }
 
         if let Some(inst) = map.get_mut(&id) {
-            inst.last_pass = pass;
+            inst.drawn_at = now;
             if inst.target.size != size {
                 let target = Arc::new(Target::new(device, &self.shared, size));
                 self.render_state
@@ -100,7 +100,7 @@ impl Runtime {
             Instance {
                 target: target.clone(),
                 texture,
-                last_pass: pass,
+                drawn_at: now,
             },
         );
         (target, texture)
@@ -126,7 +126,8 @@ pub fn draw(
         px *= cap;
     }
     let size = [px.x.round().max(1.0) as u32, px.y.round().max(1.0) as u32];
-    let (target, texture) = runtime.target(id, size, ctx.cumulative_pass_nr());
+    let now = ctx.input(|i| i.time);
+    let (target, texture) = runtime.target(id, size, now);
 
     let mut blobs = [[0.0; 4]; MAX_BLOBS];
     for (slot, b) in blobs.iter_mut().zip(&scene.blobs) {

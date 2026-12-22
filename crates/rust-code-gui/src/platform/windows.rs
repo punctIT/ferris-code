@@ -3,7 +3,8 @@ use std::ptr::{null, null_mut};
 use eframe::egui::{Pos2, Rect, pos2};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
-    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    DWMWA_BORDER_COLOR, DWMWA_CLOAKED, DWMWA_COLOR_NONE, DWMWA_EXTENDED_FRAME_BOUNDS,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmGetWindowAttribute,
     DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
@@ -15,12 +16,13 @@ use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, FindWindowExW, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
-    GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindow,
-    SPI_GETWORKAREA, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SetWindowLongW, SetWindowPos, SystemParametersInfoW, WM_NCACTIVATE, WM_NCPAINT, WS_CAPTION,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU,
-    WS_THICKFRAME,
+    ASFW_ANY, AllowSetForegroundWindow, FindWindowExW, GW_HWNDPREV, GWL_EXSTYLE, GWL_STYLE,
+    GetClientRect, GetCursorPos, GetWindow, GetWindowLongW, GetWindowRect,
+    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SPI_GETWORKAREA,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongW,
+    SetWindowPos, SystemParametersInfoW, WM_NCACTIVATE, WM_NCPAINT, WS_CAPTION, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    WS_SYSMENU, WS_THICKFRAME, WindowFromPoint,
 };
 
 use crate::platform::overlay::Overlay;
@@ -117,6 +119,15 @@ pub fn apply_click_through(s: &Overlay) -> bool {
     true
 }
 
+pub fn is_on_top_at(s: &Overlay, px: Pos2) -> bool {
+    let point = POINT {
+        x: px.x as i32,
+        y: px.y as i32,
+    };
+    let hwnd = unsafe { WindowFromPoint(point) };
+    !hwnd.is_null() && hwnd as usize == s.window
+}
+
 pub fn move_overlay(s: &Overlay, px: Pos2) -> bool {
     let hwnd = s.window as HWND;
     if hwnd.is_null() {
@@ -178,6 +189,61 @@ pub fn keep_overlay(s: &mut Overlay, title: &str) {
                 FillRect(dc, &raw const client, GetStockObject(BLACK_BRUSH));
                 ReleaseDC(hwnd, dc);
             }
+        }
+    }
+}
+
+fn cloaked(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    let (value, size) = ((&raw mut cloaked).cast(), size_of_val(&cloaked) as u32);
+    let ok = unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as _, value, size) };
+    ok == 0 && cloaked != 0
+}
+
+fn visible_bounds(hwnd: HWND) -> Option<Rect> {
+    let mut r = EMPTY;
+    let (value, size) = ((&raw mut r).cast(), size_of_val(&r) as u32);
+    let ok = unsafe { DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS as _, value, size) };
+    (ok == 0).then(|| {
+        Rect::from_min_max(
+            pos2(r.left as f32, r.top as f32),
+            pos2(r.right as f32, r.bottom as f32),
+        )
+    })
+}
+
+fn hides_what_is_below(hwnd: HWND) -> bool {
+    let see_through = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP;
+    let (shown, minimized, style) = unsafe {
+        (
+            IsWindowVisible(hwnd) != 0,
+            IsIconic(hwnd) != 0,
+            GetWindowLongW(hwnd, GWL_EXSTYLE),
+        )
+    };
+    shown && !minimized && style & see_through as i32 == 0 && !cloaked(hwnd)
+}
+
+pub fn is_covered(title: &str) -> bool {
+    let window = own_window(title);
+    if window.is_null() {
+        return false;
+    }
+    if cloaked(window) {
+        return true;
+    }
+    let Some(bounds) = visible_bounds(window) else {
+        return false;
+    };
+    let mut above = window;
+    loop {
+        above = unsafe { GetWindow(above, GW_HWNDPREV) };
+        if above.is_null() {
+            return false;
+        }
+        let covers = |other: Rect| other.contains_rect(bounds);
+        if hides_what_is_below(above) && visible_bounds(above).is_some_and(covers) {
+            return true;
         }
     }
 }

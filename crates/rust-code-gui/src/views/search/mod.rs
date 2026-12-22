@@ -9,7 +9,6 @@ use eframe::egui::{
 
 use common::{Activity, SessionKind, SessionSummary};
 
-use crate::state::store::is_busy;
 use crate::state::{Action, SearchState};
 use crate::ui::icons::{self, Icon};
 use crate::ui::motion;
@@ -257,12 +256,12 @@ fn row(
         color::muted(),
     );
     let mut right = rect.right() - 14.0 - note_w - 14.0;
-    if is_busy(s.activity) {
-        widgets::spinner(p, Pos2::new(right - 6.0, cy), 5.5, time, reduce);
-        right -= 22.0;
-    } else if s.activity == Activity::NeedsInput {
+    if s.activity == Activity::NeedsInput {
         p.circle_filled(Pos2::new(right - 4.0, cy), 3.5, color::yellow());
         right -= 18.0;
+    } else if s.activity.is_busy() {
+        widgets::spinner(p, Pos2::new(right - 6.0, cy), 5.5, time, reduce);
+        right -= 22.0;
     }
     let left = rect.left() + 40.0;
     let job = highlighted(&s.title, query, right - left);

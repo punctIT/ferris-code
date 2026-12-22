@@ -1,5 +1,7 @@
 pub mod app_icon;
+pub mod file_manager;
 mod overlay;
+pub mod service_process;
 pub mod single_instance;
 pub mod tray;
 
@@ -8,8 +10,6 @@ mod unsupported;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;
-
-use std::path::PathBuf;
 
 use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 
@@ -20,18 +20,8 @@ use windows as imp;
 
 pub use overlay::Overlay;
 
-pub fn settings_dir() -> Option<PathBuf> {
-    let folder = |name| std::env::var_os(name).map(PathBuf::from);
-    let base = if cfg!(windows) {
-        folder("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        std::env::home_dir().map(|home| home.join("Library/Application Support"))
-    } else {
-        folder("XDG_CONFIG_HOME")
-            .filter(|path| path.is_absolute())
-            .or_else(|| std::env::home_dir().map(|home| home.join(".config")))
-    };
-    Some(base?.join("rust-code"))
+pub fn is_covered(title: &str) -> bool {
+    imp::is_covered(title)
 }
 
 pub fn let_others_take_focus() {

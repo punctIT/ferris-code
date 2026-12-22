@@ -4,17 +4,20 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use common::pipe::{self, Stream, TryClone};
-use common::wire::{self, Lines};
+use common::connection::pipe::{self, Stream, TryClone};
+use common::connection::wire::{self, Lines};
 use common::{ClientRequest, ServerEvent};
 
-const PAUSE: Duration = Duration::from_millis(600);
+use crate::platform::service_process::ServiceProcess;
+
+const PAUSE: Duration = Duration::from_millis(150);
+const PAUSE_FOR_A_STRANGER: Duration = Duration::from_secs(1);
 
 pub type Waker = Box<dyn Fn() + Send>;
 
 #[derive(Debug)]
 pub enum Update {
-    Event(ServerEvent),
+    Event(Box<ServerEvent>),
     Lost,
     Incompatible,
 }
@@ -24,10 +27,11 @@ type Outbox = Arc<Mutex<Option<Sender<ClientRequest>>>>;
 pub struct Connection {
     outbox: Outbox,
     updates: Receiver<Update>,
+    service: Option<ServiceProcess>,
 }
 
 impl Connection {
-    pub fn open(pipe: String, wake: Waker) -> Self {
+    pub fn open(pipe: String, service: Option<ServiceProcess>, wake: Waker) -> Self {
         let outbox = Outbox::default();
         let (tell, updates) = mpsc::channel();
         let link = Link {
@@ -35,12 +39,23 @@ impl Connection {
             outbox: outbox.clone(),
             tell,
             wake,
+            service: service.clone(),
         };
         thread::Builder::new()
             .name("rust-code service link".into())
             .spawn(move || link.keep_alive())
             .expect("failed to start the service link");
-        Self { outbox, updates }
+        Self {
+            outbox,
+            updates,
+            service,
+        }
+    }
+
+    pub fn close(&self) {
+        if let Some(service) = &self.service {
+            service.stop();
+        }
     }
 
     pub fn send(&self, request: ClientRequest) {
@@ -61,6 +76,7 @@ struct Link {
     outbox: Outbox,
     tell: Sender<Update>,
     wake: Waker,
+    service: Option<ServiceProcess>,
 }
 
 impl Link {
@@ -72,12 +88,17 @@ impl Link {
 
     fn attempt(&self) -> Result<(), Closed> {
         let Ok(stream) = pipe::connect(&self.pipe) else {
+            if let Some(service) = &self.service {
+                service.keep_running();
+            }
             return Ok(());
         };
         let lines = match wire::open(&stream) {
             Ok(lines) => lines,
             Err(err) if err.kind() == ErrorKind::Unsupported => {
-                return self.tell(Update::Incompatible);
+                self.tell(Update::Incompatible)?;
+                thread::sleep(PAUSE_FOR_A_STRANGER);
+                return Ok(());
             }
             Err(_) => return Ok(()),
         };
@@ -93,7 +114,7 @@ impl Link {
 
     fn listen(&self, mut lines: Lines<Stream>) -> Result<(), Closed> {
         while let Ok(event) = lines.read() {
-            self.tell(Update::Event(event))?;
+            self.tell(Update::Event(Box::new(event)))?;
         }
         Ok(())
     }
@@ -125,7 +146,7 @@ fn writer(mut out: Stream) -> Sender<ClientRequest> {
 mod tests {
     use super::*;
     use common::SessionId;
-    use common::pipe::{Accept, Listener};
+    use common::connection::pipe::{Accept, Listener};
     use std::time::Instant;
 
     fn name(test: &str) -> String {
@@ -160,11 +181,11 @@ mod tests {
     fn it_finds_the_service_again_after_losing_it() {
         let name = name("again");
         let listener = pipe::listen(&name).unwrap();
-        let connection = Connection::open(name, Box::new(|| {}));
+        let connection = Connection::open(name, None, Box::new(|| {}));
         for round in ["first", "second"] {
             let (mut stream, mut lines) = accept(&listener);
             wire::write(&mut stream, &hello(round)).unwrap();
-            assert!(matches!(wait(&connection), Update::Event(e) if e == hello(round)));
+            assert!(matches!(wait(&connection), Update::Event(e) if *e == hello(round)));
             connection.send(ClientRequest::OpenSession(SessionId(4)));
             let asked: ClientRequest = lines.read().unwrap();
             assert_eq!(asked, ClientRequest::OpenSession(SessionId(4)));
@@ -176,7 +197,7 @@ mod tests {
     #[test]
     fn requests_without_a_service_go_nowhere() {
         let name = name("nobody");
-        let connection = Connection::open(name, Box::new(|| {}));
+        let connection = Connection::open(name, None, Box::new(|| {}));
         connection.send(ClientRequest::OpenSession(SessionId(1)));
         thread::sleep(Duration::from_millis(50));
         assert!(connection.try_recv().is_none());
@@ -186,7 +207,7 @@ mod tests {
     fn another_protocol_is_reported() {
         let name = name("other");
         let listener = pipe::listen(&name).unwrap();
-        let connection = Connection::open(name, Box::new(|| {}));
+        let connection = Connection::open(name, None, Box::new(|| {}));
         let mut stream = listener.accept().unwrap();
         let theirs = b"{\"protocol\":999}\n";
         std::io::Write::write_all(&mut stream, theirs).unwrap();

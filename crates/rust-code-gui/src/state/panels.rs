@@ -5,8 +5,8 @@ pub struct PanelSize {
 }
 
 pub const SIDEBAR: PanelSize = PanelSize {
-    min: 220.0,
-    usual: 288.0,
+    min: 232.0,
+    usual: 296.0,
     max: 440.0,
 };
 

@@ -1,6 +1,7 @@
 use eframe::egui::{
     Align2, Color32, CursorIcon, Frame, Id, Margin, Popup, PopupCloseBehavior, Pos2, Rect,
-    RectAlign, Response, RichText, Role, Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo, vec2,
+    RectAlign, Response, RichText, Role, ScrollArea, Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo,
+    vec2,
 };
 
 use crate::ui::icons::{self, Icon};
@@ -9,6 +10,7 @@ use crate::ui::widgets::truncated;
 
 const PAD: f32 = 10.0;
 const ICON: f32 = 16.0;
+const LIST_HEIGHT: f32 = 320.0;
 
 pub fn popup_frame() -> Frame {
     Frame::new()
@@ -42,6 +44,14 @@ pub fn dropdown(
             ui.spacing_mut().item_spacing.y = 1.0;
             add(ui);
         });
+}
+
+pub fn menu_list(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ScrollArea::vertical()
+        .max_height(LIST_HEIGHT)
+        .min_scrolled_height(LIST_HEIGHT)
+        .auto_shrink([false, true])
+        .show(ui, add);
 }
 
 pub fn menu_label(ui: &mut Ui, text: &str) {

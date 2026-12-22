@@ -1,10 +1,12 @@
 use eframe::egui::{
-    Context, CursorIcon, Id, Pos2, Rect, Ui, Vec2, ViewportCommand, ViewportId, pos2, vec2,
+    Context, CursorIcon, Id, Pos2, Rangef, Rect, Ui, Vec2, ViewportCommand, ViewportId, pos2, vec2,
 };
 
-use crate::mascot::desktop_pet::TITLE;
+use crate::mascot::desktop_pet::{TITLE, bubble};
 use crate::mascot::{self, Cue, MascotState};
 use crate::platform;
+use crate::state::SharedNotices;
+use crate::state::notices::{Notice, Place};
 use crate::ui::frame_pacing;
 
 const BOX: Vec2 = vec2(112.0, 56.0);
@@ -12,6 +14,10 @@ const WALK_SPEED: f32 = 50.0;
 const GRAVITY: f32 = 2600.0;
 const DRAG_START: f32 = 6.0;
 const ENTRANCE_DROP: f32 = 220.0;
+const BESIDE: f32 = 90.0;
+const ABOVE: f32 = 66.0;
+const BUBBLE_TIP: f32 = 52.0;
+const SCREEN_GAP: f32 = 8.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -22,6 +28,7 @@ enum Mode {
     Party,
     Held,
     Fall,
+    Tell,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -32,7 +39,6 @@ struct Press {
     os_seen: bool,
 }
 
-#[derive(Clone, Copy)]
 pub(super) struct Pet {
     pub(super) pos: Pos2,
     vel: Vec2,
@@ -44,6 +50,7 @@ pub(super) struct Pet {
     last: Option<f64>,
     press: Option<Press>,
     was_down: bool,
+    cursor: Option<Pos2>,
     hover: bool,
     passthrough: Option<bool>,
     sent: Option<Pos2>,
@@ -52,22 +59,33 @@ pub(super) struct Pet {
     pub(super) naps: bool,
     pub(super) still: bool,
     overlay: platform::Overlay,
+    notices: SharedNotices,
+    told: Option<u32>,
+    bubble: Option<Rect>,
 }
 
 fn stage_of_box() -> Rect {
     mascot::stage_rect(Rect::from_min_size(Pos2::ZERO, BOX))
 }
 
-pub(super) fn window_size() -> Vec2 {
+fn stage_size() -> Vec2 {
     stage_of_box().size()
 }
 
-fn box_in_window() -> Rect {
+pub(super) fn window_size() -> Vec2 {
+    stage_size() + vec2(2.0 * BESIDE, ABOVE)
+}
+
+pub(super) fn stage_in_window() -> Vec2 {
+    vec2(BESIDE, ABOVE)
+}
+
+fn box_on_stage() -> Rect {
     Rect::from_min_size(Pos2::ZERO - stage_of_box().min.to_vec2(), BOX)
 }
 
-fn body_in_window() -> Rect {
-    let b = box_in_window();
+fn body_on_stage() -> Rect {
+    let b = box_on_stage();
     Rect::from_min_max(
         pos2(b.left() + 0.06 * b.width(), b.top() - 0.12 * b.height()),
         pos2(b.right() - 0.06 * b.width(), b.bottom() + 0.05 * b.height()),
@@ -75,7 +93,7 @@ fn body_in_window() -> Rect {
 }
 
 impl Pet {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(notices: SharedNotices) -> Self {
         Self {
             pos: Pos2::ZERO,
             vel: Vec2::ZERO,
@@ -87,6 +105,7 @@ impl Pet {
             last: None,
             press: None,
             was_down: false,
+            cursor: None,
             hover: false,
             passthrough: None,
             sent: None,
@@ -95,6 +114,9 @@ impl Pet {
             naps: true,
             still: false,
             overlay: platform::Overlay::default(),
+            notices,
+            told: None,
+            bubble: None,
         }
     }
 
@@ -103,6 +125,7 @@ impl Pet {
         self.passthrough = None;
         self.sent = None;
         self.last = None;
+        self.bubble = None;
         self.overlay = platform::Overlay::default();
         if self.mode == Mode::Held {
             self.mode = Mode::Fall;
@@ -131,7 +154,7 @@ impl Pet {
 
     pub(super) fn enter(&mut self, ctx: &Context, ppp: f32) {
         let area = Self::area(ctx, ppp);
-        let size = window_size() * ppp;
+        let size = stage_size() * ppp;
         let now = ctx.input(|i| i.time);
         self.seed ^= (now * 1000.0) as u32 | 1;
         self.pos = pos2(
@@ -169,6 +192,55 @@ impl Pet {
         }
     }
 
+    fn listen(&mut self, now: f64) -> Option<(Notice, usize)> {
+        let mut notices = self.notices.lock();
+        if notices.place() != Place::Pet {
+            return None;
+        }
+        notices.pass(now, self.hover || self.press.is_some(), self.still);
+        let notice = notices.list().first()?.clone();
+        Some((notice, notices.list().len() - 1))
+    }
+
+    fn react(&mut self, news: Option<u32>, now: f64, min_x: f32, max_x: f32) {
+        let free = !matches!(self.mode, Mode::Held | Mode::Fall);
+        let telling = self.mode == Mode::Tell;
+        match news {
+            Some(number) if free && !(telling && self.told == Some(number)) => {
+                self.told = Some(number);
+                self.set(Mode::Tell, now, f32::INFINITY);
+            }
+            None if telling => self.next(now, min_x, max_x),
+            _ => {}
+        }
+    }
+
+    fn clicked(&mut self, news: Option<&Notice>) {
+        match news {
+            Some(notice) => self.notices.lock().open(notice.session),
+            None => self.open = true,
+        }
+    }
+
+    fn touches(&self, cursor: Pos2, ppp: f32) -> bool {
+        let in_bubble = |bubble: Rect| {
+            let at = Pos2::ZERO + (cursor - self.pos) / ppp + stage_in_window();
+            bubble.contains(at)
+        };
+        self.body(ppp).contains(cursor) || self.bubble.is_some_and(in_bubble)
+    }
+
+    fn feel(&mut self, cursor: Option<Pos2>, ppp: f32) {
+        let moved = cursor != self.cursor;
+        self.cursor = cursor;
+        let over = cursor.is_some_and(|c| self.touches(c, ppp));
+        self.hover = over && (self.hover || moved);
+    }
+
+    fn catches(&self, cursor: Option<Pos2>) -> bool {
+        self.passthrough == Some(false) && cursor.is_some_and(|c| self.overlay.is_on_top_at(c))
+    }
+
     pub(super) fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         frame_pacing::begin(&ctx);
@@ -177,16 +249,18 @@ impl Pet {
         let dt = self.last.map_or(0.0, |l| (now - l) as f32).clamp(0.0, 0.05);
         self.last = Some(now);
 
-        let size = window_size() * ppp;
+        let size = stage_size() * ppp;
         let area = Self::area(&ctx, ppp);
         let ground = area.bottom() - size.y;
         let (min_x, max_x) = (area.left(), (area.right() - size.x).max(area.left()));
 
         self.overlay.keep(TITLE);
         let cursor = platform::cursor();
-        self.hover = cursor.is_some_and(|c| self.body(ppp).contains(c));
+        self.feel(cursor, ppp);
+        let news = self.listen(now);
+        self.react(news.as_ref().map(|(n, _)| n.number), now, min_x, max_x);
         let os_down = platform::primary_down();
-        let os_pressed = os_down && !self.was_down;
+        let os_pressed = os_down && !self.was_down && self.catches(cursor);
         self.was_down = os_down;
         let (ui_down, ui_pressed) =
             ctx.input(|i| (i.pointer.primary_down(), i.pointer.primary_pressed()));
@@ -194,7 +268,7 @@ impl Pet {
             .press
             .is_some_and(|p| os_down || (ui_down && !p.os_seen));
         if self.input(cursor, ui_pressed || os_pressed, down, dt, ppp, now) {
-            self.open = true;
+            self.clicked(news.as_ref().map(|(notice, _)| notice));
             ctx.request_repaint_of(ViewportId::ROOT);
         }
         if let Some(press) = self.press.as_mut() {
@@ -202,7 +276,7 @@ impl Pet {
         }
         self.step(dt, now, ppp, ground, min_x, max_x);
 
-        let target = self.pos.round();
+        let target = (self.pos - stage_in_window() * ppp).round();
         if self.sent != Some(target) {
             if !self.overlay.move_to(target) {
                 ctx.send_viewport_cmd(ViewportCommand::OuterPosition(target / ppp));
@@ -222,7 +296,8 @@ impl Pet {
             ctx.set_cursor_icon(CursorIcon::PointingHand);
         }
 
-        let rect = box_in_window().translate(ui.max_rect().min.to_vec2());
+        let window = ui.max_rect().min.to_vec2();
+        let rect = box_on_stage().translate(window + stage_in_window());
         mascot::draw(
             ui.painter(),
             rect,
@@ -230,6 +305,16 @@ impl Pet {
             Id::unique("rust-code-desktop-ferris"),
             self.still,
         );
+        self.bubble = news.map(|(notice, waiting)| {
+            let tip = rect.center_top() - vec2(0.0, BUBBLE_TIP);
+            let on_screen = |x: f32| (x - target.x) / ppp + window.x;
+            let across = Rangef::new(
+                on_screen(area.left()).max(window.x) + SCREEN_GAP,
+                on_screen(area.right()).min(ui.max_rect().right()) - SCREEN_GAP,
+            );
+            let hover = self.hover;
+            bubble::show(ui.painter(), tip, across, &notice, waiting, hover).translate(-window)
+        });
         self.schedule(&ctx);
     }
 
@@ -239,8 +324,8 @@ impl Pet {
             ctx.request_repaint();
         } else if self.still {
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
-        } else if matches!(self.mode, Mode::Walk | Mode::Party) && !self.hover {
-            ctx.request_repaint();
+        } else if matches!(self.mode, Mode::Tell | Mode::Party) {
+            frame_pacing::next_frame(ctx, frame_pacing::LIVELY);
         } else {
             frame_pacing::next_frame(ctx, frame_pacing::CALM);
         }
@@ -248,8 +333,8 @@ impl Pet {
 
     fn body(&self, ppp: f32) -> Rect {
         Rect::from_min_size(
-            self.pos + body_in_window().min.to_vec2() * ppp,
-            body_in_window().size() * ppp,
+            self.pos + body_on_stage().min.to_vec2() * ppp,
+            body_on_stage().size() * ppp,
         )
     }
 
@@ -343,6 +428,7 @@ impl Pet {
         let state = match self.mode {
             Mode::Held | Mode::Fall => return MascotState::Held.into(),
             Mode::Party => return Cue::again(MascotState::Done, self.since),
+            Mode::Tell => return Cue::again(MascotState::Announcing, self.since),
             _ if self.hover => return MascotState::Waiting.into(),
             Mode::Walk if !self.still => MascotState::Walking { right: self.right },
             Mode::Nap => MascotState::Sleeping,
@@ -355,10 +441,13 @@ impl Pet {
 
 #[cfg(test)]
 mod tests {
+    use common::SessionId;
+
     use super::*;
+    use crate::state::notices::News;
 
     fn resting_pet() -> Pet {
-        let mut pet = Pet::new();
+        let mut pet = Pet::new(SharedNotices::default());
         pet.pos = pos2(500.0, 900.0);
         pet.mode = Mode::Rest;
         pet.until = 1e9;
@@ -366,7 +455,7 @@ mod tests {
     }
 
     fn at(pet: &mut Pet, cursor: Pos2, down: bool, now: f64) -> bool {
-        pet.hover = pet.body(1.0).contains(cursor);
+        pet.feel(Some(cursor), 1.0);
         let pressed = down && !pet.was_down;
         pet.was_down = down;
         pet.input(Some(cursor), pressed, down, 1.0 / 60.0, 1.0, now)
@@ -412,6 +501,32 @@ mod tests {
     }
 
     #[test]
+    fn walking_under_a_still_cursor_catches_nothing() {
+        let mut pet = resting_pet();
+        let c = pet.body(1.0).center();
+        let away = vec2(400.0, 0.0);
+        pet.pos += away;
+        at(&mut pet, c, false, 0.0);
+        pet.pos -= away;
+        assert!(!at(&mut pet, c, true, 0.1));
+        assert!(!at(&mut pet, c, false, 0.2));
+        assert!(!at(&mut pet, c + vec2(1.0, 0.0), false, 0.3));
+        assert!(!at(&mut pet, c + vec2(1.0, 0.0), true, 0.4));
+        assert!(at(&mut pet, c + vec2(1.0, 0.0), false, 0.5));
+    }
+
+    #[test]
+    fn a_click_that_goes_to_another_window_is_not_his() {
+        let mut pet = resting_pet();
+        let c = Some(pet.body(1.0).center());
+        assert!(!pet.catches(c));
+        pet.passthrough = Some(true);
+        assert!(!pet.catches(c));
+        pet.passthrough = Some(false);
+        assert!(!pet.catches(c));
+    }
+
+    #[test]
     fn a_press_beside_him_does_nothing() {
         let mut pet = resting_pet();
         let c = pet.body(1.0).right_top() + vec2(30.0, -30.0);
@@ -454,13 +569,69 @@ mod tests {
     #[test]
     fn ferris_fits_his_window() {
         let window = Rect::from_min_size(Pos2::ZERO, window_size());
-        assert!(window.contains_rect(box_in_window()));
-        assert!(window.expand(1.0).contains_rect(body_in_window()));
+        let stage = stage_in_window();
+        assert!(window.contains_rect(box_on_stage().translate(stage)));
+        assert!(window.contains_rect(body_on_stage().translate(stage)));
+        let widest_shift = bubble::WIDTH / 2.0 + SCREEN_GAP - stage_size().x / 2.0;
+        assert!(window.width() / 2.0 >= widest_shift + bubble::WIDTH / 2.0);
+    }
+
+    #[test]
+    fn he_tells_the_news_and_a_click_opens_that_session() {
+        let mut pet = resting_pet();
+        pet.notices.lock().go(Place::Pet);
+        assert!(pet.listen(0.0).is_none());
+        for id in 1..=2 {
+            pet.notices
+                .lock()
+                .raise(SessionId(id), News::AnswerReady, "Session");
+        }
+        let mut now = 0.0;
+        let mut hear = |pet: &mut Pet, secs: f64| {
+            let mut told = None;
+            for _ in 0..(secs * 60.0) as usize {
+                now += 1.0 / 60.0;
+                let news = pet.listen(now);
+                pet.react(news.as_ref().map(|(n, _)| n.number), now, 0.0, 1800.0);
+                told = news.map(|(notice, waiting)| (notice.session.0, waiting));
+            }
+            told
+        };
+        assert_eq!(hear(&mut pet, 1.0), Some((1, 1)));
+        assert_eq!(pet.mode, Mode::Tell);
+        assert_eq!(pet.cue().state, MascotState::Announcing);
+        let first = pet.cue();
+        assert_eq!(hear(&mut pet, 6.5), Some((2, 0)));
+        assert_ne!(pet.cue(), first);
+
+        let c = pet.body(1.0).center();
+        assert!(!at(&mut pet, c, true, 8.0));
+        assert!(at(&mut pet, c, false, 8.1));
+        let (notice, _) = pet.listen(8.1).unwrap();
+        pet.clicked(Some(&notice));
+        assert_eq!(pet.notices.lock().take_opened(), Some(SessionId(2)));
+        assert!(!pet.open);
+        assert_eq!(hear(&mut pet, 1.0), None);
+        assert_ne!(pet.mode, Mode::Tell);
+    }
+
+    #[test]
+    fn the_bubble_is_part_of_him() {
+        let mut pet = resting_pet();
+        let above = pet.pos + vec2(stage_size().x / 2.0, -30.0);
+        assert!(!pet.touches(above, 1.0));
+        let middle = window_size().x / 2.0;
+        pet.bubble = Some(Rect::from_center_size(
+            pos2(middle, ABOVE - 30.0),
+            vec2(100.0, 40.0),
+        ));
+        assert!(pet.touches(above, 1.0));
+        assert!(!pet.touches(above - vec2(60.0, 0.0), 1.0));
     }
 
     #[test]
     fn he_gets_around_to_everything() {
-        let mut pet = Pet::new();
+        let mut pet = Pet::new(SharedNotices::default());
         let mut seen = Vec::new();
         for i in 0..500 {
             pet.next(f64::from(i), 0.0, 1000.0);
@@ -498,7 +669,7 @@ mod tests {
 
     #[test]
     fn choices_stay_in_range() {
-        let mut pet = Pet::new();
+        let mut pet = Pet::new(SharedNotices::default());
         for i in 0..500 {
             let r = pet.rand();
             assert!((0.0..1.0).contains(&r));

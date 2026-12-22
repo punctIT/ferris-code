@@ -5,7 +5,7 @@ struct Scene {
     time: f32,
     presence: f32,
     light: f32,
-    unused: f32,
+    hush: f32,
 }
 
 @group(0) @binding(0) var<uniform> scene: Scene;
@@ -462,15 +462,15 @@ fn beach(in: Corner) -> @location(0) vec4f {
 
 const TAPS = 16;
 const FROST_TAPS = 40;
-const DAWN = 0.7;
 const GOLDEN = 2.3999632;
 
 @fragment
 fn soften(in: Corner) -> @location(0) vec4f {
     let frosted = in.at.x < 0.0;
     let away = 1.0 - scene.presence;
-    let radius = select(BLUR + FROST * away, FROST, frosted);
-    let taps = select(TAPS, FROST_TAPS, frosted || away > 0.0);
+    let sharp = select(BLUR + FROST * away, FROST, frosted);
+    let radius = mix(sharp, FROST, scene.hush);
+    let taps = select(TAPS, FROST_TAPS, radius > BLUR);
     var sum = vec3f(0.0);
     var total = 0.0;
     for (var i = 0; i < taps; i++) {
@@ -481,9 +481,17 @@ fn soften(in: Corner) -> @location(0) vec4f {
         sum += weight * textureSampleLevel(drawn, smooth_edges, at / scene.canvas, 0.0).rgb;
         total += weight;
     }
+    return vec4f(sum / total, 1.0);
+}
+
+const DAWN = 0.7;
+
+@fragment
+fn unveil(in: Corner) -> @location(0) vec4f {
     let sun = vec2f(SUN_AT, HORIZON) * scene.size;
     let far = length(in.at - sun) / length(scene.canvas);
     let day = smoothstep(0.0, DAWN, scene.presence * (1.0 + DAWN) - far);
     let grain = (hash(in.clip.xy) - 0.5) / 255.0;
-    return vec4f(mix(night_tone(), sum / total, day) + grain, 1.0);
+    let color = textureSampleLevel(drawn, smooth_edges, (in.at + scene.origin) / scene.canvas, 0.0).rgb;
+    return vec4f(mix(night_tone(), color, day) + grain, 1.0);
 }

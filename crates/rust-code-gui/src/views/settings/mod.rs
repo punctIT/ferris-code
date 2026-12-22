@@ -4,14 +4,16 @@ mod controls;
 mod general;
 mod providers;
 mod shortcuts;
+mod skills;
 mod theme_cards;
+pub(super) mod usage;
 
 use eframe::egui::{
     self, Align, Align2, CornerRadius, CursorIcon, Frame, Id, Key, Layout, Margin, Modal,
     Modifiers, Rect, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
-use crate::state::SettingsPage;
+use crate::state::{Action, SettingsPage};
 use crate::ui::icons::{self, Icon};
 use crate::ui::motion;
 use crate::ui::theme::{self, color};
@@ -110,6 +112,8 @@ fn page_icon(page: SettingsPage) -> Icon {
         SettingsPage::General => Icon::Settings,
         SettingsPage::Appearance => Icon::Palette,
         SettingsPage::Providers => Icon::Key,
+        SettingsPage::Usage => Icon::Usage,
+        SettingsPage::Skills => Icon::Skill,
         SettingsPage::Shortcuts => Icon::Keyboard,
         SettingsPage::About => Icon::Info,
     }
@@ -155,8 +159,7 @@ fn nav(ui: &mut Ui, cx: &mut ViewContext<'_>) {
             if on { color::text() } else { color::text_row() },
         );
         if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() && !on {
-            cx.state.settings.page = page;
-            cx.state.settings.edit(None, "");
+            cx.act(Action::OpenSettings(Some(page)));
         }
     }
     let bottom = ui.max_rect().bottom();
@@ -227,6 +230,8 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
                         SettingsPage::General => general::show(ui, cx),
                         SettingsPage::Appearance => appearance::show(ui, cx),
                         SettingsPage::Providers => providers::show(ui, cx),
+                        SettingsPage::Usage => usage::show(ui, cx),
+                        SettingsPage::Skills => skills::show(ui, cx),
                         SettingsPage::Shortcuts => shortcuts::show(ui, cx),
                         SettingsPage::About => about::show(ui, cx),
                     }

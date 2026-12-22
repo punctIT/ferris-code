@@ -1,0 +1,234 @@
+mod answering;
+mod changing;
+mod lookups;
+mod managing;
+mod publishing;
+mod requests;
+mod saving;
+mod spending;
+
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+
+use agent::provider::{ChatMessage, Failure, Provider, RemoteModel};
+use agent::turn::{Pace, Progress};
+use common::{Activity, AskAbout, Process, ProviderKind, ServerEvent, SessionId};
+use tokio::runtime::{Builder, Runtime};
+
+use crate::consent::{AllowedCommands, Trust};
+use crate::providers::{Check, Providers, Usage};
+use crate::server::{ClientId, Input};
+use crate::sessions::Setup;
+use crate::sessions::archive::Archive;
+use crate::sessions::hub::answering::Ending;
+use crate::sessions::hub::publishing::To;
+use crate::sessions::session::{Answered, Session};
+
+pub use crate::sessions::hub::answering::Job;
+
+const DONE_FOR: Duration = Duration::from_millis(3500);
+const LONG_TIME: Duration = Duration::from_secs(3600);
+
+pub enum News {
+    Input(Input),
+    Progress(SessionId, u64, Progress),
+    SkillStarted(SessionId, u64, ChatMessage),
+    Asked(SessionId, u64, AskAbout, Answered),
+    Finished(SessionId, u64, Ending),
+    ProcessChanged(SessionId, Process),
+    Checked(ProviderKind, u64, Result<Vec<RemoteModel>, Failure>),
+}
+
+pub struct Hub {
+    runtime: Runtime,
+    client: Provider,
+    pace: Pace,
+    archive: Archive,
+    providers: Providers,
+    trust: Trust,
+    allowed: AllowedCommands,
+    usage: Usage,
+    home: Option<PathBuf>,
+    sessions: Vec<Session>,
+    apps: Vec<(ClientId, Sender<ServerEvent>)>,
+    tell: Sender<News>,
+    runs: u64,
+    asks: u64,
+}
+
+impl Hub {
+    pub fn new(setup: Setup, tell: Sender<News>) -> Result<Self, String> {
+        let folder = setup.folder.as_deref();
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("rust-code agents")
+            .enable_all()
+            .build()
+            .map_err(|err| err.to_string())?;
+        let client = Provider::new().map_err(|err| err.to_string())?;
+        let mut archive = Archive::new(folder);
+        let sessions = archive
+            .list()
+            .into_iter()
+            .map(|(id, header)| Session::new(id, header, None))
+            .collect();
+        Ok(Self {
+            runtime,
+            client,
+            pace: setup.pace,
+            archive,
+            providers: Providers::load(folder, setup.keys),
+            trust: Trust::load(folder),
+            allowed: AllowedCommands::load(folder),
+            usage: Usage::load(folder),
+            home: setup.home,
+            sessions,
+            apps: Vec::new(),
+            tell,
+            runs: 0,
+            asks: 0,
+        })
+    }
+
+    pub fn run(mut self, news: &Receiver<News>) {
+        let checks = self.providers.check_all();
+        self.start(checks);
+        loop {
+            match news.recv_timeout(self.until_due()) {
+                Ok(News::Input(Input::Quit)) | Err(RecvTimeoutError::Disconnected) => break,
+                Ok(news) => self.handle(news),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            self.do_what_is_due();
+        }
+        let running: Vec<SessionId> = self
+            .sessions
+            .iter()
+            .filter(|s| s.run.is_some())
+            .map(|s| s.summary.id)
+            .collect();
+        for id in running {
+            self.interrupt(id);
+        }
+        for session in &self.sessions {
+            session.kit.commands.stop_all();
+        }
+        self.runtime.shutdown_background();
+    }
+
+    fn until_due(&self) -> Duration {
+        self.sessions
+            .iter()
+            .filter_map(|s| s.rest_at)
+            .chain(self.providers.next_check())
+            .min()
+            .map_or(LONG_TIME, |at| at.saturating_duration_since(Instant::now()))
+    }
+
+    fn do_what_is_due(&mut self) {
+        let now = Instant::now();
+        let rested: Vec<SessionId> = self
+            .sessions
+            .iter()
+            .filter(|s| s.rest_at.is_some_and(|at| at <= now))
+            .map(|s| s.summary.id)
+            .collect();
+        for id in rested {
+            self.set_activity(id, Activity::Idle);
+        }
+        let checks = self.providers.due(now);
+        if !checks.is_empty() {
+            self.start(checks);
+            self.publish_providers();
+        }
+    }
+
+    fn handle(&mut self, news: News) {
+        match news {
+            News::Input(Input::Joined(app, events)) => {
+                self.apps.push((app, events));
+                self.emit(To::Only(app), &ServerEvent::Welcome(self.welcome()));
+            }
+            News::Input(Input::Asked(app, request)) => self.answer_app(app, request),
+            News::Input(Input::Left(app)) => self.apps.retain(|(id, _)| *id != app),
+            News::Input(Input::Quit) => {}
+            News::Progress(id, number, progress) => {
+                if self.is_current(id, number) {
+                    self.progress(id, progress);
+                }
+            }
+            News::SkillStarted(id, number, question) => {
+                if self.is_current(id, number) {
+                    self.skill_started(id, question);
+                }
+            }
+            News::Asked(id, number, about, answered) => {
+                if self.is_current(id, number) {
+                    self.asked(id, about, answered);
+                }
+            }
+            News::Finished(id, number, ending) => {
+                if self.is_current(id, number) {
+                    self.finished(id, ending);
+                }
+            }
+            News::ProcessChanged(session, process) => {
+                let updated = ServerEvent::ProcessUpdated { session, process };
+                self.emit(To::Everyone, &updated);
+            }
+            News::Checked(kind, number, result) => {
+                if self.providers.checked(kind, number, result) {
+                    self.publish_providers();
+                }
+            }
+        }
+    }
+
+    fn session(&self, id: SessionId) -> Option<&Session> {
+        self.sessions.iter().find(|s| s.summary.id == id)
+    }
+
+    fn session_mut(&mut self, id: SessionId) -> Option<&mut Session> {
+        self.sessions.iter_mut().find(|s| s.summary.id == id)
+    }
+
+    fn is_current(&self, id: SessionId, number: u64) -> bool {
+        let run = self.session(id).and_then(|s| s.run.as_ref());
+        run.is_some_and(|run| run.number == number)
+    }
+
+    fn set_activity(&mut self, id: SessionId, activity: Activity) {
+        let Some(session) = self.session_mut(id) else {
+            return;
+        };
+        session.rest_at = (activity == Activity::Done).then(|| Instant::now() + DONE_FOR);
+        if session.summary.activity != activity {
+            session.summary.activity = activity;
+            let changed = ServerEvent::ActivityChanged {
+                session: id,
+                activity,
+            };
+            self.emit(To::Everyone, &changed);
+        }
+    }
+
+    fn start(&self, checks: Vec<Check>) {
+        for check in checks {
+            let (client, tell) = (self.client.clone(), self.tell.clone());
+            self.runtime.spawn(async move {
+                let result = client.models(&check.endpoint).await;
+                let _ = tell.send(News::Checked(check.kind, check.number, result));
+            });
+        }
+    }
+
+    fn bring_forward(&mut self, id: SessionId) {
+        if let Some(place) = self.sessions.iter().position(|s| s.summary.id == id)
+            && place > 0
+        {
+            self.sessions[..=place].rotate_right(1);
+            self.emit(To::Everyone, &ServerEvent::Sessions(self.summaries()));
+        }
+    }
+}

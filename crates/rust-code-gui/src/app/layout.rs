@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align2, CentralPanel, Id, Rect, RichText, vec2};
+use eframe::egui::{self, Align2, CentralPanel, Id, RichText, UiBuilder, vec2};
 
 use common::SessionKind;
 
@@ -8,12 +8,14 @@ use crate::app::window::window_edges;
 use crate::state::View;
 use crate::state::panels::{DETAILS, PREVIEW, PanelSize, SIDEBAR};
 use crate::ui::drawer::{self, Drawer, Edge, Handle, Padding};
+use crate::ui::floating_card::{AROUND, FloatingCard};
 use crate::ui::motion;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::titlebar::{self, Widths};
 use crate::views::{
-    ViewContext, connection, conversation, details, home, preview, search, settings, sidebar,
+    ViewContext, connection, conversation, details, dialogs, home, notices, preview, search,
+    settings, sidebar,
 };
 
 const SIDEBAR_GLASS: f32 = 0.5;
@@ -59,41 +61,64 @@ impl RustCodeApp {
         let presence = motion::presence(ctx, Id::unique("anim-scenery"), at_home, reduce);
         let arrived = if at_home { presence } else { 1.0 - presence };
         let scenery = motion::eased(presence);
+        let hush = dialogs::openness(ctx, &cx);
         let sidebar_width = drawer::shown_width(panels.sidebar.width, open.sidebar);
         if scenery > 0.0 {
             let mut stage = ctx.content_rect();
             stage.min += vec2(sidebar_width, titlebar::HEIGHT);
-            home::scenery(ui, &cx, stage, scenery);
+            let look = home::Look {
+                presence: scenery,
+                hush,
+            };
+            home::scenery(ui, &cx, stage, look);
         }
-        let sidebar_fill = color::sidebar().gamma_multiply(1.0 - scenery * SIDEBAR_GLASS);
+        let whole = ctx.content_rect();
+        let sidebar_card =
+            FloatingCard::new(Edge::Left, whole, sidebar_width, panels.sidebar.width);
+        if sidebar_width > 0.0 {
+            let fill = color::sidebar().gamma_multiply(1.0 - scenery * SIDEBAR_GLASS);
+            sidebar_card.paint(ui.painter(), fill);
+        }
 
-        titlebar::show(
-            ui,
-            &mut cx,
-            Widths {
-                sidebar: sidebar_width,
-                sidebar_fill,
-                navigation: panels.sidebar.width,
-                preview: drawer::shown_width(panels.preview.width, open.preview),
-                details_shown,
-            },
-        );
+        let below = whole.with_min_y(whole.top() + titlebar::HEIGHT);
+        let preview_width = drawer::shown_width(panels.preview.width, open.preview);
+        let preview_card =
+            FloatingCard::new(Edge::Right, below, preview_width, panels.preview.width);
+        if preview_width > 0.0 {
+            preview_card.paint(ui.painter(), color::preview_bg());
+        }
+        let beside = below.with_max_x(below.right() - preview_width);
+        let details_width = drawer::shown_width(panels.details.width, open.details);
+        let details_card =
+            FloatingCard::new(Edge::Right, beside, details_width, panels.details.width);
+        if details_width > 0.0 {
+            details_card.paint(ui.painter(), color::sidebar());
+        }
 
-        let sidebar_rect = Drawer {
+        let widths = Widths {
+            sidebar: sidebar_width,
+            navigation: panels.sidebar.width,
+            floating: open.sidebar,
+            details_shown,
+            fill: color::bg().gamma_multiply(1.0 - scenery),
+            line: color::border().gamma_multiply(1.0 - scenery),
+        };
+        titlebar::show(ui, &mut cx, widths);
+
+        Drawer {
             id: "sidebar",
             edge: Edge::Left,
             width: panels.sidebar.width,
-            fill: sidebar_fill,
-            padding: Padding(8.0, 8.0, 6.0, 8.0),
+            padding: Padding(AROUND + 8.0, 8.0, 6.0 + AROUND, AROUND + 8.0),
         }
         .show(ui, open.sidebar, |ui| sidebar::show(ui, &mut cx));
+        titlebar::corner(ui, &mut cx, widths);
 
-        let preview_rect = Drawer {
+        Drawer {
             id: "preview",
             edge: Edge::Right,
             width: panels.preview.width,
-            fill: color::preview_bg(),
-            padding: Padding(0.0, 0.0, 0.0, 0.0),
+            padding: Padding(1.0, AROUND + 1.0, AROUND, AROUND + 8.0),
         }
         .show(ui, open.preview, |ui| {
             if let Some(session) = code {
@@ -101,12 +126,11 @@ impl RustCodeApp {
             }
         });
 
-        let details_rect = Drawer {
+        Drawer {
             id: "details",
             edge: Edge::Right,
             width: panels.details.width,
-            fill: color::bg(),
-            padding: Padding(8.0, 8.0, 12.0, 12.0),
+            padding: Padding(8.0, AROUND + 8.0, AROUND + 4.0, AROUND + 8.0),
         }
         .show(ui, open.details, |ui| {
             if let Some(session) = code {
@@ -114,10 +138,17 @@ impl RustCodeApp {
             }
         });
 
+        let beside_a_card = open.details.max(open.preview) * AROUND / 2.0;
         CentralPanel::no_frame().show(ui, |ui| {
+            let room = ui.max_rect();
+            let room = room.with_max_x(room.right() - beside_a_card);
+            let ui = &mut ui.new_child(UiBuilder::new().max_rect(room));
             ui.multiply_opacity((arrived * CONTENT_PACE).min(1.0));
             match cx.state.view {
-                View::NewSession => home::show(ui, &mut cx),
+                View::NewSession => {
+                    ui.multiply_opacity(1.0 - hush);
+                    home::show(ui, &mut cx);
+                }
                 View::Session(id) => {
                     connection::room_for_notice(ui, &cx);
                     conversation::show(ui, &mut cx, id);
@@ -127,21 +158,23 @@ impl RustCodeApp {
 
         if open.sidebar >= 1.0 {
             let handle = handle("Resize the sidebar", Edge::Left, &SIDEBAR, panels.sidebar);
-            resize(ui, sidebar_rect, &handle, &mut cx.state.sidebar.width);
+            resize(ui, &sidebar_card, &handle, &mut cx.state.sidebar.width);
         }
         if open.details >= 1.0 {
             let handle = handle("Resize the details", Edge::Right, &DETAILS, panels.details);
-            resize(ui, details_rect, &handle, &mut cx.state.details.width);
+            resize(ui, &details_card, &handle, &mut cx.state.details.width);
         }
         if open.preview >= 1.0 {
             let handle = handle("Resize the preview", Edge::Right, &PREVIEW, panels.preview);
-            resize(ui, preview_rect, &handle, &mut cx.state.preview.width);
+            resize(ui, &preview_card, &handle, &mut cx.state.preview.width);
         }
 
         settings::show(ctx, &mut cx);
         search::show(ctx, &mut cx);
+        dialogs::show(ctx, &mut cx);
         connection::notice(ctx, &cx);
-        error_toast(ctx, cx.store.error.as_deref());
+        let toast = error_toast(ctx, cx.store.error.as_deref());
+        notices::show(ctx, &cx, toast);
         if let Some(cursor) = edge_cursor {
             ctx.set_cursor_icon(cursor);
         }
@@ -163,15 +196,15 @@ fn handle(label: &'static str, edge: Edge, size: &PanelSize, fit: Fit) -> Handle
     }
 }
 
-fn resize(ui: &mut egui::Ui, panel: Option<Rect>, handle: &Handle, width: &mut f32) {
-    if let Some(wanted) = panel.and_then(|rect| handle.show(ui, rect)) {
+fn resize(ui: &mut egui::Ui, card: &FloatingCard, handle: &Handle, width: &mut f32) {
+    if let Some(wanted) = handle.show(ui, card.straight_part()) {
         *width = wanted;
     }
 }
 
-fn error_toast(ctx: &egui::Context, error: Option<&str>) {
+fn error_toast(ctx: &egui::Context, error: Option<&str>) -> f32 {
     let Some(error) = error else {
-        return;
+        return 0.0;
     };
     egui::Area::new(egui::Id::unique("error-toast"))
         .anchor(Align2::RIGHT_BOTTOM, [-16.0, -16.0])
@@ -184,5 +217,8 @@ fn error_toast(ctx: &egui::Context, error: Option<&str>) {
                         .color(color::red()),
                 );
             });
-        });
+        })
+        .response
+        .rect
+        .height()
 }

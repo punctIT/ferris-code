@@ -6,89 +6,89 @@ skip_core_tasks = true
 CARGO_TERM_COLOR = "always"
 
 [tasks.default]
-description = "Build debug pentru toate crate-urile."
+description = "Debug build of every crate."
 dependencies = ["build"]
 
 [tasks.build]
-description = "Build debug pentru tot workspace-ul."
+description = "Debug build of the whole workspace."
 command = "cargo"
 args = ["build", "--workspace"]
 
 [tasks.release]
-description = "Build release pentru tot workspace-ul."
+description = "Release build of the whole workspace."
 command = "cargo"
 args = ["build", "--workspace", "--release"]
 
 [tasks.build-common]
-description = "Build doar pentru common (bibliotecă)."
+description = "Build only common (a library)."
 command = "cargo"
 args = ["build", "-p", "common"]
 
+[tasks.build-agent]
+description = "Build only agent (a library)."
+command = "cargo"
+args = ["build", "-p", "agent"]
+
 [tasks.build-service]
-description = "Build doar pentru service."
+description = "Build only service."
 command = "cargo"
 args = ["build", "-p", "service"]
 
 [tasks.build-gui]
-description = "Build doar pentru rust-code-gui."
+description = "Build only rust-code-gui."
 command = "cargo"
 args = ["build", "-p", "rust-code-gui"]
 
 [tasks.build-cui]
-description = "Build doar pentru rust-code-cui."
+description = "Build only rust-code-cui."
 command = "cargo"
 args = ["build", "-p", "rust-code-cui"]
 
 [tasks.run-service]
-description = "Rulează service; trebuie să rămână pornit cât folosești aplicația."
+description = "Run only the service, with its log in the terminal; the app uses it if it is already there."
 command = "cargo"
 args = ["run", "-p", "service"]
 
 [tasks.run-gui]
-description = "Rulează rust-code-gui."
+description = "Run the desktop app, which starts the service by itself."
 command = "cargo"
 args = ["run", "-p", "rust-code-gui"]
 
 [tasks.run-cui]
-description = "Rulează rust-code-cui."
+description = "Run the terminal app."
 command = "cargo"
 args = ["run", "-p", "rust-code-cui"]
 
-[tasks.run-all]
-description = "Pornește service și rust-code-gui împreună."
-dependencies = ["build"]
-run_task = { name = ["run-service", "run-gui"], parallel = true }
-
 [tasks.fmt]
-description = "Formatează tot codul."
+description = "Format all the code."
 command = "cargo"
 args = ["fmt", "--all"]
 
 [tasks.fmt-check]
-description = "Verifică formatarea fără să modifice fișiere."
+description = "Check the formatting without changing files."
 command = "cargo"
 args = ["fmt", "--all", "--", "--check"]
 
 [tasks.check]
-description = "cargo check pe tot workspace-ul."
+description = "cargo check on the whole workspace."
 command = "cargo"
 args = ["check", "--workspace", "--all-targets"]
 
 [tasks.clippy]
-description = "Clippy pe tot workspace-ul; warning-urile sunt erori."
+description = "Clippy on the whole workspace; warnings are errors."
 command = "cargo"
 args = ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
 
 [tasks.test]
-description = "Rulează testele din tot workspace-ul."
+description = "Run the tests of the whole workspace."
 command = "cargo"
 args = ["test", "--workspace"]
 
 [tasks.ci]
-description = "Tot ce ar rula un CI: fmt-check, clippy, build, test."
+description = "Everything a CI would run: fmt-check, clippy, build, test."
 dependencies = ["fmt-check", "clippy", "build", "test"]
 
 [tasks.clean]
-description = "Șterge folderul target/."
+description = "Delete the target/ folder."
 command = "cargo"
 args = ["clean"]

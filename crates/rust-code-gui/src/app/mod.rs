@@ -1,7 +1,9 @@
 mod actions;
-mod dialogs;
+mod commands;
+mod file_picker;
 pub mod launch;
 mod layout;
+mod notices;
 mod panels;
 mod service;
 mod settings_file;
@@ -11,32 +13,38 @@ mod window;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use eframe::egui;
+use eframe::egui::{self, ViewportId};
 
-use common::{SessionId, SessionKind, Workspace, pipe};
+use common::connection::pipe;
+use common::{SessionId, SessionKind, Workspace, data};
 
-use crate::app::dialogs::Dialogs;
+use crate::app::file_picker::FilePicker;
 use crate::app::settings_file::SettingsFile;
+use crate::app::window::Cover;
 use crate::connection::Connection;
 use crate::mascot;
 use crate::mascot::desktop_pet::DesktopFerris;
+use crate::platform::service_process::ServiceProcess;
+use crate::platform::single_instance;
 use crate::platform::tray::Tray;
-use crate::platform::{self, single_instance};
 use crate::state::store::Store;
 use crate::state::{Pick, Saved, ThemeChoice, UiState, View};
 use crate::ui::theme;
 use crate::views::home;
+use crate::views::notices::NoticeWindow;
 
 pub struct RustCodeApp {
     connection: Connection,
     store: Store,
     state: UiState,
     pending_prompt: Option<String>,
-    dialogs: Dialogs,
+    picker: FilePicker,
     asked: Option<Pick>,
     settings: SettingsFile,
     tray: Option<Tray>,
     desktop: DesktopFerris,
+    notice_window: NoticeWindow,
+    cover: Cover,
     hidden: bool,
     quitting: bool,
     woken: Arc<AtomicBool>,
@@ -54,36 +62,44 @@ impl RustCodeApp {
         }
         home::install(cc);
         let ctx = cc.egui_ctx.clone();
-        let connection = Connection::open(pipe::service(), Box::new(move || ctx.request_repaint()));
+        let wake = move || ctx.request_repaint_of(ViewportId::ROOT);
+        let connection = Connection::open(
+            pipe::service(),
+            ServiceProcess::of_this_app(),
+            Box::new(wake),
+        );
 
         let woken = Arc::new(AtomicBool::new(false));
         if let Some(listener) = listener {
             let (flag, ctx) = (woken.clone(), cc.egui_ctx.clone());
             listener.serve(move || {
                 flag.store(true, Ordering::Relaxed);
-                ctx.request_repaint();
+                ctx.request_repaint_of(ViewportId::ROOT);
             });
         }
         let mut state = UiState::default();
-        let settings =
-            SettingsFile::open(platform::settings_dir().map(|dir| dir.join("settings.toml")));
+        let settings = SettingsFile::open(data::folder().map(|dir| dir.join("settings.toml")));
         settings.saved().restore(&mut state);
         cc.egui_ctx.set_zoom_factor(settings.saved().zoom());
         let tray = Tray::new(&cc.egui_ctx, state.prefs.desktop_ferris)
             .inspect_err(|err| eprintln!("rust-code: no tray icon: {err}"))
             .ok();
         state.tray = tray.is_some();
+        let desktop = DesktopFerris::new(state.notices.clone());
+        let notice_window = NoticeWindow::new(state.notices.clone());
 
         Self {
             connection,
             store: Store::default(),
             state,
             pending_prompt: None,
-            dialogs: Dialogs::default(),
+            picker: FilePicker::default(),
             asked: None,
             settings,
             tray,
-            desktop: DesktopFerris::default(),
+            desktop,
+            notice_window,
+            cover: Cover::default(),
             hidden: false,
             quitting: false,
             woken,
@@ -112,7 +128,7 @@ impl RustCodeApp {
     }
 
     fn collect_answers(&mut self) {
-        while let Some(answer) = self.dialogs.answer() {
+        while let Some(answer) = self.picker.answer() {
             for path in answer.paths {
                 let path = path.to_string_lossy().into_owned();
                 if answer.pick == Pick::Workspace {
@@ -159,11 +175,17 @@ impl RustCodeApp {
 }
 
 impl eframe::App for RustCodeApp {
+    fn on_exit(&mut self) {
+        self.connection.close();
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::ui::frame_pacing::begin(ctx);
+        self.pace(ctx);
         self.follow_theme(ctx);
         self.collect_answers();
         self.pump(ctx);
+        self.keep_notices(ctx);
         mascot::set_reduce_motion(ctx, self.state.reduce_motion);
         self.keep_settings(ctx);
         self.shell(ctx);
@@ -175,6 +197,7 @@ impl eframe::App for RustCodeApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.show_notices(&ctx);
         if self.hidden {
             if self.wants_desktop_ferris() {
                 let prefs = &self.state.prefs;
@@ -190,7 +213,7 @@ impl eframe::App for RustCodeApp {
         if let Some(pick) = self.asked.take() {
             let workspace = self.state.composer.workspace.as_ref();
             let folder = workspace.map_or("", |w| w.folder.as_str());
-            self.dialogs.open(&ctx, frame, pick, folder.as_ref());
+            self.picker.open(&ctx, frame, pick, folder.as_ref());
         }
     }
 }

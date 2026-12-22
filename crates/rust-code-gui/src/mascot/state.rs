@@ -11,13 +11,14 @@ pub enum MascotState {
     Walking { right: bool },
     Held,
     Offline,
+    Announcing,
 }
 
 impl MascotState {
-    pub const KINDS: usize = 9;
+    pub const KINDS: usize = 10;
 
     #[cfg(test)]
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Idle,
         Self::Thinking,
         Self::Working,
@@ -28,6 +29,7 @@ impl MascotState {
         Self::Walking { right: false },
         Self::Held,
         Self::Offline,
+        Self::Announcing,
     ];
 
     pub(super) fn kind(self) -> usize {
@@ -41,6 +43,7 @@ impl MascotState {
             Self::Walking { .. } => 6,
             Self::Held => 7,
             Self::Offline => 8,
+            Self::Announcing => 9,
         }
     }
 
@@ -62,6 +65,7 @@ impl MascotState {
             Self::Walking { .. } => 0.3,
             Self::Held => 0.5,
             Self::Offline => 3.0,
+            Self::Announcing => 2.2,
         }
     }
 }
@@ -74,6 +78,8 @@ impl From<Activity> for MascotState {
             Activity::Working => Self::Working,
             Activity::NeedsInput => Self::Waiting,
             Activity::Done => Self::Done,
+            Activity::Offline => Self::Offline,
+            Activity::LimitReached { .. } => Self::Sleeping,
         }
     }
 }

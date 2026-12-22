@@ -1,6 +1,6 @@
 [package]
 name = "common"
-description = "Structuri comune pentru comunicarea dintre frontend-uri (gui, cui) și service."
+description = "Types shared by the apps and the service of rust-code, and the protocol between them."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

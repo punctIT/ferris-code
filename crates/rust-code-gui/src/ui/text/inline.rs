@@ -1,52 +1,30 @@
 use eframe::egui::{
-    Color32, FontId,
+    FontId,
     text::{LayoutJob, TextFormat},
 };
 
 use crate::ui::theme::{self, color};
 
-#[derive(Clone, Copy)]
-pub struct Style {
-    pub size: f32,
-    pub line_height: f32,
-    pub color: Color32,
-}
+const SIZE: f32 = 15.0;
+const LINE: f32 = 1.55;
 
-impl Style {
-    pub fn body() -> Self {
-        Self {
-            size: 15.0,
-            line_height: 1.65,
-            color: color::text(),
-        }
-    }
-
-    pub fn bubble() -> Self {
-        Self {
-            size: 15.0,
-            line_height: 1.55,
-            color: color::text(),
-        }
-    }
-}
-
-pub fn layout(text: &str, style: Style, wrap_width: f32) -> LayoutJob {
+pub fn layout(text: &str, wrap_width: f32) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = wrap_width;
-    let line_height = Some(style.size * style.line_height);
+    let line_height = Some(SIZE * LINE);
 
     let plain = TextFormat {
-        font_id: theme::sans(style.size),
-        color: style.color,
+        font_id: theme::sans(SIZE),
+        color: color::text(),
         line_height,
         ..Default::default()
     };
     let bold = TextFormat {
-        font_id: theme::medium(style.size),
+        font_id: theme::medium(SIZE),
         ..plain.clone()
     };
     let code = TextFormat {
-        font_id: FontId::monospace(style.size - 2.0),
+        font_id: FontId::monospace(SIZE - 2.0),
         color: color::inline_code(),
         background: color::surface(),
         line_height,
@@ -78,7 +56,7 @@ mod tests {
 
     #[test]
     fn splits_code_and_bold() {
-        let job = layout("use `Vec` and **not** arrays", Style::body(), 400.0);
+        let job = layout("use `Vec` and **not** arrays", 400.0);
         let texts: Vec<&str> = job
             .sections
             .iter()

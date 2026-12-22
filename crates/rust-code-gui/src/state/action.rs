@@ -1,8 +1,9 @@
 use common::{
-    MessageId, PermissionMode, ProcessId, ProviderKind, ProviderUpdate, SessionId, SessionKind,
-    Workspace,
+    AskId, AskReply, MessageId, PermissionMode, ProcessId, ProviderKind, ProviderUpdate, SessionId,
+    SessionKind, Workspace,
 };
 
+use crate::state::commands::AppCommand;
 use crate::state::composer::Pick;
 use crate::state::preview::{PreviewKind, PreviewTab};
 use crate::state::settings::SettingsPage;
@@ -19,13 +20,32 @@ pub enum Action {
     NewSession,
     OpenSession(SessionId),
     SetKind(SessionKind),
-    History { forward: bool },
+    AskToRename(SessionId),
+    Rename {
+        session: SessionId,
+        title: String,
+    },
+    Pin {
+        session: SessionId,
+        pinned: bool,
+    },
+    AskToDelete(SessionId),
+    Delete(SessionId),
+    ShowFolder(String),
+    History {
+        forward: bool,
+    },
     ToggleSidebar,
     ToggleDetails,
     TogglePreview,
     OpenPreview(PreviewKind),
     ClosePreview(PreviewTab),
     StopProcess(ProcessId),
+    AskToUndo(MessageId),
+    Undo {
+        session: SessionId,
+        message: MessageId,
+    },
     ToggleSearch,
     OpenSettings(Option<SettingsPage>),
     SetZoom(f32),
@@ -35,11 +55,24 @@ pub enum Action {
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
     Send,
+    Run(AppCommand),
+    ReadSkills,
+    ReadUsage,
+    Compact(SessionId),
     Interrupt,
+    Reply {
+        session: SessionId,
+        ask: AskId,
+        reply: AskReply,
+    },
     SelectModel(String),
+    SetThinking(bool),
+    NotYet(&'static str),
     CycleMode,
     Browse(Pick),
     OpenFolder(Workspace),
+    LeaveFolder,
+    TrustFolder(Workspace),
     SelectBranch(String),
     RefreshBranches,
     Detach(usize),

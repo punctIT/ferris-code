@@ -20,6 +20,10 @@ impl Overlay {
         imp::move_overlay(self, px)
     }
 
+    pub fn is_on_top_at(&self, px: Pos2) -> bool {
+        imp::is_on_top_at(self, px)
+    }
+
     pub fn click_through(&mut self, on: bool) -> bool {
         self.through = on;
         imp::apply_click_through(self)

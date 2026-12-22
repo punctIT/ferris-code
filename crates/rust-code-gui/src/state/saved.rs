@@ -14,6 +14,8 @@ pub struct Saved {
     interface_size: u32,
     reduce_motion: bool,
     recent_folders: Vec<String>,
+    model: String,
+    thinking: bool,
     panels: Widths,
     preferences: Prefs,
 }
@@ -54,6 +56,8 @@ impl Saved {
                 .filter(|folder| Path::new(folder).is_absolute())
                 .cloned()
                 .collect(),
+            model: state.composer.favourite_model.clone(),
+            thinking: !state.composer.without_thinking,
             panels: Widths {
                 sidebar: state.sidebar.width.round() as u32,
                 details: state.details.width.round() as u32,
@@ -70,6 +74,8 @@ impl Saved {
         state.details.width = width(self.panels.details, &DETAILS);
         state.preview.width = width(self.panels.preview, &PREVIEW);
         state.composer.remember(&self.recent_folders);
+        state.composer.favourite_model.clone_from(&self.model);
+        state.composer.without_thinking = !self.thinking;
     }
 
     pub fn zoom(&self) -> f32 {
@@ -94,6 +100,8 @@ mod tests {
         before.prefs.show_mascot = false;
         before.reduce_motion = true;
         before.sidebar.width = 333.4;
+        before.composer.favourite_model = "groq/fast".into();
+        before.composer.without_thinking = true;
         before
             .composer
             .remember(&[folder.clone(), "~/sample".into()]);
@@ -106,6 +114,8 @@ mod tests {
         assert!(after.reduce_motion);
         assert_eq!(after.sidebar.width, 333.0);
         assert_eq!(after.composer.recent, [folder]);
+        assert_eq!(after.composer.favourite_model, "groq/fast");
+        assert!(after.composer.without_thinking);
         assert_eq!(saved.zoom(), 1.25);
         assert_eq!(Saved::of(&after, saved.zoom()), saved);
     }

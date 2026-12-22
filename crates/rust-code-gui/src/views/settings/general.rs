@@ -53,6 +53,19 @@ pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
             });
         },
     );
+    section(ui, "notifications");
+    setting(
+        ui,
+        "Tell me when an answer is ready",
+        "A small card in the corner of the screen when you are looking at something else.",
+        60.0,
+        |ui| {
+            let on = cx.state.prefs.announce_answers;
+            if widgets::toggle(ui, on, "Tell me when an answer is ready").clicked() {
+                cx.state.prefs.announce_answers = !on;
+            }
+        },
+    );
     section(ui, "composer");
     setting(
         ui,
@@ -80,12 +93,14 @@ fn model_select(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         .frame(widgets::popup_frame())
         .width(260.0)
         .show(|ui| {
-            for m in cx.store.models.iter().filter(|m| m.available) {
-                let provider = cx.store.provider(m.provider).map(|p| p.label.as_str());
-                if widgets::menu_item(ui, &m.name, provider).clicked() {
-                    cx.act(Action::SelectModel(m.id.clone()));
-                    ui.close();
+            widgets::menu_list(ui, |ui| {
+                for m in cx.store.models.iter().filter(|m| m.available) {
+                    let provider = cx.store.provider(m.provider).map(|p| p.label.as_str());
+                    if widgets::menu_item(ui, &m.name, provider).clicked() {
+                        cx.act(Action::SelectModel(m.id.clone()));
+                        ui.close();
+                    }
                 }
-            }
+            });
         });
 }

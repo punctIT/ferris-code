@@ -14,9 +14,10 @@ pub(super) fn show(ui: &mut Ui, cx: &ViewContext<'_>) {
     } else {
         &["Enter"]
     };
-    let rows: [(&str, &[&str]); 9] = [
+    let rows: [(&str, &[&str]); 10] = [
         ("Search sessions", &["Ctrl", "K"]),
         ("New session", &["Ctrl", "N"]),
+        ("Rename the session", &["F2"]),
         ("Show or hide the sidebar", &["Ctrl", "B"]),
         ("Open settings", &["Ctrl", ","]),
         ("Send a message", send),

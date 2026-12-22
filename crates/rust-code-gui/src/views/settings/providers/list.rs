@@ -15,18 +15,26 @@ use crate::views::{ViewContext, connection};
 const ROW: f32 = 56.0;
 const BLEED: f32 = 14.0;
 
+const KEYS: &str = if cfg!(windows) {
+    "Keys are kept in Windows Credential Manager, never in a file, and only shown masked."
+} else {
+    "Keys are kept in the password store of your system, never in a file, and only shown masked."
+};
+
 pub(super) fn list(ui: &mut Ui, cx: &mut ViewContext<'_>) {
-    note(
-        ui,
-        "Keys are stored by the local service. rust-code only ever shows them masked.",
-    );
+    note(ui, KEYS);
     if !cx.store.ready() {
         placeholder(ui, cx);
         return;
     }
     let store = cx.store;
     let (yours, more): (Vec<_>, Vec<_>) = store.providers.iter().partition(|p| is_set_up(p));
-    for (title, group) in [("your providers", yours), ("more providers", more)] {
+    let others = if yours.is_empty() {
+        "available"
+    } else {
+        "more providers"
+    };
+    for (title, group) in [("your providers", yours), (others, more)] {
         if group.is_empty() {
             continue;
         }
@@ -64,16 +72,24 @@ fn summary(info: &ProviderInfo, models: &str) -> (String, Color32) {
     if !info.enabled {
         return ("Turned off".into(), color::muted());
     }
-    let host = info.base_url.split("://").last().unwrap_or_default();
+    let place = if info.base_url == info.default_url {
+        "on this computer"
+    } else {
+        "at the address you set"
+    };
     match &info.status {
         ProviderStatus::Checking => ("Checking the connection…".into(), color::secondary()),
-        ProviderStatus::Failed(_) if !info.needs_key => {
-            (format!("Not running on {host}"), color::muted())
+        ProviderStatus::Unreachable(_) if !info.needs_key => {
+            (format!("Not running {place}"), color::muted())
         }
         ProviderStatus::Connected { .. } if !info.needs_key => {
-            (format!("Running on {host}"), color::muted())
+            (format!("Running {place}"), color::muted())
         }
+        ProviderStatus::Unreachable(why) => (why.clone(), color::yellow()),
         ProviderStatus::Failed(why) => (why.clone(), color::red()),
+        ProviderStatus::NotConfigured if models.is_empty() => {
+            ("Needs an API key".into(), color::muted())
+        }
         ProviderStatus::Connected { .. } | ProviderStatus::NotConfigured => {
             (models.to_owned(), color::muted())
         }
@@ -188,10 +204,13 @@ mod tests {
             name: "Name".into(),
             label: "name".into(),
             needs_key: kind != ProviderKind::Local,
+            takes_key: kind != ProviderKind::Local,
             key_placeholder: String::new(),
-            default_url: String::new(),
+            key_page: None,
+            usage_page: None,
+            default_url: "http://localhost:11434/v1".into(),
             enabled: true,
-            base_url: "http://localhost:11434".into(),
+            base_url: "http://localhost:11434/v1".into(),
         }
     }
 
@@ -208,7 +227,8 @@ mod tests {
             None,
             ProviderStatus::NotConfigured
         )));
-        assert!(!is_set_up(&with(ProviderKind::Local, None, failed())));
+        let away = ProviderStatus::Unreachable("no".into());
+        assert!(!is_set_up(&with(ProviderKind::Local, None, away)));
         let running = ProviderStatus::Connected { models: 1 };
         assert!(is_set_up(&with(ProviderKind::Local, None, running)));
     }
@@ -225,11 +245,15 @@ mod tests {
         );
         info.enabled = false;
         assert_eq!(summary(&info, "Pro, Flash").0, "Turned off");
-        let local = with(
+        let mut local = with(
             ProviderKind::Local,
             None,
-            ProviderStatus::Failed("x".into()),
+            ProviderStatus::Unreachable("x".into()),
         );
-        assert_eq!(summary(&local, "").0, "Not running on localhost:11434");
+        assert_eq!(summary(&local, "").0, "Not running on this computer");
+        assert!(!is_set_up(&local));
+        local.base_url = "http://192.168.1.20:11434/v1".into();
+        assert_eq!(summary(&local, "").0, "Not running at the address you set");
+        assert!(is_set_up(&local));
     }
 }

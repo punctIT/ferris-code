@@ -1,0 +1,164 @@
+use std::collections::HashMap;
+
+use common::{
+    Activity, Ask, Block, Message, MessageId, Process, ProcessId, Role, ServerEvent,
+    SessionDetails, SessionSummary,
+};
+
+pub struct OpenSession {
+    pub summary: SessionSummary,
+    pub messages: Vec<Message>,
+    pub details: SessionDetails,
+    pub asks: Vec<Ask>,
+    pub busy_since: Option<f64>,
+    pub activity_since: f64,
+    process_seen: HashMap<ProcessId, f64>,
+}
+
+impl OpenSession {
+    pub(super) fn new(
+        summary: SessionSummary,
+        messages: Vec<Message>,
+        details: SessionDetails,
+        asks: Vec<Ask>,
+        now: f64,
+    ) -> Self {
+        let mut open = Self {
+            busy_since: summary.activity.is_busy().then_some(now),
+            summary,
+            messages,
+            details,
+            asks,
+            activity_since: now,
+            process_seen: HashMap::new(),
+        };
+        open.saw_processes(now);
+        open
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.summary.activity.is_busy()
+    }
+
+    pub fn elapsed(&self, p: &Process, now: f64) -> u64 {
+        let extra = match (p.status.is_running(), self.process_seen.get(&p.id)) {
+            (true, Some(seen)) => (now - seen).max(0.0) as u64,
+            _ => 0,
+        };
+        p.elapsed_secs + extra
+    }
+
+    pub fn process(&self, id: ProcessId) -> Option<&Process> {
+        self.details.processes.iter().find(|p| p.id == id)
+    }
+
+    pub fn seconds_to_wait(&self, now: f64) -> Option<u32> {
+        let Activity::LimitReached { seconds } = self.summary.activity else {
+            return None;
+        };
+        let passed = (now - self.activity_since).max(0.0) as u32;
+        Some(seconds.saturating_sub(passed))
+    }
+
+    pub fn as_markdown(&self) -> String {
+        let mut out = format!("# {}\n", self.summary.title);
+        for message in &self.messages {
+            let who = match message.role {
+                Role::User => "You",
+                Role::Assistant => "rust-code",
+            };
+            let text = message.plain_text();
+            if !text.is_empty() {
+                out += &format!("\n## {who}\n\n{text}\n");
+            }
+        }
+        out
+    }
+
+    pub(super) fn lose_service(&mut self, now: f64) {
+        super::settle(&mut self.summary.activity);
+        self.asks.clear();
+        self.busy_since = None;
+        let running = &self.details.processes;
+        let elapsed: Vec<u64> = running.iter().map(|p| self.elapsed(p, now)).collect();
+        for (p, secs) in self.details.processes.iter_mut().zip(elapsed) {
+            p.elapsed_secs = secs;
+        }
+        self.process_seen.clear();
+    }
+
+    fn saw_processes(&mut self, now: f64) {
+        self.process_seen = self.details.processes.iter().map(|p| (p.id, now)).collect();
+    }
+
+    fn message_mut(&mut self, id: MessageId) -> Option<&mut Message> {
+        self.messages.iter_mut().rev().find(|m| m.id == id)
+    }
+
+    pub(super) fn is_now(&mut self, activity: Activity, now: f64) {
+        let was_busy = self.is_busy();
+        self.summary.activity = activity;
+        self.activity_since = now;
+        if !activity.is_busy() {
+            self.busy_since = None;
+        } else if !was_busy {
+            self.busy_since = Some(now);
+        }
+    }
+
+    pub(super) fn has_new_details(&mut self, details: SessionDetails, now: f64) -> bool {
+        let files_changed = self.details.changes != details.changes;
+        self.details = details;
+        self.saw_processes(now);
+        files_changed
+    }
+
+    pub(super) fn hear(&mut self, event: ServerEvent, now: f64) {
+        match event {
+            ServerEvent::MessageStarted { message, .. } => self.messages.push(message),
+            ServerEvent::MessageChanged { message, .. } => {
+                if let Some(known) = self.message_mut(message.id) {
+                    *known = message;
+                }
+            }
+            ServerEvent::MessageRemoved { message, .. } => {
+                self.messages.retain(|m| m.id != message);
+            }
+            ServerEvent::BlockAdded { message, block, .. } => {
+                if let Some(known) = self.message_mut(message) {
+                    known.blocks.push(block);
+                }
+            }
+            ServerEvent::BlockUpdated {
+                message,
+                index,
+                block,
+                ..
+            } => {
+                let known = self.message_mut(message);
+                if let Some(slot) = known.and_then(|m| m.blocks.get_mut(index)) {
+                    *slot = block;
+                }
+            }
+            ServerEvent::TextDelta { message, text, .. } => {
+                if let Some(known) = self.message_mut(message) {
+                    match known.blocks.last_mut() {
+                        Some(Block::Text(written)) => written.push_str(&text),
+                        _ => known.blocks.push(Block::Text(text)),
+                    }
+                }
+            }
+            ServerEvent::AskOpened { ask, .. } => self.asks.push(ask),
+            ServerEvent::AskClosed { ask, .. } => self.asks.retain(|known| known.id != ask),
+            ServerEvent::ProcessUpdated { process, .. } => {
+                self.process_seen.insert(process.id, now);
+                let list = &mut self.details.processes;
+                match list.iter_mut().find(|p| p.id == process.id) {
+                    Some(slot) => *slot = process,
+                    None => list.insert(0, process),
+                }
+            }
+            _ => {}
+        }
+    }
+}

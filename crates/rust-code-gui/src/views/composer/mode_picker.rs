@@ -50,6 +50,6 @@ fn describe(mode: PermissionMode) -> (&'static str, &'static str) {
     match mode {
         PermissionMode::AskBeforeEdits => ("Ask before edits", "You approve every change first"),
         PermissionMode::AutoAcceptEdits => ("Auto-accept edits", "Changes files without asking"),
-        PermissionMode::Plan => ("Plan mode", "Reads and plans, changes nothing"),
+        PermissionMode::Plan => ("Plan mode", "Shows you a plan before it changes anything"),
     }
 }

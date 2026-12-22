@@ -1,10 +1,11 @@
 use eframe::egui;
 
-use common::{ClientRequest, Role, SessionId, SessionKind};
+use common::{AskId, AskReply, ClientRequest, PermissionMode, SessionId, SessionKind};
 
 use crate::app::RustCodeApp;
 use crate::app::panels::details_have_room;
-use crate::state::{Action, PreviewKind, PreviewTab, View};
+use crate::platform::file_manager;
+use crate::state::{Action, Dialog, PreviewKind, PreviewTab, SettingsPage, View};
 
 impl RustCodeApp {
     pub(super) fn open_session(&mut self, id: SessionId) {
@@ -18,13 +19,9 @@ impl RustCodeApp {
     }
 
     pub(super) fn send_prompt(&self, session: SessionId, text: String) {
-        let c = &self.state.composer;
-        self.connection.send(ClientRequest::SendPrompt {
-            session,
-            text,
-            model: c.model.clone(),
-            mode: c.mode,
-        });
+        let how = self.state.composer.how_to_answer();
+        self.connection
+            .send(ClientRequest::SendPrompt { session, text, how });
     }
 
     pub(super) fn handle(&mut self, ctx: &egui::Context, actions: Vec<Action>) {
@@ -43,6 +40,24 @@ impl RustCodeApp {
                         .is_some_and(|s| s.kind != kind);
                     if other_kind {
                         self.state.navigate(View::NewSession);
+                    }
+                }
+                Action::AskToRename(id) => {
+                    self.state.dialog = self.store.session(id).map(Dialog::rename);
+                }
+                Action::Rename { session, title } => {
+                    self.request(ClientRequest::RenameSession { session, title });
+                }
+                Action::Pin { session, pinned } => {
+                    self.request(ClientRequest::PinSession { session, pinned });
+                }
+                Action::AskToDelete(id) => {
+                    self.state.dialog = self.store.session(id).map(Dialog::delete);
+                }
+                Action::Delete(id) => self.request(ClientRequest::DeleteSession(id)),
+                Action::ShowFolder(folder) => {
+                    if !file_manager::show(folder.as_ref()) {
+                        self.store.error = Some("This folder can't be opened.".into());
                     }
                 }
                 Action::History { forward } => {
@@ -102,6 +117,14 @@ impl RustCodeApp {
                         self.request(ClientRequest::StopProcess { session, process });
                     }
                 }
+                Action::AskToUndo(message) => {
+                    let open = self.store.open.as_ref();
+                    self.state.dialog =
+                        open.and_then(|open| Dialog::undo(open.summary.id, &open.details, message));
+                }
+                Action::Undo { session, message } => {
+                    self.request(ClientRequest::UndoChanges { session, message });
+                }
                 Action::ToggleSearch => {
                     let search = &mut self.state.search;
                     search.open = !search.open;
@@ -114,14 +137,18 @@ impl RustCodeApp {
                 Action::OpenSettings(page) => {
                     let settings = &mut self.state.settings;
                     settings.open = true;
+                    settings.usage_due = 0.0;
                     if let Some(page) = page {
                         settings.page = page;
                         settings.edit(None, "");
                     }
+                    if self.state.settings.page == SettingsPage::Skills {
+                        self.read_skills();
+                    }
                 }
                 Action::SetZoom(zoom) => ctx.set_zoom_factor(zoom),
                 Action::Quit => self.quit(ctx),
-                Action::SetMode(mode) => self.state.composer.mode = mode,
+                Action::SetMode(mode) => self.set_mode(mode),
                 Action::UpdateProvider(update) => {
                     self.request(ClientRequest::UpdateProvider(update));
                 }
@@ -129,16 +156,51 @@ impl RustCodeApp {
                     self.request(ClientRequest::ForgetProviderKey(kind));
                 }
                 Action::TestProvider(kind) => self.request(ClientRequest::TestProvider(kind)),
-                Action::Send => self.send(),
+                Action::Send => match self.typed_command() {
+                    Some(command) => {
+                        self.state.composer.text.clear();
+                        let action = self.action_of(command);
+                        self.handle(ctx, action.into_iter().collect());
+                    }
+                    None => self.send(),
+                },
+                Action::Run(command) => {
+                    let action = self.action_of(command);
+                    self.handle(ctx, action.into_iter().collect());
+                }
+                Action::ReadSkills => self.read_skills(),
+                Action::ReadUsage => self.connection.send(ClientRequest::ReadUsage),
+                Action::Compact(session) => self.compact(session),
                 Action::Interrupt => {
                     if let Some(id) = self.open_view_session() {
                         self.request(ClientRequest::Interrupt(id));
                     }
                 }
-                Action::SelectModel(id) => self.state.composer.model = id,
-                Action::CycleMode => self.state.composer.mode = self.state.composer.mode.next(),
+                Action::Reply {
+                    session,
+                    ask,
+                    reply,
+                } => {
+                    if let Some(mode) = self.mode_after(ask, &reply) {
+                        self.state.composer.mode = mode;
+                    }
+                    self.request(ClientRequest::Reply {
+                        session,
+                        ask,
+                        reply,
+                    });
+                }
+                Action::SelectModel(id) => {
+                    self.state.composer.favourite_model.clone_from(&id);
+                    self.state.composer.model = id;
+                }
+                Action::SetThinking(on) => self.state.composer.without_thinking = !on,
+                Action::NotYet(what) => self.state.dialog = Some(Dialog::NotYet(what)),
+                Action::CycleMode => self.set_mode(self.state.composer.mode.next()),
                 Action::Browse(pick) => self.asked = Some(pick),
                 Action::OpenFolder(workspace) => self.open_folder(workspace),
+                Action::LeaveFolder => self.state.composer.leave_folder(),
+                Action::TrustFolder(workspace) => self.trust_folder(workspace),
                 Action::SelectBranch(name) => {
                     if let Some(workspace) = &mut self.state.composer.workspace {
                         workspace.branch = Some(name);
@@ -210,25 +272,46 @@ impl RustCodeApp {
         }
     }
 
+    fn set_mode(&mut self, mode: PermissionMode) {
+        self.state.composer.mode = mode;
+        if let Some(session) = self.code_session().filter(|_| self.busy()) {
+            self.connection
+                .send(ClientRequest::SetMode { session, mode });
+        }
+    }
+
+    fn mode_after(&self, ask: AskId, reply: &AskReply) -> Option<PermissionMode> {
+        let mut asks = self.store.open.iter().flat_map(|open| &open.asks);
+        let known = asks.find(|known| known.id == ask)?;
+        known.about.mode_after(reply)
+    }
+
+    fn compact(&mut self, session: SessionId) {
+        if self.busy() {
+            let why = "Wait for the answer, then summarize.";
+            self.store.error = Some(why.into());
+            return;
+        }
+        let how = self.state.composer.how_to_answer();
+        self.request(ClientRequest::Compact { session, how });
+    }
+
     fn retry(&mut self) {
         if !self.store.online() {
             return;
         }
-        let Some(open) = self.store.open.as_ref() else {
-            return;
-        };
-        if open.is_busy() {
-            return;
-        }
-        if let Some(last) = open.messages.iter().rev().find(|m| m.role == Role::User) {
-            self.send_prompt(open.summary.id, last.plain_text());
+        if let Some(session) = self.open_view_session().filter(|_| !self.busy()) {
+            let how = self.state.composer.how_to_answer();
+            self.connection.send(ClientRequest::Retry { session, how });
         }
     }
 }
 
 fn title_from(text: &str) -> String {
     const MAX: usize = 48;
-    let line = text.lines().next().unwrap_or_default().trim();
+    let line = text.lines().next().unwrap_or_default();
+    let line = line.replace(['`', '*', '#'], "");
+    let line = line.trim();
     if line.chars().count() <= MAX {
         return line.to_owned();
     }
@@ -236,7 +319,8 @@ fn title_from(text: &str) -> String {
     if let Some(space) = cut.rfind(' ').filter(|&i| i > MAX / 2) {
         cut.truncate(space);
     }
-    format!("{}…", cut.trim_end())
+    let end = |c: char| c.is_whitespace() || c.is_ascii_punctuation();
+    format!("{}…", cut.trim_end_matches(end))
 }
 
 #[cfg(test)]
@@ -246,6 +330,7 @@ mod tests {
     #[test]
     fn titles_are_short() {
         assert_eq!(title_from("Fix the bug\nmore details"), "Fix the bug");
+        assert_eq!(title_from("Explain `Vec` **now**."), "Explain Vec now.");
         let long = "Write a streaming client for the Gemini API with retries and backoff please";
         let t = title_from(long);
         assert!(t.ends_with('…'));

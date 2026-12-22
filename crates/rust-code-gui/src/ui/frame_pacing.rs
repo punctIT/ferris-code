@@ -5,6 +5,7 @@ use eframe::egui::{Context, Id};
 
 pub const LIVELY: f32 = 60.0;
 pub const CALM: f32 = 30.0;
+pub const RARE: f32 = 2.0;
 
 fn refresh_hz() -> f32 {
     static HZ: OnceLock<f32> = OnceLock::new();
@@ -33,8 +34,19 @@ pub fn begin(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(key, now));
 }
 
+fn ceiling(ctx: &Context) -> Id {
+    Id::unique("rust-code-pace-ceiling").with(ctx.viewport_id())
+}
+
+pub fn at_most(ctx: &Context, fps: f32) {
+    let id = ceiling(ctx);
+    ctx.data_mut(|d| d.insert_temp(id, fps));
+}
+
 pub fn next_frame(ctx: &Context, fps: f32) {
-    let key = key(ctx);
+    let (key, ceiling) = (key(ctx), ceiling(ctx));
+    let ceiling = ctx.data(|d| d.get_temp(ceiling)).unwrap_or(f32::INFINITY);
+    let fps = fps.min(ceiling);
     let spent = ctx
         .data(|d| d.get_temp::<Instant>(key))
         .map_or(Duration::ZERO, |start| start.elapsed());

@@ -89,7 +89,9 @@ fn code_view(ui: &mut Ui, f: &FileView) {
                 let (bg, gutter_fg, sign) = match line.kind {
                     DiffLineKind::Added => (color::diff_add_bg(), color::diff_add_gutter(), "+"),
                     DiffLineKind::Removed => (color::diff_del_bg(), color::diff_del_gutter(), "-"),
-                    DiffLineKind::Context => (Color32::TRANSPARENT, color::disabled(), ""),
+                    DiffLineKind::Context | DiffLineKind::Gap => {
+                        (Color32::TRANSPARENT, color::disabled(), "")
+                    }
                 };
                 p.rect_filled(rect, 0, bg);
                 let cy = rect.center().y;

@@ -1,17 +1,18 @@
 use std::time::Duration;
 
 use eframe::egui::{
-    Align2, Color32, CursorIcon, Id, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo,
+    Align2, Color32, CursorIcon, Id, Pos2, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo,
 };
 
-use common::{Process, ProcessStatus};
+use common::{Process, ProcessStatus, Spent};
 
 use crate::state::store::OpenSession;
-use crate::state::{Action, PreviewKind};
+use crate::state::{Action, PreviewKind, SettingsPage};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
+use crate::views::settings::usage;
 
 const FIRST_FILES: usize = 6;
 
@@ -24,7 +25,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
         value(p, right, cy, &d.environment);
     });
     widgets::divider(ui, 8.0);
-    info_row(ui, "Providers", true, |p, right, cy| {
+    let providers = info_row(ui, "Providers", true, |p, right, cy| {
         value(
             p,
             right,
@@ -32,6 +33,9 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
             &format!("{} connected", d.providers_connected),
         );
     });
+    if providers.clicked() {
+        cx.act(Action::OpenSettings(Some(SettingsPage::Providers)));
+    }
     widgets::divider(ui, 8.0);
     info_row(ui, "Context", false, |p, right, cy| {
         let pct = (d.context_used.clamp(0.0, 1.0) * 100.0).round();
@@ -42,6 +46,19 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
         fill.set_width(64.0 * d.context_used.clamp(0.0, 1.0));
         p.rect_filled(fill, 2, color::secondary());
     });
+
+    widgets::divider(ui, 8.0);
+    let mut spent = Spent::default();
+    for on in &d.spent {
+        spent += on.spent;
+    }
+    let used = info_row(ui, "Used", true, |p, right, cy| {
+        let tokens = usage::short(spent.tokens());
+        value(p, right, cy, &format!("{tokens} tokens"));
+    });
+    if used.clicked() {
+        cx.act(Action::OpenSettings(Some(SettingsPage::Usage)));
+    }
 
     processes(ui, cx, open);
 
@@ -282,7 +299,7 @@ fn info_row(
     label: &str,
     chevron: bool,
     right: impl FnOnce(&eframe::egui::Painter, f32, f32),
-) {
+) -> Response {
     widgets::row(ui, 48.0, label, |p, rect, _| {
         let cy = rect.center().y;
         let g = p.layout_no_wrap(label.to_owned(), theme::sans(14.0), color::text());
@@ -304,7 +321,7 @@ fn info_row(
             );
         }
         right(p, rect.right() - 8.0, cy);
-    });
+    })
 }
 
 fn value(p: &eframe::egui::Painter, right: f32, cy: f32, text: &str) -> f32 {

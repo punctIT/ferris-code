@@ -1,6 +1,7 @@
 use eframe::egui::{CursorIcon, Id, LayerId, Order, Pos2, Rect, Sense, Ui, Vec2, vec2};
 
 use crate::mascot::{self, Cue, MascotState};
+use crate::ui::frame_pacing;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 enum Trip {
@@ -152,8 +153,10 @@ pub(super) fn toy(ui: &mut Ui, home: Rect, obstacles: &[Rect], resting: MascotSt
     }
     if toy.trip != Trip::Home {
         ctx.request_repaint();
+    } else if resting == MascotState::Sleeping && poke.is_none() && !reduce {
+        frame_pacing::next_frame(&ctx, frame_pacing::CALM);
     } else if !reduce || poke.is_some() {
-        crate::ui::frame_pacing::next_frame(&ctx, crate::ui::frame_pacing::LIVELY);
+        frame_pacing::next_frame(&ctx, frame_pacing::LIVELY);
     }
     ctx.data_mut(|d| d.insert_temp(id, toy));
 }

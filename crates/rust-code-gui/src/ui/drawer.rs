@@ -1,8 +1,7 @@
 use std::ops::RangeInclusive;
 
 use eframe::egui::{
-    Align, Color32, CursorIcon, Frame, Id, Layout, Panel, Rect, Role, Sense, Ui, UiBuilder,
-    WidgetInfo, pos2, vec2,
+    Align, CursorIcon, Frame, Id, Layout, Panel, Rect, Role, Sense, Ui, UiBuilder, WidgetInfo, pos2,
 };
 
 use crate::ui::theme::color;
@@ -23,23 +22,23 @@ pub struct Drawer {
     pub id: &'static str,
     pub edge: Edge,
     pub width: f32,
-    pub fill: Color32,
     pub padding: Padding,
 }
 
 impl Drawer {
-    pub fn show(self, ui: &mut Ui, t: f32, add: impl FnOnce(&mut Ui)) -> Option<Rect> {
+    pub fn show(self, ui: &mut Ui, t: f32, add: impl FnOnce(&mut Ui)) {
         if t <= 0.001 {
-            return None;
+            return;
         }
         let panel = match self.edge {
             Edge::Left => Panel::left(self.id),
             Edge::Right => Panel::right(self.id),
         };
-        let resp = panel
+        panel
             .exact_size(self.width * t)
             .resizable(false)
-            .frame(Frame::new().fill(self.fill))
+            .show_separator_line(false)
+            .frame(Frame::new())
             .show(ui, |ui| {
                 let shown = ui.max_rect();
                 let left = match self.edge {
@@ -60,22 +59,11 @@ impl Drawer {
                 child.multiply_opacity((t * 1.4).min(1.0));
                 add(&mut child);
             });
-        Some(resp.response.rect)
     }
 }
 
 pub fn shown_width(width: f32, t: f32) -> f32 {
     if t <= 0.001 { 0.0 } else { width * t }
-}
-
-pub fn strip(outer: Rect, edge: Edge, w: f32) -> Rect {
-    match edge {
-        Edge::Left => Rect::from_min_size(outer.min, vec2(w, outer.height())),
-        Edge::Right => Rect::from_min_size(
-            pos2(outer.right() - w, outer.top()),
-            vec2(w, outer.height()),
-        ),
-    }
 }
 
 pub struct Handle {
@@ -138,7 +126,7 @@ impl Handle {
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput};
+    use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, vec2};
 
     use super::*;
 
@@ -179,7 +167,11 @@ mod tests {
                     usual: 280.0,
                     limits: 200.0..=400.0,
                 };
-                let panel = strip(ui.ctx().content_rect(), self.edge, self.width);
+                let mut panel = ui.ctx().content_rect();
+                match self.edge {
+                    Edge::Left => panel.max.x = self.width,
+                    Edge::Right => panel.min.x = panel.max.x - self.width,
+                }
                 let scrollbar = Rect::from_x_y_ranges(693.0..=699.0, 0.0..=600.0);
                 let scrollbar = ui.interact(scrollbar, Id::unique("bar"), Sense::drag());
                 self.scrolling = scrollbar.dragged();

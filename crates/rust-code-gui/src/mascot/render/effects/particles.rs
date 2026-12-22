@@ -263,6 +263,40 @@ impl<P: Fn(Vec3) -> Pos2> Stage<'_, P> {
         star4(self.p, c, r, k * 1.6, Color32::WHITE);
     }
 
+    pub(super) fn burst(&self, age: f32) {
+        const RAYS: usize = 11;
+        let k = age / 0.62;
+        if !(0.0..1.0).contains(&k) {
+            return;
+        }
+        let c = self.at(self.anchors.prop);
+        let out = 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k);
+        for i in 0..RAYS {
+            let dir = Vec2::angled(TAU * (i as f32 + 0.25) / RAYS as f32);
+            let far = (0.34 + 0.34 * out) * self.s;
+            let near = far - 0.15 * (1.0 - k) * self.s;
+            let color = party(i).gamma_multiply((1.6 * (1.0 - k)).min(1.0));
+            round_line(self.p, c + dir * near, c + dir * far, 0.042 * self.s, color);
+        }
+    }
+
+    pub(super) fn toot(&self, age: f32, id: f32) {
+        let s = self.s;
+        let c = self.at(self.anchors.prop);
+        for i in 0..3 {
+            let k = (age - 0.09 * i as f32) / 0.8;
+            if !(0.0..1.0).contains(&k) {
+                continue;
+            }
+            let lane = [-1.75, -1.2, -0.65][i];
+            let wobble = 0.05 * (k * 9.0 + id + i as f32).sin();
+            let far = 0.12 + 0.55 * (1.0 - (1.0 - k) * (1.0 - k));
+            let at = c + (Vec2::angled(lane) * far + vec2(0.0, wobble - 0.12 * k)) * s;
+            let color = party(i + id as usize).gamma_multiply((2.2 * (1.0 - k)).min(1.0));
+            note(self.p, at, 0.105 * s, i == 1, color);
+        }
+    }
+
     pub(super) fn wind(&self, dir: f32) {
         let s = self.s;
         let c = self.at(self.anchors.head);

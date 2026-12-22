@@ -1,14 +1,20 @@
+mod answer_text;
+mod changed_files;
 mod message;
+mod plan_card;
 mod task_list;
 mod tool_call;
 
 use std::time::Duration;
 
+use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{
     CentralPanel, Frame, Id, Margin, Panel, Rect, RichText, ScrollArea, Ui, pos2, vec2,
 };
 
-use common::{Role, SessionId, SessionKind};
+use common::{
+    Activity, Block, ChangedBy, Message, MessageId, Role, SessionId, SessionKind, ToolKind,
+};
 
 use crate::mascot::{Mascot, MascotState};
 use crate::state::Action;
@@ -16,7 +22,8 @@ use crate::state::store::OpenSession;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, IconButton, Shimmer};
-use crate::views::{ViewContext, composer};
+use crate::views::conversation::changed_files::changed_files;
+use crate::views::{ViewContext, composer, requests};
 
 pub const COLUMN: f32 = 760.0;
 
@@ -46,6 +53,10 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, id: SessionId) {
         }))
         .show(ui, |ui| {
             widgets::centered(ui, COLUMN, |ui| {
+                if let Some(ask) = open.asks.first() {
+                    requests::show(ui, cx, id, ask);
+                    return;
+                }
                 composer::show(
                     ui,
                     cx,
@@ -90,7 +101,12 @@ fn loading(ui: &mut Ui, cx: &ViewContext<'_>) {
 
 fn messages(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let id = open.summary.id;
-    ScrollArea::vertical()
+    let place = Id::unique(("end of the conversation", id.0));
+    let mut area = ScrollArea::vertical();
+    if let Some(end) = ui.data_mut(|d| d.remove_temp::<f32>(place)) {
+        area = area.vertical_scroll_offset(end);
+    }
+    let shown = area
         .id_salt(("conversation", id.0))
         .auto_shrink([false, false])
         .stick_to_bottom(true)
@@ -105,25 +121,76 @@ fn messages(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
                 .show(ui, |ui| {
                     widgets::centered(ui, COLUMN, |ui| {
                         ui.spacing_mut().item_spacing.y = 18.0;
-                        for msg in &open.messages {
-                            match msg.role {
+                        let count = open.messages.len();
+                        let mut asked = None;
+                        for (i, msg) in open.messages.iter().enumerate() {
+                            let last = i + 1 == count && !open.is_busy();
+                            ui.push_id(("message", msg.id.0), |ui| match msg.role {
                                 Role::User => message::user_message(ui, msg),
-                                Role::Assistant => message::assistant_message(ui, cx, id, msg),
+                                Role::Assistant => {
+                                    message::assistant_message(ui, cx, id, msg, last);
+                                }
+                            });
+                            if msg.role == Role::User {
+                                asked = Some(msg.id);
+                            }
+                            let working = open.is_busy() && i + 1 == count;
+                            let done = !working && ends_an_answer(&open.messages[i..]);
+                            let changed = asked.filter(|_| done);
+                            if let Some(changed) = changed.and_then(|asked| changed_by(open, asked))
+                            {
+                                changed_files(ui, cx, changed, open.is_busy());
                             }
                         }
                         if open.is_busy() {
                             status_line(ui, cx, open);
                         } else if open.summary.kind == SessionKind::Chat
-                            && open
-                                .messages
-                                .last()
-                                .is_some_and(|m| m.role == Role::Assistant)
+                            && open.messages.last().is_some_and(answered)
                         {
                             answer_actions(ui, cx, open);
                         }
                     });
                 });
         });
+    keep_the_end_in_view(ui, open, place, &shown);
+}
+
+fn keep_the_end_in_view<R>(ui: &Ui, open: &OpenSession, place: Id, shown: &ScrollAreaOutput<R>) {
+    let height = shown.content_size.y;
+    let room = shown.inner_rect.height();
+    let known = Id::unique(("height of the conversation", open.summary.id.0));
+    let before = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(known, height), height));
+    let was_at_the_end = shown.state.unclamped_offset().y + room >= height - 1.0;
+    if asked_something_new(ui, open) || (height != before && was_at_the_end) {
+        ui.data_mut(|d| d.insert_temp(place, (height - room).max(0.0)));
+        ui.ctx().request_discard("the conversation changed");
+    }
+}
+
+fn asked_something_new(ui: &Ui, open: &OpenSession) -> bool {
+    let users = |m: &&Message| m.role == Role::User;
+    let newest = open.messages.iter().rev().find(users).map(|m| m.id.0);
+    let place = Id::unique(("newest question", open.summary.id.0));
+    let before = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(place, newest), newest));
+    before != newest
+}
+
+fn ends_an_answer(messages: &[Message]) -> bool {
+    let answers = |msg: &Message| {
+        let summary =
+            |block: &Block| matches!(block, Block::Tool(call) if call.kind == ToolKind::Summary);
+        msg.role == Role::Assistant && (msg.blocks.is_empty() || !msg.blocks.iter().all(summary))
+    };
+    let mut same_question = messages
+        .iter()
+        .skip(1)
+        .take_while(|msg| msg.role == Role::Assistant);
+    messages.first().is_some_and(answers) && !same_question.any(answers)
+}
+
+fn changed_by(open: &OpenSession, question: MessageId) -> Option<ChangedBy> {
+    let mut changed = open.details.changed_by.iter();
+    changed.find(|by| by.message == question).copied()
 }
 
 fn elapsed(secs: u64) -> String {
@@ -151,13 +218,8 @@ fn status_line(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
                 cx.state.reduce_motion,
             );
         }
-        let verb = if cx.state.reduce_motion {
-            VERBS[0]
-        } else {
-            VERBS[(cx.time / 2.2) as usize % VERBS.len()]
-        };
         ui.label(
-            RichText::new(verb)
+            RichText::new(doing(cx, open))
                 .font(theme::medium(14.0))
                 .color(color::accent_text()),
         );
@@ -169,6 +231,28 @@ fn status_line(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
         );
     });
     ui.ctx().request_repaint_after(Duration::from_millis(500));
+}
+
+fn doing(cx: &ViewContext<'_>, open: &OpenSession) -> String {
+    match open.summary.activity {
+        Activity::Offline => return "No connection to the model. Trying again…".into(),
+        Activity::NeedsInput => return "Waiting for your answer".into(),
+        _ => {}
+    }
+    match open.seconds_to_wait(cx.time) {
+        Some(0) => "Continuing…".into(),
+        Some(secs) => format!("Limit reached, continuing in {}", elapsed(secs.into())),
+        None if cx.state.reduce_motion => VERBS[0].into(),
+        None => VERBS[(cx.time / 2.2) as usize % VERBS.len()].into(),
+    }
+}
+
+fn answered(message: &Message) -> bool {
+    let words = matches!(
+        message.blocks.last(),
+        Some(Block::Text(_) | Block::Code { .. })
+    );
+    message.role == Role::Assistant && words
 }
 
 fn answer_actions(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
@@ -194,9 +278,45 @@ fn answer_actions(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
 
 #[cfg(test)]
 mod tests {
+    use common::{ToolCall, ToolStatus};
+
+    use super::*;
+
+    fn message(id: u64, role: Role, block: Block) -> Message {
+        Message {
+            id: MessageId(id),
+            role,
+            blocks: vec![block],
+        }
+    }
+
+    #[test]
+    fn a_summary_is_not_the_end_of_an_answer() {
+        let text = |id, role| message(id, role, Block::Text("Hi".into()));
+        let summary = Block::Tool(ToolCall {
+            kind: ToolKind::Summary,
+            target: "what was said before".into(),
+            status: ToolStatus::Passed,
+            note: None,
+            output: common::ToolOutput::None,
+        });
+        let talk = [
+            text(1, Role::User),
+            text(2, Role::Assistant),
+            message(3, Role::Assistant, summary),
+            text(4, Role::User),
+            text(5, Role::Assistant),
+            text(6, Role::Assistant),
+        ];
+        let ends: Vec<bool> = (0..talk.len())
+            .map(|i| ends_an_answer(&talk[i..]))
+            .collect();
+        assert_eq!(ends, [false, true, false, false, false, true]);
+    }
+
     #[test]
     fn formats_elapsed_time() {
-        assert_eq!(super::elapsed(12), "12s");
-        assert_eq!(super::elapsed(65), "1m 05s");
+        assert_eq!(elapsed(12), "12s");
+        assert_eq!(elapsed(65), "1m 05s");
     }
 }

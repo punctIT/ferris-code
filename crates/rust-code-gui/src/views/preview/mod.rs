@@ -1,6 +1,7 @@
 mod changes;
 mod file;
 mod process;
+mod tabs;
 
 use eframe::egui::{Align2, Color32, Rect, Sense, Ui, Vec2, pos2, vec2};
 
@@ -13,14 +14,18 @@ use crate::views::ViewContext;
 use crate::views::preview::changes::changes;
 use crate::views::preview::file::file;
 use crate::views::preview::process::process;
+use crate::views::preview::tabs::tabs;
 
 pub(super) const ROW: f32 = 20.0;
 const HEADER: f32 = 44.0;
+const SIDE: f32 = 8.0;
+const ABOVE: f32 = 11.0;
 
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let Some(tab) = cx.state.preview.active_of(open.summary.id).cloned() else {
         return;
     };
+    tabs(ui, cx, open);
     match &tab.kind {
         PreviewKind::Changes => changes(ui, cx, open),
         PreviewKind::File(path) => file(ui, cx, open, path),
@@ -32,14 +37,15 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
 }
 
 pub(super) fn note(ui: &mut Ui, text: &str) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
-    ui.painter().text(
-        pos2(rect.left() + 8.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        text,
-        theme::sans(13.5),
-        color::note(),
-    );
+    let width = ui.available_width();
+    let font = theme::sans(13.5);
+    let text = ui
+        .painter()
+        .layout(text.to_owned(), font, color::note(), width - 2.0 * SIDE);
+    let size = vec2(width, text.size().y + 2.0 * ABOVE);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let at = rect.min + vec2(SIDE, ABOVE);
+    ui.painter().galley(at, text, color::note());
 }
 
 pub(super) fn header(

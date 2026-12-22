@@ -1,11 +1,11 @@
-use eframe::egui::{Align2, Frame, Margin, Pos2, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{Frame, Margin, Pos2, Sense, Stroke, Ui, Vec2};
 
 use common::{Task, TaskState};
 
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{self};
+use crate::ui::widgets;
 
-pub(super) fn task_list(ui: &mut Ui, tasks: &[Task], time: f64, reduce: bool) {
+pub(super) fn task_list(ui: &mut Ui, tasks: &[Task], time: Option<f64>, reduce: bool) {
     Frame::new()
         .fill(color::tasks_bg())
         .stroke(Stroke::new(1.0, color::border()))
@@ -15,7 +15,7 @@ pub(super) fn task_list(ui: &mut Ui, tasks: &[Task], time: f64, reduce: bool) {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
             for task in tasks {
-                let (rect, _) =
+                let (rect, row) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::hover());
                 let p = ui.painter();
                 let c = Pos2::new(rect.left() + 8.0, rect.center().y);
@@ -25,7 +25,13 @@ pub(super) fn task_list(ui: &mut Ui, tasks: &[Task], time: f64, reduce: bool) {
                         color::muted()
                     }
                     TaskState::Active => {
-                        widgets::spinner(p, c, 6.8, time, reduce);
+                        match time {
+                            Some(time) => widgets::spinner(p, c, 6.8, time, reduce),
+                            None => {
+                                let ring = Stroke::new(1.5, color::muted());
+                                p.circle(c, 6.8, color::border(), ring);
+                            }
+                        }
                         color::text()
                     }
                     TaskState::Pending => {
@@ -33,13 +39,15 @@ pub(super) fn task_list(ui: &mut Ui, tasks: &[Task], time: f64, reduce: bool) {
                         color::secondary()
                     }
                 };
-                p.text(
-                    Pos2::new(rect.left() + 16.0 + 10.0, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    &task.label,
-                    theme::sans(14.0),
-                    fg,
-                );
+                let left = rect.left() + 26.0;
+                let font = theme::sans(14.0);
+                let label = widgets::truncated(p, &task.label, font, fg, rect.right() - left);
+                let cut = label.elided;
+                let top = rect.center().y - label.size().y / 2.0;
+                p.galley(Pos2::new(left, top), label, fg);
+                if cut {
+                    row.on_hover_text(&task.label);
+                }
             }
         });
 }

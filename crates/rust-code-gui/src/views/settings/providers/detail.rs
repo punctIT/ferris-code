@@ -1,14 +1,13 @@
-use eframe::egui::{Align, Align2, Layout, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use eframe::egui::{Align, Align2, Layout, Rect, RichText, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 
 use common::{ModelInfo, ProviderInfo, ProviderKind, ProviderStatus, ProviderUpdate};
 
 use crate::state::Action;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{self, IconButton};
+use crate::ui::widgets::{self, IconButton, TextField, submitted};
 use crate::views::ViewContext;
 use crate::views::settings::controls::{section, setting};
-use crate::views::settings::providers::form::{button, field, submitted};
 use crate::views::settings::providers::{hairline, is_set_up, models_of, note, set_enabled};
 
 pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) {
@@ -17,7 +16,7 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo)
         setting(
             ui,
             &format!("Use {}", info.name),
-            "Turn it off to hide its models from the model picker. The key stays saved.",
+            "Turn it off to hide its models from the model picker. What you set here stays saved.",
             60.0,
             |ui| {
                 if widgets::toggle(ui, info.enabled, &info.name).clicked() {
@@ -28,27 +27,20 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo)
     }
     ui.add_space(8.0);
 
-    let mut enter = false;
-    if info.needs_key {
-        section(ui, "api key");
-        enter |= key_field(ui, cx, info);
-        if let Some(saved) = &info.key_hint {
-            saved_key(ui, cx, kind, saved);
-        }
+    let enter = if info.needs_key {
+        let key = key_section(ui, cx, info);
         ui.add_space(8.0);
-    }
-    section(ui, "endpoint");
-    let url = &mut cx.state.settings.url;
-    let resp = field(ui, url, &info.default_url, "Endpoint", false, 0.0);
-    enter |= submitted(ui, &resp);
-    if info.needs_key {
-        note(ui, "Only change this if you go through a proxy.");
-    }
+        address_section(ui, cx, info) | key
+    } else {
+        let address = address_section(ui, cx, info);
+        ui.add_space(8.0);
+        address | (info.takes_key && key_section(ui, cx, info))
+    };
     ui.add_space(12.0);
     actions(ui, cx, info, enter);
 
     let models: Vec<&ModelInfo> = models_of(cx, kind).collect();
-    if info.needs_key && !models.is_empty() {
+    if !models.is_empty() {
         ui.add_space(16.0);
         section(ui, "models");
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -58,15 +50,54 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo)
     }
 }
 
+fn key_section(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) -> bool {
+    section(ui, "api key");
+    let enter = key_field(ui, cx, info);
+    if let Some(saved) = &info.key_hint {
+        saved_key(ui, cx, info.kind, saved);
+    } else if let Some(page) = &info.key_page {
+        key_link(ui, page);
+    }
+    enter
+}
+
+fn address_section(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) -> bool {
+    section(
+        ui,
+        if info.needs_key {
+            "endpoint"
+        } else {
+            "address"
+        },
+    );
+    let resp = TextField::new("Address")
+        .hint(&info.default_url)
+        .font(theme::mono(13.0))
+        .show(ui, &mut cx.state.settings.url);
+    let about = if info.needs_key {
+        "Only change this if you go through a proxy."
+    } else {
+        "If the model runs on another computer in your network, write the address of that computer. The app there has to let other computers connect."
+    };
+    note(ui, about);
+    submitted(ui, &resp)
+}
+
 fn key_field(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) -> bool {
     let settings = &mut cx.state.settings;
     let hint = match info.key_placeholder.as_str() {
         _ if info.key_hint.is_some() => "Paste a new key to replace the saved one",
+        _ if !info.needs_key => "Only if you set one there",
         "" => "Paste your API key",
         prefix => prefix,
     };
     let shown = settings.show_key;
-    let resp = field(ui, &mut settings.key, hint, "API key", !shown, 34.0);
+    let resp = TextField::new("API key")
+        .hint(hint)
+        .font(theme::mono(13.0))
+        .password(!shown)
+        .reserved(34.0)
+        .show(ui, &mut settings.key);
     if std::mem::take(&mut settings.focus_key) {
         resp.request_focus();
     }
@@ -119,6 +150,19 @@ fn saved_key(ui: &mut Ui, cx: &mut ViewContext<'_>, kind: ProviderKind, saved: &
     }
 }
 
+fn key_link(ui: &mut Ui, page: &str) {
+    let shown = page.split("://").last().unwrap_or(page);
+    ui.horizontal(|ui| {
+        ui.set_min_height(28.0);
+        ui.spacing_mut().item_spacing.x = 5.0;
+        let font = theme::sans(12.5);
+        let before = RichText::new("You can get a key at").font(font.clone());
+        ui.label(before.color(color::muted()));
+        let link = RichText::new(shown).font(font).color(color::accent_text());
+        ui.hyperlink_to(link, page);
+    });
+}
+
 fn actions(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, enter: bool) {
     let kind = info.kind;
     let settings = &cx.state.settings;
@@ -131,7 +175,12 @@ fn actions(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, enter: bo
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let save = if info.needs_key { "Save" } else { "Connect" };
-        if button(ui, save, true, can_save).clicked() || (enter && can_save) {
+        if widgets::Button::strong(save)
+            .enabled(can_save)
+            .show(ui)
+            .clicked()
+            || (enter && can_save)
+        {
             cx.act(Action::UpdateProvider(ProviderUpdate {
                 kind,
                 enabled: true,
@@ -141,7 +190,11 @@ fn actions(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, enter: bo
             cx.state.settings.key.clear();
             cx.state.settings.show_key = false;
         }
-        if info.needs_key && button(ui, "Test connection", false, info.key_hint.is_some()).clicked()
+        if info.needs_key
+            && widgets::Button::quiet("Test connection")
+                .enabled(info.key_hint.is_some())
+                .show(ui)
+                .clicked()
         {
             cx.act(Action::TestProvider(kind));
         }
@@ -161,6 +214,7 @@ pub(super) fn status(ui: &mut Ui, cx: &ViewContext<'_>, info: &ProviderInfo) {
         ProviderStatus::Connected { models } => {
             (format!("Connected, {models} models"), color::secondary())
         }
+        ProviderStatus::Unreachable(why) => (why.clone(), color::yellow()),
         ProviderStatus::Failed(why) => (why.clone(), color::red()),
     };
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());

@@ -1,0 +1,236 @@
+use common::{Permission, PermissionMode, ToolOutput};
+use tokio::time::{Instant, sleep};
+
+use super::*;
+
+const LONG_TIME: Duration = Duration::from_secs(30);
+
+pub(super) struct Bench {
+    folder: TestFolder,
+    pub(super) kit: Kit,
+    pub(super) person: Person,
+}
+
+impl Bench {
+    pub(super) fn new(name: &str, replies: &[AskReply]) -> Self {
+        let folder = TestFolder::new(name);
+        folder.write("app/sum.txt", "2 + 2 = 5\n");
+        folder.write("other/notes.txt", "outside\n");
+        Self {
+            folder,
+            kit: Kit::default(),
+            person: Person::who_says(replies),
+        }
+    }
+
+    pub(super) fn task(&self, model: &FakeModel) -> Task {
+        let mut task = task(
+            Api::ChatCompletions,
+            model,
+            vec![ChatMessage::user("Fix it")],
+        );
+        let boundary = Boundary::new(&self.folder.path().join("app")).unwrap();
+        let toolbox = Toolbox::new(boundary, Arc::default(), self.kit.clone(), 1);
+        task.tools = Some(toolbox);
+        task
+    }
+
+    pub(super) fn work(&self, calls: &[(&str, Value)]) -> Vec<(String, bool)> {
+        let mut replies: Vec<Reply> = calls
+            .iter()
+            .map(|call| Reply::calls(&[], std::slice::from_ref(call)))
+            .collect();
+        replies.push(Reply::answer(&["Done"]));
+        let model = FakeModel::start(replies);
+        play(&self.task(&model), &self.person).unwrap();
+        let said = self.person.seen().into_iter();
+        let results = said.filter_map(|progress| match progress {
+            Progress::Said(ChatMessage::Tool {
+                content, failed, ..
+            }) => Some((content, failed)),
+            _ => None,
+        });
+        results.collect()
+    }
+
+    pub(super) fn asked(&self) -> Vec<Permission> {
+        let asked = self.person.asked.lock().unwrap();
+        let permissions = asked.iter().map(|about| match about {
+            AskAbout::Permission(permission) => permission.clone(),
+            other => panic!("not a permission: {other:?}"),
+        });
+        permissions.collect()
+    }
+
+    pub(super) fn text(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.folder.path().join(name)).ok()
+    }
+}
+
+pub(super) fn edit(path: &str, old: &str, new: &str) -> (&'static str, Value) {
+    let input = json!({ "path": path, "old_text": old, "new_text": new });
+    ("edit_file", input)
+}
+
+pub(super) fn write(path: &str, content: &str) -> (&'static str, Value) {
+    ("write_file", json!({ "path": path, "content": content }))
+}
+
+pub(super) fn command(command: &str) -> (&'static str, Value) {
+    ("run_command", json!({ "command": command }))
+}
+
+#[test]
+fn a_change_is_shown_before_it_is_made() {
+    let no = AskReply::Deny { why: None };
+    let bench = Bench::new("changing-asks", &[no, AskReply::AllowOnce]);
+    let results = bench.work(&[
+        read("sum.txt"),
+        edit("sum.txt", "5", "3"),
+        edit("sum.txt", "5", "4"),
+    ]);
+    assert!(results[1].1 && results[1].0.contains("didn't allow"));
+    assert!(!results[2].1);
+    assert_eq!(bench.text("app/sum.txt").as_deref(), Some("2 + 2 = 4\n"));
+    let asked = bench.asked();
+    assert_eq!(asked[0].concern, Concern::ChangesFiles);
+    let ToolOutput::Diff(diff) = &asked[1].preview else {
+        panic!("not a diff");
+    };
+    assert_eq!(diff.lines[1].text, "2 + 2 = 4");
+    let statuses: Vec<ToolStatus> = bench.person.tools().iter().map(|t| t.2).collect();
+    use ToolStatus::{Denied, Passed};
+    assert_eq!(statuses, [Passed, Denied, Passed]);
+}
+
+#[test]
+fn a_yes_for_the_session_accepts_every_edit_inside() {
+    let bench = Bench::new(
+        "changing-session",
+        &[AskReply::AllowInSession, AskReply::AllowInSession],
+    );
+    bench.work(&[
+        write("a.txt", "a"),
+        write("b.txt", "b"),
+        write("../other/c.txt", "c"),
+        write("../other/c.txt", "d"),
+        write(".git/config", "e"),
+    ]);
+    let concerns: Vec<Concern> = bench.asked().iter().map(|p| p.concern).collect();
+    assert_eq!(concerns, [Concern::ChangesFiles, Concern::OutsideFolder]);
+    let mode = bench.kit.permissions.mode();
+    assert_eq!(mode, PermissionMode::AutoAcceptEdits);
+    assert_eq!(bench.text("app/b.txt").as_deref(), Some("b"));
+    assert_eq!(bench.text("other/c.txt").as_deref(), Some("d"));
+    assert_eq!(bench.text("app/.git/config"), None);
+}
+
+#[test]
+fn plan_mode_writes_nothing_and_runs_nothing() {
+    let bench = Bench::new("changing-plan", &[]);
+    bench.kit.permissions.set_mode(PermissionMode::Plan);
+    bench.kit.permissions.always_allow("echo x > made.txt");
+    let results = bench.work(&[
+        read("sum.txt"),
+        edit("sum.txt", "5", "4"),
+        write("new.txt", "x"),
+        command("echo x > made.txt"),
+    ]);
+    let refused = |i: usize| results[i].1 && results[i].0.contains("plan mode");
+    assert!(refused(1) && refused(2) && refused(3));
+    assert_eq!(bench.text("app/sum.txt").as_deref(), Some("2 + 2 = 5\n"));
+    let app = bench.folder.path().join("app");
+    assert_eq!(std::fs::read_dir(app).unwrap().count(), 1);
+    assert!(bench.asked().is_empty());
+}
+
+#[test]
+fn a_command_runs_after_a_yes_and_then_always() {
+    let bench = Bench::new("changing-command", &[AskReply::AllowAlways]);
+    let results = bench.work(&[
+        command("echo hello"),
+        read("sum.txt"),
+        command("echo hello"),
+    ]);
+    assert_eq!(results[0], ("Exit code 0\nhello".into(), false));
+    assert_eq!(results[2], results[0]);
+    let asked = bench.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].concern, Concern::RunsCommand);
+    assert_eq!(asked[0].target, "echo hello");
+}
+
+#[test]
+fn a_failing_or_endless_command_is_reported() {
+    let bench = Bench::new(
+        "changing-fails",
+        &[AskReply::AllowOnce, AskReply::AllowOnce],
+    );
+    let endless = json!({ "command": "echo begun; sleep 60", "seconds": 1 });
+    let results = bench.work(&[command("exit 3"), ("run_command", endless)]);
+    assert_eq!(results[0], ("Exit code 3\n[It wrote nothing]".into(), true));
+    assert!(results[1].1 && results[1].0.contains("didn't end in 1 seconds"));
+    let notes: Vec<Option<String>> = bench
+        .person
+        .seen()
+        .into_iter()
+        .filter_map(|progress| match progress {
+            Progress::ToolChanged(call) if call.status == ToolStatus::Failed => Some(call.note),
+            _ => None,
+        })
+        .collect();
+    let expected = ["exit code 3", "Stopped after 1 s"].map(|note| Some(note.to_owned()));
+    assert_eq!(notes, expected);
+}
+
+#[test]
+fn a_command_in_the_background_can_be_checked_and_stopped() {
+    let bench = Bench::new("changing-background", &[AskReply::AllowOnce]);
+    let server = json!({ "command": "echo ready; sleep 60", "background": true });
+    let check = |stop: bool| ("check_command", json!({ "process": 1, "stop": stop }));
+    let results = bench.work(&[
+        ("run_command", server),
+        check(false),
+        check(true),
+        ("check_command", json!({ "process": 7 })),
+    ]);
+    assert!(results[0].0.contains("as process 1"));
+    assert!(results[1].0.starts_with("It is still running"));
+    assert!(results[2].0.starts_with("It was stopped"));
+    assert!(results[3].1);
+}
+
+#[test]
+fn stopping_the_answer_stops_its_command() {
+    let bench = Bench::new("changing-interrupted", &[AskReply::AllowOnce]);
+    let beat = if cfg!(windows) {
+        "while ($true) { Add-Content beat.txt x; Start-Sleep -Milliseconds 20 }"
+    } else {
+        "while true; do echo x >> beat.txt; sleep 0.02; done"
+    };
+    let model = FakeModel::start(vec![Reply::calls(&[], &[command(beat)])]);
+    let task = bench.task(&model);
+    let provider = Provider::new().unwrap();
+    runtime().block_on(async {
+        let run = run(&provider, &task, FAST, &bench.person);
+        let mut run = Box::pin(run);
+        let end = Instant::now() + LONG_TIME;
+        while bench.text("app/beat.txt").is_none() {
+            assert!(Instant::now() < end, "it never started");
+            tokio::select! {
+                _ = &mut run => panic!("it ended"),
+                () = sleep(Duration::from_millis(5)) => {}
+            }
+        }
+    });
+    let size = || bench.text("app/beat.txt").map(|text| text.len());
+    let end = std::time::Instant::now() + LONG_TIME;
+    loop {
+        let before = size();
+        std::thread::sleep(Duration::from_millis(300));
+        if size() == before {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "it goes on");
+    }
+}

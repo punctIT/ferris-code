@@ -1,0 +1,156 @@
+use std::path::Path;
+
+use agent::commands::Commands;
+use agent::files::Journal;
+use agent::tools::Kit;
+use common::{FolderAccess, ServerEvent, SessionId, SessionKind, SessionSummary, Workspace};
+
+use crate::log;
+use crate::server::ClientId;
+use crate::sessions::archive::{Header, Talk};
+use crate::sessions::hub::publishing::To;
+use crate::sessions::hub::{Hub, News};
+use crate::sessions::session::Session;
+
+const LONGEST_TITLE: usize = 120;
+
+impl Hub {
+    pub(super) fn load(&mut self, app: ClientId, id: SessionId) -> bool {
+        let Some(place) = self.sessions.iter().position(|s| s.summary.id == id) else {
+            let gone = "This session no longer exists.".into();
+            self.complain(To::Only(app), Some(id), gone);
+            return false;
+        };
+        if self.sessions[place].talk.is_none() {
+            match self.archive.read(id) {
+                Ok(talk) => {
+                    let kit = self.kit(id);
+                    let session = &mut self.sessions[place];
+                    session.talk = Some(talk);
+                    session.kit = kit;
+                }
+                Err(err) => {
+                    let problem = format!("This session can't be opened: {err}");
+                    self.complain(To::Only(app), Some(id), problem);
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    fn kit(&self, id: SessionId) -> Kit {
+        let tell = self.tell.clone();
+        let commands = Commands::new(move |process| {
+            let _ = tell.send(News::ProcessChanged(id, process));
+        });
+        Kit {
+            journal: Journal::open(self.archive.changes_of(id)).into(),
+            commands: commands.into(),
+            ..Kit::default()
+        }
+    }
+
+    pub(super) fn open(&mut self, app: ClientId, id: SessionId) {
+        if !self.load(app, id) {
+            return;
+        }
+        if let Some(session) = self.session(id) {
+            let opened = ServerEvent::SessionOpened {
+                summary: session.summary.clone(),
+                messages: session.messages(),
+                details: session.details(self.providers.connected()),
+                asks: session.asks(),
+            };
+            self.emit(To::Only(app), &opened);
+        }
+    }
+
+    pub(super) fn create(
+        &mut self,
+        app: ClientId,
+        kind: SessionKind,
+        workspace: Option<Workspace>,
+        title: String,
+    ) {
+        let workspace = workspace.filter(|_| kind == SessionKind::Code);
+        if let Some(workspace) = &workspace
+            && let Some(problem) = self.refusal(&workspace.folder)
+        {
+            self.complain(To::Only(app), None, problem.into());
+            return;
+        }
+        let header = Header::new(kind, title, workspace);
+        let (id, saved) = self.archive.create(&header);
+        let mut session = Session::new(id, header, Some(Talk::default()));
+        session.kit = self.kit(id);
+        let summary = session.summary.clone();
+        self.sessions.insert(0, session);
+        self.emit(To::Only(app), &ServerEvent::SessionCreated(summary));
+        self.emit(To::Others(app), &ServerEvent::Sessions(self.summaries()));
+        if let Err(err) = saved {
+            self.not_saved(id, &err);
+        }
+    }
+
+    fn refusal(&self, folder: &str) -> Option<&'static str> {
+        match self.trust.trusted.access(Path::new(folder)) {
+            FolderAccess::Trusted => None,
+            FolderAccess::Untrusted => {
+                Some("Choose this folder again and confirm that you trust it.")
+            }
+            FolderAccess::Missing => Some("This folder no longer exists."),
+        }
+    }
+
+    pub(super) fn rename(&mut self, app: ClientId, id: SessionId, title: &str) {
+        let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let title: String = title.chars().take(LONGEST_TITLE).collect();
+        if !title.is_empty() {
+            self.change(app, id, |summary| summary.title = title);
+        }
+    }
+
+    pub(super) fn pin(&mut self, app: ClientId, id: SessionId, pinned: bool) {
+        self.change(app, id, |summary| summary.pinned = pinned);
+    }
+
+    fn change(&mut self, app: ClientId, id: SessionId, change: impl FnOnce(&mut SessionSummary)) {
+        let Some(place) = self.sessions.iter().position(|s| s.summary.id == id) else {
+            return;
+        };
+        let session = &mut self.sessions[place];
+        let before = session.summary.clone();
+        change(&mut session.summary);
+        if session.summary == before {
+            return;
+        }
+        if let Err(err) = self.archive.update(id, &session.header()) {
+            session.summary = before;
+            log::line(&format!("Session {} can't be changed: {err}", id.0));
+            let problem = format!("This change can't be saved: {err}");
+            self.complain(To::Only(app), None, problem);
+        }
+        let changed = ServerEvent::SessionChanged(self.sessions[place].summary.clone());
+        self.emit(To::Everyone, &changed);
+    }
+
+    pub(super) fn delete(&mut self, app: ClientId, id: SessionId) {
+        let Some(place) = self.sessions.iter().position(|s| s.summary.id == id) else {
+            self.emit(To::Only(app), &ServerEvent::SessionDeleted(id));
+            return;
+        };
+        if let Some(run) = self.sessions[place].run.take() {
+            run.task.abort();
+        }
+        self.sessions[place].kit.commands.stop_all();
+        if let Err(err) = self.archive.delete(id) {
+            log::line(&format!("Session {} can't be deleted: {err}", id.0));
+            let problem = format!("This session can't be deleted: {err}");
+            self.complain(To::Only(app), None, problem);
+            return;
+        }
+        self.sessions.remove(place);
+        self.emit(To::Everyone, &ServerEvent::SessionDeleted(id));
+    }
+}

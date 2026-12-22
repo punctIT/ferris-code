@@ -1,10 +1,12 @@
+mod bubble;
 mod pet;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use eframe::egui::{Context, Pos2, ViewportBuilder, ViewportClass, ViewportId};
 
-use crate::mascot::desktop_pet::pet::{Pet, window_size};
+use crate::mascot::desktop_pet::pet::{Pet, stage_in_window, window_size};
+use crate::state::SharedNotices;
 
 pub(super) const TITLE: &str = "Ferris";
 
@@ -21,16 +23,14 @@ fn viewport_id() -> ViewportId {
     ViewportId::from_hash_of("rust-code-desktop-ferris")
 }
 
-impl Default for DesktopFerris {
-    fn default() -> Self {
+impl DesktopFerris {
+    pub fn new(notices: SharedNotices) -> Self {
         Self {
-            pet: Arc::new(Mutex::new(Pet::new())),
+            pet: Arc::new(Mutex::new(Pet::new(notices))),
             spawned_at: None,
         }
     }
-}
 
-impl DesktopFerris {
     pub fn show(&mut self, ctx: &Context, naps: bool, still: bool) {
         let ppp = ctx.pixels_per_point();
         let start = {
@@ -40,7 +40,9 @@ impl DesktopFerris {
             if !pet.placed {
                 pet.enter(ctx, ppp);
             }
-            *self.spawned_at.get_or_insert(pet.pos / ppp)
+            *self
+                .spawned_at
+                .get_or_insert(pet.pos / ppp - stage_in_window())
         };
         let pet = self.pet.clone();
         ctx.show_viewport_deferred(viewport_id(), builder(start), move |ui, class| {

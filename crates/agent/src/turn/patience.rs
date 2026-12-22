@@ -1,0 +1,142 @@
+use std::time::Duration;
+
+use tokio::time::sleep;
+
+use crate::context::Window;
+use crate::provider::{Answer, Failure, Heard, Provider, ToolSpec};
+use crate::turn::{Host, Progress, Task};
+
+const PAUSES: [u32; 5] = [1, 2, 4, 8, 15];
+const MOST_CUTS: usize = 2;
+const MOST_BUSY: usize = 4;
+const MOST_BAD_CALLS: usize = 3;
+const MOST_SHRINKS: usize = 3;
+const MOST_LIMITS: usize = 20;
+const WAIT_IF_UNKNOWN: Duration = Duration::from_secs(20);
+const LONGEST_WAIT: Duration = Duration::from_secs(150);
+
+#[derive(Debug, Clone, Copy)]
+pub struct Pace(pub Duration);
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self(Duration::from_secs(1))
+    }
+}
+
+impl Pace {
+    fn pause(self, tries: usize) -> Duration {
+        self.0 * PAUSES[tries.min(PAUSES.len() - 1)]
+    }
+}
+
+#[derive(Default)]
+struct Troubles {
+    offline: usize,
+    cuts: usize,
+    busy: usize,
+    bad_calls: usize,
+    shrinks: usize,
+    limits: usize,
+}
+
+fn another(tries: &mut usize, most: usize) -> bool {
+    *tries += 1;
+    *tries <= most
+}
+
+pub struct Patience {
+    pace: Pace,
+}
+
+impl Patience {
+    pub fn new(pace: Pace) -> Self {
+        Self { pace }
+    }
+
+    pub async fn ask(
+        &mut self,
+        provider: &Provider,
+        task: &Task,
+        tools: &[ToolSpec],
+        window: &mut Window,
+        host: &impl Host,
+    ) -> Result<Answer, Failure> {
+        let mut troubles = Troubles::default();
+        loop {
+            let mut spoke = false;
+            let mut hear = |heard: Heard| match heard {
+                Heard::Started { limits } => {
+                    host.report(Progress::Thinking);
+                    if !limits.is_empty() {
+                        host.report(Progress::Limits(limits));
+                    }
+                }
+                Heard::Text(text) => {
+                    spoke = true;
+                    host.report(Progress::Text(text));
+                }
+            };
+            let question = task.question(window, tools);
+            let answer = provider.ask(&task.endpoint, question, &mut hear).await;
+            let failure = match answer {
+                Ok(answer) => return Ok(answer),
+                Err(failure) => failure,
+            };
+            let wait = self.wait(&failure, &mut troubles, window);
+            if spoke && (wait.is_some() || failure == Failure::Declined) {
+                host.report(Progress::StartedOver);
+            }
+            let Some(wait) = wait else {
+                return Err(failure);
+            };
+            match failure {
+                Failure::Unreachable => host.report(Progress::Offline),
+                Failure::LimitReached { .. } => host.report(Progress::LimitReached(wait)),
+                _ => {}
+            }
+            sleep(wait).await;
+        }
+    }
+
+    fn wait(
+        &self,
+        failure: &Failure,
+        troubles: &mut Troubles,
+        window: &mut Window,
+    ) -> Option<Duration> {
+        let pause = |tries: usize| self.pace.pause(tries);
+        let (wait, again) = match failure {
+            Failure::Unreachable => {
+                let wait = pause(troubles.offline);
+                (wait, another(&mut troubles.offline, usize::MAX))
+            }
+            Failure::Cut => {
+                let wait = pause(troubles.cuts);
+                (wait, another(&mut troubles.cuts, MOST_CUTS))
+            }
+            Failure::Busy => {
+                let wait = pause(troubles.busy);
+                (wait, another(&mut troubles.busy, MOST_BUSY))
+            }
+            Failure::BadCall => {
+                let again = another(&mut troubles.bad_calls, MOST_BAD_CALLS);
+                (Duration::ZERO, again)
+            }
+            Failure::TooLarge => {
+                let again = window.shrink() && another(&mut troubles.shrinks, MOST_SHRINKS);
+                (Duration::ZERO, again)
+            }
+            Failure::LimitReached { wait } => {
+                let asked = wait.unwrap_or(WAIT_IF_UNKNOWN);
+                let again = asked <= LONGEST_WAIT;
+                let again = again && another(&mut troubles.limits, MOST_LIMITS);
+                (asked + self.pace.0 / 4, again)
+            }
+            Failure::KeyRejected | Failure::Declined | Failure::Refused(_) => {
+                (Duration::ZERO, false)
+            }
+        };
+        again.then_some(wait)
+    }
+}

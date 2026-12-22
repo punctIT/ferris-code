@@ -1,3 +1,4 @@
+mod announcing;
 mod done;
 mod held;
 mod idle;
@@ -49,6 +50,10 @@ pub enum Act {
     Antenna,
     Router,
     TinCan,
+    Placard,
+    Flag,
+    Horn,
+    Surprise,
 }
 
 pub const PER_STATE: usize = 4;
@@ -67,6 +72,7 @@ pub fn for_state(state: MascotState) -> &'static [Act; PER_STATE] {
         MascotState::Walking { .. } => &[Act::Scuttle, Act::Carry, Act::Skip, Act::Skate],
         MascotState::Held => &[Act::Flail, Act::Balloons, Act::Swim, Act::Hero],
         MascotState::Offline => &[Act::Unplugged, Act::Antenna, Act::Router, Act::TinCan],
+        MascotState::Announcing => &[Act::Placard, Act::Flag, Act::Horn, Act::Surprise],
     }
 }
 
@@ -95,6 +101,9 @@ impl Act {
             Self::Flail => 4.0,
             Self::Balloons | Self::Swim | Self::Hero => 6.0,
             Self::Unplugged | Self::Antenna | Self::Router | Self::TinCan => 8.0,
+            Self::Placard | Self::Flag => 6.0,
+            Self::Horn => 6.8,
+            Self::Surprise => 8.0,
         }
     }
 
@@ -140,6 +149,10 @@ impl Act {
             Self::Antenna => offline::antenna(t, &mut p),
             Self::Router => offline::router(t, &mut p),
             Self::TinCan => offline::tin_can(t, &mut p),
+            Self::Placard => announcing::placard(t, &mut p),
+            Self::Flag => announcing::flag(t, &mut p),
+            Self::Horn => announcing::horn(t, &mut p),
+            Self::Surprise => announcing::surprise(t, &mut p),
         }
         p
     }

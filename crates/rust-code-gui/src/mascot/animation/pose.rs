@@ -77,6 +77,8 @@ pub enum Fx {
     Wind { dir: f32 },
     Bubbles,
     Signal { bars: f32, lost: f32 },
+    Burst { age: f32 },
+    Toot { age: f32, id: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -112,6 +114,11 @@ pub enum PropKind {
     Antenna { lit: f32 },
     Router { up: f32, blink: f32 },
     TinCan { sway: f32 },
+    Placard,
+    Flag { wave: f32, lag: f32 },
+    PartyHat,
+    Horn { out: f32, tremble: f32 },
+    Surprise { lid: f32, up: f32, lean: f32 },
 }
 
 #[derive(Clone, Copy, Debug)]

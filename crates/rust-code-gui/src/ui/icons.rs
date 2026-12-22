@@ -22,9 +22,9 @@ pub enum Icon {
     Branch,
     Diff,
     Terminal,
-    Share,
     Copy,
     Retry,
+    Undo,
     Check,
     ArrowUp,
     Stop,
@@ -40,6 +40,12 @@ pub enum Icon {
     Image,
     Pencil,
     Shield,
+    Pin,
+    Trash,
+    Skill,
+    Usage,
+    Thought,
+    ThoughtLit,
 }
 
 impl Icon {
@@ -242,6 +248,50 @@ impl Pen<'_> {
                 pts.extend(half.iter().rev().map(|&(x, y)| (24.0 - x, y)));
                 self.path(pts, true);
             }
+            Icon::Pin => {
+                self.line(&[(8.0, 4.0), (16.0, 4.0)]);
+                self.path(
+                    vec![
+                        (9.2, 4.0),
+                        (9.2, 10.0),
+                        (6.5, 14.5),
+                        (17.5, 14.5),
+                        (14.8, 10.0),
+                        (14.8, 4.0),
+                    ],
+                    false,
+                );
+                self.line(&[(12.0, 14.5), (12.0, 20.5)]);
+            }
+            Icon::Trash => {
+                self.line(&[(4.5, 6.8), (19.5, 6.8)]);
+                self.line(&[(9.0, 6.8), (9.6, 4.0), (14.4, 4.0), (15.0, 6.8)]);
+                self.line(&[(6.3, 6.8), (7.3, 20.0), (16.7, 20.0), (17.7, 6.8)]);
+                self.line(&[(10.2, 10.8), (10.5, 16.2)]);
+                self.line(&[(13.8, 10.8), (13.5, 16.2)]);
+            }
+            Icon::Thought | Icon::ThoughtLit => {
+                let mut bulb = arc(12.0, 9.6, 6.2, 0.72 * PI, 2.28 * PI, 16);
+                bulb.push((14.8, 17.0));
+                bulb.push((9.2, 17.0));
+                if icon == Icon::ThoughtLit {
+                    let glass = bulb.iter().map(|&(x, y)| self.p(x, y)).collect();
+                    let light = self.color.gamma_multiply(0.45);
+                    let light = Shape::convex_polygon(glass, light, Stroke::NONE);
+                    self.painter.add(light);
+                }
+                self.path(bulb, true);
+                self.line(&[(10.0, 20.4), (14.0, 20.4)]);
+            }
+            Icon::Usage => {
+                self.line(&[(5.0, 19.0), (5.0, 13.0)]);
+                self.line(&[(12.0, 19.0), (12.0, 5.0)]);
+                self.line(&[(19.0, 19.0), (19.0, 9.0)]);
+            }
+            Icon::Skill => {
+                self.rrect(4.0, 4.0, 16.0, 16.0, 4.0);
+                self.line(&[(10.0, 16.2), (14.0, 7.8)]);
+            }
             Icon::Search => {
                 self.circle(11.0, 11.0, 6.5);
                 self.line(&[(20.0, 20.0), (15.8, 15.8)]);
@@ -295,15 +345,6 @@ impl Pen<'_> {
                 self.line(&[(7.5, 10.0), (10.0, 12.0), (7.5, 14.0)]);
                 self.line(&[(12.5, 14.0), (16.5, 14.0)]);
             }
-            Icon::Share => {
-                self.line(&[(12.0, 15.0), (12.0, 4.0)]);
-                self.line(&[(8.0, 8.0), (12.0, 4.0), (16.0, 8.0)]);
-                let mut pts = vec![(5.0, 13.0)];
-                pts.extend(arc(7.0, 18.0, 2.0, PI, FRAC_PI_2, 4));
-                pts.extend(arc(17.0, 18.0, 2.0, FRAC_PI_2, 0.0, 4));
-                pts.push((19.0, 13.0));
-                self.path(pts, false);
-            }
             Icon::Copy => {
                 self.rrect(8.0, 8.0, 12.0, 12.0, 2.0);
                 let mut pts = vec![(16.0, 8.0)];
@@ -316,6 +357,13 @@ impl Pen<'_> {
             Icon::Retry => {
                 self.path(arc(12.0, 11.0, 8.0, 0.0, -TAU + PI / 4.0, 30), false);
                 self.line(&[(20.0, 5.0), (20.0, 11.0), (14.0, 11.0)]);
+            }
+            Icon::Undo => {
+                let mut bend = vec![(4.5, 9.0)];
+                bend.extend(arc(14.5, 14.0, 5.0, -PI / 2.0, PI / 2.0, 20));
+                bend.push((9.0, 19.0));
+                self.path(bend, false);
+                self.line(&[(9.0, 4.5), (4.5, 9.0), (9.0, 13.5)]);
             }
             Icon::Check => self.line(&[(5.0, 12.0), (10.0, 17.0), (19.0, 7.0)]),
             Icon::ArrowUp => {

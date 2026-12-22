@@ -1,0 +1,76 @@
+use agent::provider::Usage;
+use common::{Limit, LimitOf, ProviderKind, ProviderUsage, ServerEvent, SessionId, Spent, SpentOn};
+
+use crate::sessions::archive::Record;
+use crate::sessions::hub::Hub;
+use crate::sessions::hub::publishing::To;
+
+impl Hub {
+    pub(super) fn learn_limits(&mut self, id: SessionId, limits: Vec<Limit>) {
+        let run = self.session(id).and_then(|s| s.run.as_ref());
+        let Some((kind, model)) = run.map(|run| (run.provider, run.model.clone())) else {
+            return;
+        };
+        let mut known = limits.iter();
+        let a_minute = known.find(|limit| limit.of == LimitOf::TokensPerMinute);
+        if let Some(most) = a_minute.and_then(|limit| u32::try_from(limit.most).ok()) {
+            self.providers.learn_limit(kind, &model, most);
+        }
+        self.usage.learn(self.providers.slug(kind), &model, limits);
+    }
+
+    pub(super) fn spent(&mut self, id: SessionId, usage: Usage) {
+        let Some(session) = self.session_mut(id) else {
+            return;
+        };
+        let Some(provider) = session.run.as_ref().map(|run| run.provider) else {
+            return;
+        };
+        let spent = Spent {
+            requests: 1,
+            sent: usage.sent.into(),
+            reused: usage.reused.into(),
+            answered: usage.answered.into(),
+        };
+        let all = &mut session.talk.get_or_insert_default().spent;
+        add(all, provider, spent);
+        let all = all.clone();
+        self.save(id, &Record::Spent(all));
+        self.usage.add(self.providers.slug(provider), spent);
+        self.publish_details(id);
+        self.publish_usage(To::Everyone);
+    }
+
+    pub(super) fn publish_usage(&self, to: To) {
+        self.emit(to, &ServerEvent::UsageRead(self.usage_of_all()));
+    }
+
+    fn usage_of_all(&self) -> Vec<ProviderUsage> {
+        let models = self.providers.models();
+        let providers = self.providers.infos().into_iter().map(|info| {
+            let slug = self.providers.slug(info.kind);
+            let ready = info.enabled && (info.key_hint.is_some() || !info.needs_key);
+            let mut limits = self.usage.limits(slug);
+            limits.retain(|_| ready);
+            for limits in &mut limits {
+                let id = format!("{slug}/{}", limits.model);
+                if let Some(model) = models.iter().find(|model| model.id == id) {
+                    limits.model.clone_from(&model.name);
+                }
+            }
+            ProviderUsage {
+                provider: info.kind,
+                days: self.usage.days(slug),
+                limits,
+            }
+        });
+        providers.collect()
+    }
+}
+
+fn add(all: &mut Vec<SpentOn>, provider: ProviderKind, spent: Spent) {
+    match all.iter_mut().find(|known| known.provider == provider) {
+        Some(known) => known.spent += spent,
+        None => all.push(SpentOn { provider, spent }),
+    }
+}

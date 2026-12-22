@@ -25,9 +25,17 @@ impl RustCodeApp {
                 actions.push(Action::Quit);
             }
         });
+        if let Some(id) = self.open_view_session()
+            && self.state.dialog.is_none()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
+        {
+            actions.push(Action::AskToRename(id));
+        }
         if self.busy()
             && !self.state.settings.open
             && !self.state.search.open
+            && !self.state.composer.commands.open
+            && self.state.dialog.is_none()
             && !Popup::is_any_open(ctx)
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {

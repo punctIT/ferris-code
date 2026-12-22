@@ -1,0 +1,454 @@
+mod changing;
+mod planning;
+mod providers;
+mod summarizing;
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+
+use common::{Concern, LimitOf, TaskState, ToolKind, ToolStatus};
+use serde_json::{Value, json};
+use tokio::runtime::{Builder, Runtime};
+
+use super::*;
+use crate::fake::{FakeModel, Reply, TestFolder};
+use crate::provider::{Api, Key};
+use crate::skills::Skills;
+use crate::tools::Kit;
+use crate::workspace::Boundary;
+
+const FAST: Pace = Pace(Duration::from_millis(4));
+
+#[derive(Default)]
+struct Person {
+    seen: Mutex<Vec<Progress>>,
+    asked: Mutex<Vec<AskAbout>>,
+    replies: Mutex<VecDeque<AskReply>>,
+}
+
+impl Host for Person {
+    fn report(&self, progress: Progress) {
+        self.seen.lock().unwrap().push(progress);
+    }
+
+    async fn ask(&self, about: AskAbout) -> AskReply {
+        self.asked.lock().unwrap().push(about);
+        let reply = self.replies.lock().unwrap().pop_front();
+        reply.expect("nobody expected a question")
+    }
+}
+
+impl Person {
+    fn who_says(replies: &[AskReply]) -> Self {
+        Self {
+            replies: Mutex::new(replies.iter().cloned().collect()),
+            ..Self::default()
+        }
+    }
+
+    fn seen(&self) -> Vec<Progress> {
+        self.seen.lock().unwrap().clone()
+    }
+
+    fn heard(&self) -> String {
+        let mut text = String::new();
+        for progress in self.seen() {
+            match progress {
+                Progress::Text(more) => text += &more,
+                Progress::StartedOver => text.clear(),
+                _ => {}
+            }
+        }
+        text
+    }
+
+    fn tools(&self) -> Vec<(ToolKind, String, ToolStatus)> {
+        let seen = self.seen().into_iter();
+        let done = seen.filter_map(|progress| match progress {
+            Progress::ToolChanged(call) if call.status != ToolStatus::Running => {
+                Some((call.kind, call.target, call.status))
+            }
+            _ => None,
+        });
+        done.collect()
+    }
+}
+
+fn runtime() -> Runtime {
+    Builder::new_current_thread().enable_all().build().unwrap()
+}
+
+fn task(api: Api, model: &FakeModel, history: Vec<ChatMessage>) -> Task {
+    Task {
+        endpoint: Endpoint {
+            api,
+            base_url: match api {
+                Api::ChatCompletions | Api::Groq | Api::Responses | Api::Gemini => model.url(),
+                Api::Claude => model.address(),
+            },
+            key: Some(Key::new("key_test")),
+            own_network: false,
+        },
+        model: "claude-opus-5-6".into(),
+        history,
+        budget: Budget { most: 8000 },
+        longest_answer: None,
+        thinking: None,
+        tools: None,
+    }
+}
+
+fn play(task: &Task, person: &Person) -> Result<Outcome, Failure> {
+    let provider = Provider::new().unwrap();
+    runtime().block_on(run(&provider, task, FAST, person))
+}
+
+fn ask(replies: Vec<Reply>) -> (Result<Outcome, Failure>, Person, FakeModel) {
+    let model = FakeModel::start(replies);
+    let person = Person::default();
+    let task = task(Api::ChatCompletions, &model, vec![ChatMessage::user("Hi")]);
+    (play(&task, &person), person, model)
+}
+
+fn body(model: &FakeModel, request: usize) -> Value {
+    serde_json::from_str(&model.requests()[request].body).unwrap()
+}
+
+fn project(name: &str) -> TestFolder {
+    let folder = TestFolder::new(name);
+    folder.write(
+        "app/src/settings.rs",
+        "const FILE: &str = \"settings.toml\";\n",
+    );
+    folder.write("app/.env", "TOKEN=hunter2\n");
+    folder.write("other/notes.txt", "outside\n");
+    folder
+}
+
+fn with_tools(mut task: Task, folder: &TestFolder) -> Task {
+    let boundary = Boundary::new(&folder.path().join("app")).unwrap();
+    task.tools = Some(Toolbox::new(boundary, Arc::default(), Kit::default(), 1));
+    task
+}
+
+fn work(
+    folder: &TestFolder,
+    replies: Vec<Reply>,
+    person: &Person,
+) -> (Result<Outcome, Failure>, FakeModel) {
+    let model = FakeModel::start(replies);
+    let task = task(
+        Api::ChatCompletions,
+        &model,
+        vec![ChatMessage::user("Look")],
+    );
+    (play(&with_tools(task, folder), person), model)
+}
+
+fn read(path: &str) -> (&'static str, Value) {
+    ("read_file", json!({ "path": path }))
+}
+
+#[test]
+fn an_answer_arrives_in_pieces() {
+    let reply = Reply::answer(&["Hello", ", ", "world"]).header("x-ratelimit-limit-tokens: 8000");
+    let (result, person, model) = ask(vec![reply]);
+    let outcome = result.unwrap();
+    assert!(outcome.halt.is_none() && outcome.context.is_some());
+    assert_eq!(person.heard(), "Hello, world");
+    let seen = person.seen();
+    assert_eq!(seen[0], Progress::Thinking);
+    let limits = vec![Limit {
+        of: LimitOf::TokensPerMinute,
+        most: 8000,
+        left: 8000,
+        full_in: 60,
+    }];
+    assert_eq!(seen[1], Progress::Limits(limits));
+    let said = Progress::Said(ChatMessage::assistant("Hello, world"));
+    assert_eq!(seen.last(), Some(&said));
+    let request = &model.requests()[0];
+    assert_eq!(request.header("authorization"), Some("Bearer key_test"));
+    let body = body(&model, 0);
+    assert_eq!(
+        body["messages"][0],
+        json!({ "role": "user", "content": "Hi" })
+    );
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["tools"], Value::Null);
+}
+
+#[test]
+fn a_broken_answer_starts_over() {
+    let (result, person, model) = ask(vec![
+        Reply::broken(&["Half an"]),
+        Reply::status(503, ""),
+        Reply::answer(&["All of it"]),
+    ]);
+    assert!(result.is_ok());
+    assert_eq!(person.heard(), "All of it");
+    assert!(person.seen().contains(&Progress::StartedOver));
+    assert_eq!(model.requests().len(), 3);
+}
+
+#[test]
+fn it_gives_up_after_a_few_broken_answers() {
+    let (result, person, model) = ask(vec![
+        Reply::broken(&["one"]),
+        Reply::broken(&["two"]),
+        Reply::broken(&["three"]),
+        Reply::answer(&["never asked for"]),
+    ]);
+    assert_eq!(result, Err(Failure::Cut));
+    assert_eq!(person.heard(), "three");
+    assert_eq!(model.requests().len(), 3);
+}
+
+#[test]
+fn it_waits_when_the_minute_is_used_up() {
+    let (result, person, _model) = ask(vec![
+        Reply::status(429, "{}").header("x-ratelimit-reset-tokens: 20ms"),
+        Reply::answer(&["Later"]),
+    ]);
+    assert!(result.is_ok());
+    let first = person.seen().remove(0);
+    assert!(matches!(first, Progress::LimitReached(wait) if wait.as_millis() == 21));
+    assert_eq!(person.heard(), "Later");
+}
+
+#[test]
+fn it_does_not_wait_for_tomorrow() {
+    let reply = Reply::status(429, "{}").header("retry-after: 7200");
+    let (result, person, _model) = ask(vec![reply]);
+    let wait = Some(Duration::from_secs(7200));
+    assert_eq!(result, Err(Failure::LimitReached { wait }));
+    assert!(person.seen().is_empty());
+}
+
+#[test]
+fn a_rejected_key_is_not_tried_again() {
+    let (result, _, model) = ask(vec![Reply::status(401, "{}")]);
+    assert_eq!(result, Err(Failure::KeyRejected));
+    assert_eq!(model.requests().len(), 1);
+}
+
+#[test]
+fn less_is_sent_when_it_was_too_much() {
+    let long = "x".repeat(6000);
+    let history = vec![
+        ChatMessage::user(&long),
+        ChatMessage::assistant(&long),
+        ChatMessage::user("And now?"),
+    ];
+    let model = FakeModel::start(vec![Reply::status(413, "{}"), Reply::answer(&["Fits"])]);
+    assert!(
+        play(
+            &task(Api::ChatCompletions, &model, history),
+            &Person::default()
+        )
+        .is_ok()
+    );
+    let sizes: Vec<usize> = model.requests().iter().map(|r| r.body.len()).collect();
+    assert!(sizes[0] > 12_000 && sizes[1] < 1000);
+
+    let model = FakeModel::start(vec![Reply::status(413, "{}")]);
+    let task = task(Api::ChatCompletions, &model, vec![ChatMessage::user(&long)]);
+    let result = play(&task, &Person::default());
+    assert_eq!(result, Err(Failure::TooLarge));
+    assert_eq!(model.requests().len(), 1);
+}
+
+#[test]
+fn it_keeps_trying_while_nobody_answers() {
+    let model = FakeModel::start(Vec::new());
+    model.close();
+    let person = Person::default();
+    let task = task(Api::ChatCompletions, &model, vec![ChatMessage::user("Hi")]);
+    let provider = Provider::new().unwrap();
+    runtime().block_on(async {
+        let run = run(&provider, &task, FAST, &person);
+        tokio::pin!(run);
+        let end = tokio::time::Instant::now() + Duration::from_secs(9);
+        while person.seen().len() < 2 && tokio::time::Instant::now() < end {
+            tokio::select! {
+                _ = &mut run => panic!("it gave up"),
+                () = tokio::time::sleep(Duration::from_millis(5)) => {}
+            }
+        }
+    });
+    assert_eq!(person.seen()[..2], [Progress::Offline, Progress::Offline]);
+}
+
+#[test]
+fn it_finds_the_answer_by_itself() {
+    let folder = project("turn-finds");
+    let steps = json!({ "tasks": [{ "label": "Look", "state": "active" }] });
+    let person = Person::default();
+    let (result, model) = work(
+        &folder,
+        vec![
+            Reply::calls(
+                &["Let me look."],
+                &[
+                    ("update_tasks", steps),
+                    ("search", json!({ "pattern": "settings" })),
+                ],
+            ),
+            Reply::calls(&[], &[read("src/settings.rs")]),
+            Reply::answer(&["In settings.toml."]),
+        ],
+        &person,
+    );
+    assert_eq!(result.unwrap().halt, None);
+    let expected = [
+        (ToolKind::Search, "settings".to_owned(), ToolStatus::Passed),
+        (
+            ToolKind::Read,
+            "src/settings.rs".to_owned(),
+            ToolStatus::Passed,
+        ),
+    ];
+    assert_eq!(person.tools(), expected);
+    assert!(person.seen().iter().any(|progress| matches!(
+        progress,
+        Progress::Tasks(tasks) if tasks[0].state == TaskState::Active
+    )));
+    assert!(person.asked.lock().unwrap().is_empty());
+
+    let last = body(&model, 2);
+    let sent = last["messages"].as_array().unwrap();
+    assert_eq!(sent[1]["tool_calls"].as_array().unwrap().len(), 2);
+    assert!(
+        sent[3]["content"]
+            .as_str()
+            .unwrap()
+            .contains("src/settings.rs:1:")
+    );
+    assert_eq!(sent[5]["tool_call_id"], "read_file-0");
+    assert!(
+        sent[5]["content"]
+            .as_str()
+            .unwrap()
+            .contains("settings.toml")
+    );
+    assert_eq!(last["tools"].as_array().unwrap().len(), 9);
+}
+
+#[test]
+fn it_asks_before_it_looks_outside() {
+    let folder = project("turn-outside");
+    let person = Person::who_says(&[
+        AskReply::Deny {
+            why: Some("not yours".into()),
+        },
+        AskReply::AllowInSession,
+        AskReply::AllowOnce,
+    ]);
+    let outside = "../other/notes.txt";
+    let (result, model) = work(
+        &folder,
+        vec![
+            Reply::calls(&[], &[read(outside)]),
+            Reply::calls(&[], &[read(outside), read(outside)]),
+            Reply::calls(&[], &[read(".env")]),
+            Reply::answer(&["Done"]),
+        ],
+        &person,
+    );
+    assert!(result.is_ok());
+    let concerns: Vec<Concern> = person
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|about| match about {
+            AskAbout::Permission(permission) => permission.concern,
+            other => panic!("not a permission: {other:?}"),
+        })
+        .collect();
+    let outside = Concern::OutsideFolder;
+    assert_eq!(concerns, [outside, outside, Concern::MayHoldSecrets]);
+    let last = body(&model, 3)["messages"].as_array().unwrap().clone();
+    let content = |i: usize| last[i]["content"].as_str().unwrap().to_owned();
+    assert!(content(2).contains("said: not yours") && !content(2).contains("outside"));
+    assert!(content(4).contains("outside") && content(5).contains("outside"));
+    assert!(content(7).contains("hunter2"));
+}
+
+#[test]
+fn a_question_goes_to_the_user() {
+    let folder = project("turn-question");
+    let person = Person::who_says(&[AskReply::Answer("Blue".into())]);
+    let question = json!({ "question": "Which one?", "options": ["Red", "Blue", "Red"] });
+    let (_, model) = work(
+        &folder,
+        vec![
+            Reply::calls(&[], &[("ask_user", question)]),
+            Reply::answer(&["Blue it is"]),
+        ],
+        &person,
+    );
+    let asked = AskAbout::Question(common::Question {
+        text: "Which one?".into(),
+        options: vec!["Red".into(), "Blue".into()],
+    });
+    assert_eq!(person.asked.lock().unwrap()[..], [asked]);
+    let last = body(&model, 1);
+    assert_eq!(last["messages"][2]["content"], "The user answered: Blue");
+}
+
+#[test]
+fn it_stops_when_it_goes_in_circles() {
+    let folder = project("turn-circles");
+    let same = || Reply::calls(&[], &[read("src/settings.rs")]);
+    let person = Person::default();
+    let (result, model) = work(&folder, vec![same(), same(), same(), same()], &person);
+    assert_eq!(result.unwrap().halt, Some(Halt::Repeating));
+    assert_eq!(model.requests().len(), 3);
+
+    let wrong = |i: usize| Reply::calls(&[], &[("fly", json!({ "to": i }))]);
+    let (result, model) = work(&folder, (0..9).map(wrong).collect(), &Person::default());
+    assert_eq!(result.unwrap().halt, Some(Halt::Confused));
+    assert_eq!(model.requests().len(), 4);
+}
+
+#[test]
+fn a_call_the_provider_could_not_read_is_asked_for_again() {
+    let bad = r#"{"error":{"message":"Failed to call a function","code":"tool_use_failed"}}"#;
+    let (result, person, _) = ask(vec![Reply::status(400, bad), Reply::answer(&["Better"])]);
+    assert!(result.is_ok());
+    assert_eq!(person.heard(), "Better");
+}
+
+#[test]
+fn a_skill_is_opened_when_the_model_asks_for_it() {
+    let folder = project("turn-skill");
+    folder.write(
+        "app/.claude/skills/release/SKILL.md",
+        "---\ndescription: Ships a version\n---\nTag version $0.",
+    );
+    let use_skill = |name: &str| {
+        let input = json!({ "name": name, "arguments": "1.2" });
+        Reply::calls(&[], &[("use_skill", input)])
+    };
+    let replies = vec![
+        use_skill("release"),
+        use_skill("gone"),
+        Reply::answer(&["Ok"]),
+    ];
+    let model = FakeModel::start(replies);
+    let boundary = Boundary::new(&folder.path().join("app")).unwrap();
+    let skills = Arc::new(Skills::find(Some(&boundary), None));
+    let mut task = task(
+        Api::ChatCompletions,
+        &model,
+        vec![ChatMessage::user("Ship it")],
+    );
+    task.tools = Some(Toolbox::new(boundary, skills, Kit::default(), 1));
+    let person = Person::default();
+    assert_eq!(play(&task, &person).unwrap().halt, None);
+    assert!(body(&model, 0)["tools"].to_string().contains("use_skill"));
+    let said = body(&model, 2)["messages"].to_string();
+    assert!(said.contains("Tag version 1.2."));
+    assert!(said.contains("There is no skill named gone."));
+}

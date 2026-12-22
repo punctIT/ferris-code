@@ -1,124 +1,174 @@
-use eframe::egui::{self, Pos2, Rect, Ui, Vec2};
+use std::sync::Arc;
+
+use eframe::egui::{Color32, Frame, Galley, Id, Margin, Painter, Rect, Stroke, Ui, Vec2, pos2};
 
 use common::{FileView, ToolCall, ToolKind, ToolOutput, ToolStatus};
 
 use crate::state::{Action, ToolKey};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{self};
+use crate::ui::widgets;
 use crate::views::ViewContext;
-use crate::views::output::{diff_box, terminal_box};
+use crate::views::conversation::answer_text::answer_text;
+use crate::views::conversation::plan_card::plan_card;
+use crate::views::output::{diff_box, terminal_box, text_box};
+
+const SHORT_DIFF: usize = 14;
+const INSET: i8 = 26;
 
 pub(super) fn tool_call(ui: &mut Ui, cx: &mut ViewContext<'_>, key: ToolKey, call: &ToolCall) {
-    let default_open = match &call.output {
-        ToolOutput::Diff(lines) => lines.len() <= 14,
-        ToolOutput::Terminal(lines) => !lines.is_empty(),
-        ToolOutput::None => false,
+    if let (ToolKind::Plan, ToolOutput::Markdown(plan)) = (call.kind, &call.output) {
+        ui.push_id(key, |ui| plan_card(ui, cx, call, plan));
+        return;
+    }
+    let (has_body, default_open) = match &call.output {
+        ToolOutput::None => (false, false),
+        ToolOutput::Diff(diff) => (true, diff.lines.len() <= SHORT_DIFF),
+        ToolOutput::Terminal(lines) => (!lines.is_empty(), true),
+        ToolOutput::Text(lines) => (!lines.is_empty(), call.kind == ToolKind::Ask),
+        ToolOutput::Markdown(text) => (!text.is_empty(), false),
     };
-    let has_body = !matches!(call.output, ToolOutput::None);
     let open = has_body && cx.state.tool_expanded(key, default_open);
     let label = format!("{} {}", call.kind.label(), call.target);
 
-    let resp = widgets::row(ui, 34.0, &label, |p, rect, _| {
-        let cy = rect.center().y;
-        let mut x = rect.left() + 6.0;
-        let chevron = if open {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronRight
-        };
-        icons::paint(
-            p,
-            Rect::from_center_size(Pos2::new(x + 6.0, cy), Vec2::splat(12.0)),
-            chevron,
-            if has_body {
-                color::muted()
-            } else {
-                color::divider()
-            },
-        );
-        x += 12.0 + 8.0;
-        let kind = p.layout_no_wrap(
-            call.kind.label().to_owned(),
-            theme::medium(13.5),
-            color::text(),
-        );
-        let kind_w = kind.size().x;
-        p.galley(Pos2::new(x, cy - kind.size().y / 2.0), kind, color::text());
-        x += kind_w + 8.0;
+    let row = widgets::row(ui, 34.0, &label, |p, rect, _| {
+        let left = chevron(p, rect, has_body, open);
+        let kind = plain(p, call.kind.label(), theme::medium(13.5), color::text());
+        let after = left + kind.size().x + 8.0;
+        put(p, left, rect, kind);
 
-        let right_start = status(p, rect, call, cx.time, cx.state.reduce_motion);
-        let target = widgets::truncated(
-            p,
-            &call.target,
-            theme::mono(12.5),
-            color::muted(),
-            right_start - 8.0 - x,
-        );
-        p.galley(
-            Pos2::new(x, cy - target.size().y / 2.0),
-            target,
-            color::muted(),
-        );
+        let mut end = End::of(p, rect);
+        status(&mut end, call, cx.time, cx.state.reduce_motion);
+        let font = theme::mono(12.5);
+        let target = widgets::truncated(p, &call.target, font, color::muted(), end.x - after);
+        put(p, after, rect, target);
     });
-    if resp.clicked() && has_body {
+    if row.clicked() && has_body {
         cx.act(Action::ToggleTool(key));
     }
     if open {
         match &call.output {
-            ToolOutput::Diff(lines) => diff_box(ui, lines, &FileView::lang_of(&call.target)),
-            ToolOutput::Terminal(lines) => terminal_box(ui, lines),
+            ToolOutput::Diff(diff) => diff_box(ui, diff, &FileView::lang_of(&call.target)),
+            ToolOutput::Terminal(lines) => terminal_box(ui, Id::unique(("terminal", key)), lines),
+            ToolOutput::Text(lines) => text_box(ui, lines),
+            ToolOutput::Markdown(text) => {
+                ui.push_id(key, |ui| markdown_box(ui, cx, text));
+            }
             ToolOutput::None => {}
         }
     }
 }
 
-fn status(p: &egui::Painter, rect: Rect, call: &ToolCall, time: f64, reduce: bool) -> f32 {
-    let cy = rect.center().y;
-    let right = rect.right() - 8.0;
-    match (call.status, call.diff_stats()) {
-        (ToolStatus::Running, _) => {
-            let g = p.layout_no_wrap("Running".into(), theme::sans(12.5), color::secondary());
-            let x = right - g.size().x;
-            let gw = g.size();
-            p.galley(Pos2::new(x, cy - gw.y / 2.0), g, color::secondary());
-            widgets::spinner(p, Pos2::new(x - 10.0, cy), 5.0, time, reduce);
-            x - 18.0
+fn markdown_box(ui: &mut Ui, cx: &mut ViewContext<'_>, text: &str) {
+    Frame::new()
+        .outer_margin(Margin {
+            left: INSET,
+            bottom: 8,
+            ..Margin::ZERO
+        })
+        .fill(color::code_bg())
+        .stroke(Stroke::new(1.0, color::border()))
+        .corner_radius(10)
+        .inner_margin(Margin::symmetric(18, 16))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            answer_text(ui, cx, text);
+        });
+}
+
+fn plain(p: &Painter, text: &str, font: eframe::egui::FontId, tint: Color32) -> Arc<Galley> {
+    p.layout_no_wrap(text.to_owned(), font, tint)
+}
+
+fn put(p: &Painter, left: f32, row: Rect, text: Arc<Galley>) {
+    let top = row.center().y - text.size().y / 2.0;
+    p.galley(pos2(left, top), text, color::text());
+}
+
+fn chevron(p: &Painter, rect: Rect, has_body: bool, open: bool) -> f32 {
+    let area = Rect::from_center_size(pos2(rect.left() + 12.0, rect.center().y), Vec2::splat(12.0));
+    let icon = if open {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
+    let tint = if has_body {
+        color::muted()
+    } else {
+        color::divider()
+    };
+    icons::paint(p, area, icon, tint);
+    area.right() + 8.0
+}
+
+struct End<'a> {
+    p: &'a Painter,
+    row: Rect,
+    x: f32,
+}
+
+impl<'a> End<'a> {
+    fn of(p: &'a Painter, row: Rect) -> Self {
+        let x = row.right() - 8.0;
+        Self { p, row, x }
+    }
+
+    fn text(&mut self, text: &str, mono: bool, tint: Color32) {
+        let font = if mono {
+            theme::mono(12.0)
+        } else {
+            theme::sans(12.5)
+        };
+        let text = plain(self.p, text, font, tint);
+        self.x -= text.size().x;
+        put(self.p, self.x, self.row, text);
+        self.x -= 8.0;
+    }
+
+    fn icon(&mut self, icon: Icon, tint: Color32) {
+        let center = pos2(self.x + 4.0 - 6.5, self.row.center().y);
+        let area = Rect::from_center_size(center, Vec2::splat(13.0));
+        icons::paint(self.p, area, icon, tint);
+        self.x = area.left() - 8.0;
+    }
+}
+
+fn status(end: &mut End<'_>, call: &ToolCall, time: f64, still: bool) {
+    let note = call.note.as_deref();
+    match call.status {
+        ToolStatus::Waiting => end.text("Waiting for you", false, color::yellow()),
+        ToolStatus::Running => {
+            end.text("Running", false, color::secondary());
+            let center = pos2(end.x - 2.0, end.row.center().y);
+            widgets::spinner(end.p, center, 5.0, time, still);
+            end.x -= 14.0;
         }
-        (_, Some((added, removed))) => {
-            let mut x = right;
-            if removed > 0 {
-                let g = p.layout_no_wrap(format!("-{removed}"), theme::mono(12.0), color::red());
-                x -= g.size().x;
-                let h = g.size().y;
-                p.galley(Pos2::new(x, cy - h / 2.0), g, color::red());
-                x -= 6.0;
-            }
-            let g = p.layout_no_wrap(format!("+{added}"), theme::mono(12.0), color::green());
-            x -= g.size().x;
-            let h = g.size().y;
-            p.galley(Pos2::new(x, cy - h / 2.0), g, color::green());
-            x
-        }
-        (status, None) => {
-            let (text, fg, icon) = match status {
-                ToolStatus::Failed => ("Failed", color::red(), Icon::Close),
-                _ => ("Passed", color::green(), Icon::Check),
+        ToolStatus::Denied => {
+            let what = match (note, call.kind) {
+                (Some(note), _) => note,
+                (None, ToolKind::Ask) => "Not answered",
+                (None, _) => "Not allowed",
             };
-            if call.kind != ToolKind::Bash && status == ToolStatus::Passed {
-                return right;
-            }
-            let g = p.layout_no_wrap(text.into(), theme::sans(12.5), fg);
-            let x = right - g.size().x;
-            let h = g.size().y;
-            p.galley(Pos2::new(x, cy - h / 2.0), g, fg);
-            icons::paint(
-                p,
-                Rect::from_center_size(Pos2::new(x - 4.0 - 6.5, cy), Vec2::splat(13.0)),
-                icon,
-                fg,
-            );
-            x - 4.0 - 13.0
+            end.text(what, false, color::muted());
         }
+        ToolStatus::Failed => {
+            end.text(note.unwrap_or("Failed"), false, color::red());
+            end.icon(Icon::Close, color::red());
+        }
+        ToolStatus::Passed => passed(end, call, note),
+    }
+}
+
+fn passed(end: &mut End<'_>, call: &ToolCall, note: Option<&str>) {
+    if let Some((added, removed)) = call.diff_stats() {
+        if removed > 0 {
+            end.text(&format!("-{removed}"), true, color::red());
+        }
+        end.text(&format!("+{added}"), true, color::green());
+    } else if let Some(note) = note {
+        end.text(note, false, color::muted());
+    } else if matches!(call.kind, ToolKind::Command | ToolKind::Check) {
+        end.text("Passed", false, color::green());
+        end.icon(Icon::Check, color::green());
     }
 }

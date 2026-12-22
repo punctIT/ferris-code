@@ -1,0 +1,202 @@
+use std::time::{Duration, Instant};
+
+use agent::provider::{Endpoint, Failure, Key, RemoteModel};
+use common::{ModelInfo, ProviderInfo, ProviderStatus, key_hint};
+
+use crate::log;
+use crate::providers::Check;
+use crate::providers::catalog::Known;
+use crate::providers::saved::{SavedModel, SavedProvider};
+use crate::storage::Keys;
+
+const TRY_AGAIN: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Health {
+    Unknown,
+    Checking,
+    Good,
+    Away,
+    Refused,
+}
+
+pub struct Provider {
+    pub known: &'static Known,
+    pub key: Option<Key>,
+    pub saved: SavedProvider,
+    pub health: Health,
+    pub problem: String,
+    pub check: u64,
+    pub next_check: Option<Instant>,
+}
+
+impl Provider {
+    pub fn load(known: &'static Known, keys: &dyn Keys, saved: SavedProvider) -> Self {
+        Self {
+            known,
+            key: known.takes_key.then(|| read_key(keys, known)).flatten(),
+            saved,
+            health: Health::Unknown,
+            problem: String::new(),
+            check: 0,
+            next_check: None,
+        }
+    }
+
+    fn ready(&self) -> bool {
+        self.key.is_some() || !self.known.needs_key
+    }
+
+    pub fn usable(&self) -> bool {
+        self.saved.enabled
+            && self.ready()
+            && match self.health {
+                Health::Refused => false,
+                Health::Away => self.known.needs_key,
+                Health::Unknown | Health::Checking | Health::Good => true,
+            }
+    }
+
+    pub fn endpoint(&self) -> Endpoint {
+        Endpoint {
+            api: self.known.api,
+            base_url: self.address().to_owned(),
+            key: self.key.clone(),
+            own_network: !self.known.needs_key,
+        }
+    }
+
+    fn address(&self) -> &str {
+        self.saved.address.as_deref().unwrap_or(self.known.url)
+    }
+
+    pub fn info(&self) -> ProviderInfo {
+        ProviderInfo {
+            kind: self.known.kind,
+            name: self.known.name.into(),
+            label: self.known.label.into(),
+            needs_key: self.known.needs_key,
+            takes_key: self.known.takes_key,
+            key_placeholder: self.known.key_looks_like.into(),
+            key_page: self.known.key_page.map(Into::into),
+            usage_page: self.known.usage_page.map(Into::into),
+            default_url: self.known.url.into(),
+            enabled: self.saved.enabled,
+            key_hint: self.key.as_ref().map(|key| key_hint(key.reveal())),
+            base_url: self.address().to_owned(),
+            status: self.status(),
+        }
+    }
+
+    fn status(&self) -> ProviderStatus {
+        if !self.ready() {
+            return ProviderStatus::NotConfigured;
+        }
+        match self.health {
+            Health::Unknown => ProviderStatus::NotConfigured,
+            Health::Checking => ProviderStatus::Checking,
+            Health::Good => ProviderStatus::Connected {
+                models: self.saved.models.len() as u32,
+            },
+            Health::Away => ProviderStatus::Unreachable(self.problem.clone()),
+            Health::Refused => ProviderStatus::Failed(self.problem.clone()),
+        }
+    }
+
+    pub fn models(&self) -> impl Iterator<Item = ModelInfo> {
+        let available = self.usable();
+        let note = match self.health {
+            _ if !self.saved.enabled => Some("Turned off"),
+            _ if !self.ready() => Some("No API key"),
+            Health::Away if self.known.needs_key => Some("Can't be reached"),
+            Health::Away => Some("Not running"),
+            Health::Refused => Some("Needs attention"),
+            Health::Unknown | Health::Checking | Health::Good => None,
+        };
+        self.saved.models.iter().map(move |model| {
+            let last = model.id.rsplit('/').next().unwrap_or(&model.id);
+            let name = model.name.as_deref().unwrap_or(last);
+            let short = name.strip_prefix("Claude ").unwrap_or(name);
+            ModelInfo {
+                id: format!("{}/{}", self.known.slug, model.id),
+                provider: self.known.kind,
+                name: name.to_owned(),
+                short: short.to_owned(),
+                available,
+                note: note.map(Into::into),
+                thinking: model.thinking,
+            }
+        })
+    }
+
+    pub fn start_check(&mut self) -> Option<Check> {
+        let check = self.check_again()?;
+        self.health = Health::Checking;
+        Some(check)
+    }
+
+    pub fn check_again(&mut self) -> Option<Check> {
+        self.next_check = None;
+        if !self.saved.enabled || !self.ready() {
+            return None;
+        }
+        self.check += 1;
+        Some(Check {
+            kind: self.known.kind,
+            number: self.check,
+            endpoint: self.endpoint(),
+        })
+    }
+
+    pub fn learn(&mut self, models: Vec<RemoteModel>) {
+        let before = std::mem::take(&mut self.saved.models);
+        let limit = |id: &str| before.iter().find(|m| m.id == id)?.tokens_per_minute;
+        self.saved.models = models
+            .into_iter()
+            .map(|model| SavedModel {
+                tokens_per_minute: limit(&model.id),
+                context_window: model.context_window,
+                longest_answer: model.longest_answer,
+                thinking: model.thinking,
+                name: model.name,
+                id: model.id,
+            })
+            .collect();
+    }
+
+    pub fn fail(&mut self, health: Health, problem: String) {
+        self.health = health;
+        self.problem = problem;
+        let expected = self.known.needs_key || self.saved.address.is_some();
+        let again = health == Health::Away && expected;
+        self.next_check = again.then(|| Instant::now() + TRY_AGAIN);
+    }
+
+    pub fn failed(&mut self, failure: &Failure) {
+        let name = self.known.name;
+        let (health, problem) = match failure {
+            Failure::Unreachable | Failure::Cut => (Health::Away, format!("Can't reach {name}")),
+            Failure::Busy => (Health::Away, format!("{name} has problems right now")),
+            Failure::LimitReached { .. } => (
+                Health::Away,
+                format!("Your {name} limit is used up for now"),
+            ),
+            Failure::KeyRejected if self.key.is_none() => {
+                (Health::Refused, "It asks for an API key".into())
+            }
+            Failure::KeyRejected => (Health::Refused, "The key was rejected".into()),
+            Failure::TooLarge | Failure::BadCall | Failure::Declined => {
+                (Health::Refused, format!("{name} gave an unexpected answer"))
+            }
+            Failure::Refused(why) => (Health::Refused, why.clone()),
+        };
+        self.fail(health, problem);
+    }
+}
+
+fn read_key(keys: &dyn Keys, known: &Known) -> Option<Key> {
+    keys.read(known.slug).unwrap_or_else(|err| {
+        log::line(&format!("The key for {} can't be read: {err}", known.name));
+        None
+    })
+}

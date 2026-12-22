@@ -1,7 +1,11 @@
 mod action;
+pub mod commands;
 mod composer;
+mod dialog;
+pub mod notices;
 pub mod panels;
 mod preview;
+mod reply;
 mod saved;
 mod settings;
 pub mod store;
@@ -10,10 +14,16 @@ use std::collections::HashSet;
 
 use common::{SessionId, SessionKind};
 
+use crate::state::commands::Scope;
+use crate::state::store::Store;
+
 pub use action::{Action, ToolKey};
-pub use composer::{ComposerState, Pick};
+pub use composer::{ComposerState, FolderAnswer, Pick};
+pub use dialog::Dialog;
+pub use notices::SharedNotices;
 pub use panels::SidePanel;
 pub use preview::{PreviewKind, PreviewState, PreviewTab};
+pub use reply::ReplyState;
 pub use saved::Saved;
 pub use settings::{Prefs, SettingsPage, SettingsState, ThemeChoice};
 
@@ -42,12 +52,15 @@ pub struct UiState {
     pub search: SearchState,
     pub prefs: Prefs,
     pub composer: ComposerState,
+    pub dialog: Option<Dialog>,
+    pub reply: ReplyState,
     pub collapsed_groups: HashSet<String>,
     pub tool_toggles: HashSet<ToolKey>,
     pub reduce_motion: bool,
     pub tray: bool,
     pub preview: PreviewState,
     pub last_input: f64,
+    pub notices: SharedNotices,
 }
 
 impl Default for UiState {
@@ -63,6 +76,8 @@ impl Default for UiState {
             search: SearchState::default(),
             prefs: Prefs::default(),
             composer: ComposerState::default(),
+            dialog: None,
+            reply: ReplyState::default(),
             collapsed_groups: HashSet::new(),
             tool_toggles: HashSet::new(),
             reduce_motion: false,
@@ -74,11 +89,28 @@ impl Default for UiState {
                 width: panels::PREVIEW.usual,
             },
             last_input: 0.0,
+            notices: SharedNotices::default(),
         }
     }
 }
 
 impl UiState {
+    pub fn folder<'a>(&'a self, store: &'a Store) -> Option<&'a str> {
+        let workspace = match self.view {
+            View::Session(id) => store.session(id)?.workspace.as_ref(),
+            View::NewSession => self.composer.workspace.as_ref(),
+        };
+        let workspace = workspace.filter(|_| self.kind == SessionKind::Code)?;
+        Some(&workspace.folder)
+    }
+
+    pub fn scope(&self) -> Scope {
+        Scope {
+            kind: self.kind,
+            in_session: self.view != View::NewSession,
+        }
+    }
+
     pub fn navigate(&mut self, view: View) {
         if self.view == view {
             return;
@@ -109,12 +141,24 @@ impl UiState {
     }
 
     pub fn forget(&mut self, id: SessionId) {
-        self.history.retain(|v| *v != View::Session(id));
-        if self.history.is_empty() {
-            self.history.push(View::NewSession);
+        let mut kept: Vec<View> = Vec::new();
+        let mut place = 0;
+        for (i, view) in self.history.iter().enumerate() {
+            if *view != View::Session(id) && kept.last() != Some(view) {
+                kept.push(*view);
+            }
+            if i == self.history_pos {
+                place = kept.len().saturating_sub(1);
+            }
         }
-        self.history_pos = self.history_pos.min(self.history.len() - 1);
-        self.view = self.history[self.history_pos];
+        if kept.is_empty() {
+            kept.push(View::NewSession);
+        }
+        self.history = kept;
+        self.history_pos = place;
+        self.view = self.history[place];
+        self.preview.forget(id);
+        self.dialog.take_if(|dialog| dialog.is_about(id));
     }
 
     pub fn tool_expanded(&self, key: ToolKey, default_open: bool) -> bool {
@@ -137,6 +181,22 @@ mod tests {
         assert_eq!(ui.step_history(true), Some(View::Session(SessionId(1))));
         ui.navigate(View::Session(SessionId(3)));
         assert!(!ui.can_go_forward());
+    }
+
+    #[test]
+    fn a_deleted_session_leaves_the_history() {
+        let session = |id| View::Session(SessionId(id));
+        let mut ui = UiState::default();
+        for id in [1, 2, 1, 3] {
+            ui.navigate(session(id));
+        }
+        ui.forget(SessionId(1));
+        assert_eq!((ui.view, ui.history.len()), (session(3), 3));
+        ui.forget(SessionId(3));
+        assert_eq!(ui.view, session(2));
+        ui.forget(SessionId(2));
+        assert_eq!((ui.view, ui.history.len()), (View::NewSession, 1));
+        assert!(!ui.can_go_back() && !ui.can_go_forward());
     }
 
     #[test]

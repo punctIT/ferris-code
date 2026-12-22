@@ -1,0 +1,257 @@
+mod talk;
+
+use anthropic::error::ApiErrorKind;
+use anthropic::types::beta::messages::{
+    BetaCacheControl, BetaContentBlockStartEventContentBlock, BetaFallbacksParam, BetaMessage,
+    BetaMessageStreamEvent, BetaStopReason, BetaThinkingConfigAdaptive,
+    BetaThinkingConfigBetweenTools, BetaThinkingConfigDisabled, BetaThinkingConfigParam,
+    MessageCreateParams,
+};
+use anthropic::types::models::{CapabilitySupport, ModelInfo, ModelInfoLifecycle, ModelListParams};
+use anthropic::{CallError, Client, StreamError};
+use common::{LimitOf, Thinking};
+
+use crate::provider::claude::talk::Talk;
+use crate::provider::{
+    Answer, Call, Endpoint, Failure, Heard, Question, RemoteModel, Usage, limits,
+};
+
+const LONGEST_ANSWER: u32 = 64_000;
+const IF_UNKNOWN: u32 = 8192;
+const MOST_MODELS: i64 = 1000;
+
+const QUIET_BETWEEN_TOOLS: &str = "claude-sonnet-5-5";
+const FALLBACK: &str = "server-side-fallback-2026-07-01";
+const WITH_FALLBACK: [&str; 7] = [
+    "claude-fable-5-1",
+    "claude-fable-5-2",
+    "claude-opus-5",
+    "claude-opus-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
+];
+
+fn client(http: &reqwest::Client, endpoint: &Endpoint) -> Result<Client, Failure> {
+    let key = endpoint.key.as_ref().ok_or(Failure::KeyRejected)?;
+    let client = Client::builder()
+        .api_key(key.reveal())
+        .base_url(endpoint.address())
+        .http_client(http.clone())
+        .max_retries(0)
+        .build();
+    client.map_err(|_| {
+        Failure::Refused("The key or the address has characters that can't be sent.".into())
+    })
+}
+
+pub(super) async fn models(
+    http: &reqwest::Client,
+    endpoint: &Endpoint,
+) -> Result<Vec<RemoteModel>, Failure> {
+    let client = client(http, endpoint)?;
+    let list = client
+        .models()
+        .list(ModelListParams::new().limit(MOST_MODELS))
+        .await
+        .map_err(|err| explain(&err))?;
+    let size = |tokens: Option<i64>| tokens.and_then(|n| u32::try_from(n).ok());
+    let models = list
+        .data
+        .into_iter()
+        .filter(|model| !matches!(model.lifecycle, ModelInfoLifecycle::Retired))
+        .map(|model| RemoteModel {
+            thinking: thinking(&model),
+            context_window: size(model.max_input_tokens),
+            longest_answer: size(model.max_tokens),
+            name: Some(model.display_name).filter(|name| !name.trim().is_empty()),
+            id: model.id,
+        });
+    Ok(models.collect())
+}
+
+fn thinking(model: &ModelInfo) -> Thinking {
+    let Some(can) = model.capabilities.as_ref().map(|can| &can.thinking) else {
+        return Thinking::Never;
+    };
+    let types = &can.types;
+    let offered = |kind: &Option<CapabilitySupport>| kind.as_ref().is_some_and(|k| k.supported);
+    if !can.supported || !types.adaptive.supported {
+        Thinking::Never
+    } else if offered(&types.disabled) || offered(&types.between_tools) {
+        Thinking::Optional
+    } else {
+        Thinking::Always
+    }
+}
+
+fn thoughts(model: &str, on: bool) -> BetaThinkingConfigParam {
+    if on {
+        BetaThinkingConfigParam::Adaptive(BetaThinkingConfigAdaptive::new())
+    } else if model.starts_with(QUIET_BETWEEN_TOOLS) {
+        BetaThinkingConfigParam::BetweenTools(BetaThinkingConfigBetweenTools::new())
+    } else {
+        BetaThinkingConfigParam::Disabled(BetaThinkingConfigDisabled::new())
+    }
+}
+
+fn request(question: &Question<'_>, talk: &Talk) -> Result<MessageCreateParams, Failure> {
+    let longest = question.longest_answer.unwrap_or(IF_UNKNOWN);
+    let longest = i64::from(longest.min(LONGEST_ANSWER));
+    let mut request = MessageCreateParams::new(question.model, talk.messages()?, longest)
+        .cache_control(BetaCacheControl::ephemeral());
+    if !talk.system.is_empty() {
+        request = request.system(talk.system.as_str());
+    }
+    if !question.tools.is_empty() {
+        request = request.tools(talk.tools()?);
+    }
+    if let Some(on) = question.thinking {
+        request = request.thinking(thoughts(question.model, on));
+    }
+    if WITH_FALLBACK.contains(&question.model) {
+        request = request
+            .add_beta(FALLBACK)
+            .fallbacks(BetaFallbacksParam::Default);
+    }
+    Ok(request)
+}
+
+pub(super) async fn ask(
+    http: &reqwest::Client,
+    endpoint: &Endpoint,
+    question: Question<'_>,
+    hear: &mut (dyn FnMut(Heard) + Send),
+) -> Result<Answer, Failure> {
+    let talk = Talk::new(&question);
+    let client = client(http, endpoint)?;
+    let mut stream = client
+        .beta()
+        .messages()
+        .create_stream(request(&question, &talk)?)
+        .accumulate()
+        .await
+        .map_err(|err| explain(&err))?;
+    hear(Heard::Started {
+        limits: limits::read(stream.headers(), LimitOf::RequestsPerMinute),
+    });
+    let mut content = String::new();
+    while let Some(event) = stream.try_next().await.map_err(|err| midway(&err))? {
+        let more = match &event {
+            BetaMessageStreamEvent::ContentBlockStart(start)
+                if !content.is_empty()
+                    && matches!(
+                        start.content_block,
+                        BetaContentBlockStartEventContentBlock::Text(_)
+                    ) =>
+            {
+                "\n\n"
+            }
+            event => event.text_delta().unwrap_or_default(),
+        };
+        if !more.is_empty() {
+            content += more;
+            hear(Heard::Text(more.to_owned()));
+        }
+    }
+    let message = stream.final_message().await.map_err(|err| midway(&err))?;
+    let cut_short = match &message.stop_reason {
+        Some(BetaStopReason::Refusal) => return Err(Failure::Declined),
+        Some(BetaStopReason::ModelContextWindowExceeded) => return Err(Failure::TooLarge),
+        Some(BetaStopReason::SchemaEnforcementFailed) => return Err(Failure::BadCall),
+        Some(BetaStopReason::MaxTokens) => true,
+        _ => false,
+    };
+    let usage = Some(usage(&message));
+    if cut_short {
+        return Ok(Answer {
+            content,
+            usage,
+            cut_short,
+            ..Answer::default()
+        });
+    }
+    let calls = message.tool_uses().map(|call| Call {
+        id: call.id.clone(),
+        name: call.name.clone(),
+        arguments: call.input.to_string(),
+    });
+    Ok(Answer {
+        calls: calls.collect(),
+        content,
+        usage,
+        cut_short,
+        original: talk.original(question.model, message),
+    })
+}
+
+fn usage(message: &BetaMessage) -> Usage {
+    let usage = &message.usage;
+    let sent = usage.input_tokens
+        + usage.cache_creation_input_tokens.unwrap_or_default()
+        + usage.cache_read_input_tokens.unwrap_or_default();
+    let count = |tokens: i64| u32::try_from(tokens.max(0)).unwrap_or(u32::MAX);
+    Usage {
+        sent: count(sent),
+        reused: count(usage.cache_read_input_tokens.unwrap_or_default()),
+        answered: count(usage.output_tokens),
+    }
+}
+
+fn explain(err: &CallError) -> Failure {
+    match err {
+        CallError::Api(err) => {
+            let code = err.error_code().map(ToString::to_string);
+            let message = err.message().unwrap_or_default();
+            let wait = err.retry_after();
+            of(err.kind(), code.as_deref(), message, wait).unwrap_or_else(|| {
+                Failure::of(
+                    err.status().as_u16(),
+                    wait,
+                    message,
+                    code.as_deref().unwrap_or_default(),
+                )
+            })
+        }
+        CallError::Timeout(_) | CallError::Connection(_) => Failure::Unreachable,
+        CallError::Request(_) => {
+            Failure::Refused("The key or the address has characters that can't be sent.".into())
+        }
+        CallError::Decode(_) => Failure::not_a_provider(),
+        _ => Failure::Cut,
+    }
+}
+
+fn midway(err: &StreamError) -> Failure {
+    match err {
+        StreamError::Event(err) => {
+            let code = err.error_code().map(ToString::to_string);
+            let message = err.message().unwrap_or_default();
+            let known = of(err.kind(), code.as_deref(), message, err.retry_after());
+            known.unwrap_or_else(|| Failure::midway(message, ""))
+        }
+        _ => Failure::Cut,
+    }
+}
+
+fn of(
+    kind: ApiErrorKind,
+    code: Option<&str>,
+    message: &str,
+    wait: Option<std::time::Duration>,
+) -> Option<Failure> {
+    Some(match kind {
+        ApiErrorKind::Authentication | ApiErrorKind::PermissionDenied => Failure::KeyRejected,
+        ApiErrorKind::ContentTooLarge => Failure::TooLarge,
+        ApiErrorKind::BadRequest if message.contains("prompt is too long") => Failure::TooLarge,
+        ApiErrorKind::RateLimit if code == Some("enforced_spend_limit_reached") => {
+            Failure::refused(429, message)
+        }
+        ApiErrorKind::RateLimit => Failure::LimitReached { wait },
+        ApiErrorKind::Overloaded
+        | ApiErrorKind::ServiceUnavailable
+        | ApiErrorKind::GatewayTimeout
+        | ApiErrorKind::InternalServerError => Failure::Busy,
+        _ => return None,
+    })
+}

@@ -1,5 +1,4 @@
 mod detail;
-mod form;
 mod list;
 
 use eframe::egui::{
@@ -76,10 +75,11 @@ pub(super) fn is_set_up(info: &ProviderInfo) -> bool {
     if info.needs_key {
         return info.key_hint.is_some();
     }
-    matches!(
+    let answers = matches!(
         info.status,
         ProviderStatus::Connected { .. } | ProviderStatus::Checking
-    )
+    );
+    answers || info.base_url != info.default_url || info.key_hint.is_some()
 }
 
 pub(super) fn set_enabled(cx: &mut ViewContext<'_>, info: &ProviderInfo, enabled: bool) {

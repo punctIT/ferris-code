@@ -92,5 +92,7 @@ pub fn paint(
         Fx::Wind { dir } => stage.wind(dir),
         Fx::Bubbles => stage.bubbles(),
         Fx::Signal { bars, lost } => stage.signal(bars, lost),
+        Fx::Burst { age } => stage.burst(age),
+        Fx::Toot { age, id } => stage.toot(age, id),
     }
 }

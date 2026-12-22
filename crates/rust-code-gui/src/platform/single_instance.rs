@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 
-use common::pipe::{self, ListenerExt};
+use common::connection::pipe::{self, ListenerExt};
 
 const WINDOW: &str = "rust-code-window";
 const SHOWN: u8 = 1;
@@ -13,7 +13,11 @@ pub enum Instance {
 pub struct Listener(pipe::Listener);
 
 pub fn claim() -> Instance {
-    claim_as(WINDOW)
+    if pipe::is_usual() {
+        claim_as(WINDOW)
+    } else {
+        claim_as(&format!("{}-window", pipe::service()))
+    }
 }
 
 fn claim_as(name: &str) -> Instance {

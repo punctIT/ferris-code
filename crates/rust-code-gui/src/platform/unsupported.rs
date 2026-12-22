@@ -8,12 +8,20 @@ pub fn move_overlay(_: &Overlay, _: Pos2) -> bool {
     false
 }
 
+pub fn is_on_top_at(_: &Overlay, _: Pos2) -> bool {
+    false
+}
+
 pub fn apply_click_through(_: &Overlay) -> bool {
     false
 }
 
 pub fn on_screen(_: Rect) -> bool {
     true
+}
+
+pub fn is_covered(_: &str) -> bool {
+    false
 }
 
 pub fn let_others_take_focus() {}

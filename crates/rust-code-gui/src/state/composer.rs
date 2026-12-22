@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use common::{PermissionMode, Repository, Workspace};
+use common::{FolderAccess, FolderInfo, HowToAnswer, PermissionMode, Repository, Workspace};
+
+use crate::state::commands::CommandList;
 
 const RECENT: usize = 5;
 
@@ -12,19 +14,38 @@ pub enum Pick {
     Folder,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum FolderAnswer {
+    Settled,
+    NeedsTrust(Workspace),
+    Missing,
+}
+
 #[derive(Default)]
 pub struct ComposerState {
     pub text: String,
     pub model: String,
+    pub favourite_model: String,
     pub mode: PermissionMode,
+    pub without_thinking: bool,
     pub workspace: Option<Workspace>,
+    pub opening: Option<Workspace>,
     pub branches: Vec<String>,
     pub recent: Vec<String>,
     pub attachments: Vec<String>,
+    pub commands: CommandList,
 }
 
 impl ComposerState {
-    pub fn open_folder(&mut self, workspace: Workspace) {
+    pub fn how_to_answer(&self) -> HowToAnswer {
+        HowToAnswer {
+            model: self.model.clone(),
+            mode: self.mode,
+            thinking: !self.without_thinking,
+        }
+    }
+
+    fn open_folder(&mut self, workspace: Workspace) {
         self.recent.retain(|f| *f != workspace.folder);
         self.recent.insert(0, workspace.folder.clone());
         self.recent.truncate(RECENT);
@@ -32,7 +53,31 @@ impl ComposerState {
         self.workspace = Some(workspace);
     }
 
-    pub fn learn(&mut self, folder: &str, repository: Option<Repository>) {
+    pub fn leave_folder(&mut self) {
+        self.workspace = None;
+        self.branches.clear();
+    }
+
+    pub fn hear_about(&mut self, info: FolderInfo) -> FolderAnswer {
+        let Some(wanted) = self.opening.take_if(|w| w.folder == info.path) else {
+            self.learn(&info.path, info.repository);
+            return FolderAnswer::Settled;
+        };
+        match info.access {
+            FolderAccess::Trusted => {
+                self.open_folder(wanted);
+                self.learn(&info.path, info.repository);
+                FolderAnswer::Settled
+            }
+            FolderAccess::Untrusted => FolderAnswer::NeedsTrust(wanted),
+            FolderAccess::Missing => {
+                self.recent.retain(|folder| *folder != info.path);
+                FolderAnswer::Missing
+            }
+        }
+    }
+
+    fn learn(&mut self, folder: &str, repository: Option<Repository>) {
         let Some(workspace) = self.workspace.as_mut().filter(|w| w.folder == folder) else {
             return;
         };
@@ -129,6 +174,44 @@ mod tests {
         }
         assert_eq!(composer.recent, ["/f", "/e", "/d", "/a", "/c"]);
         assert_eq!(composer.workspace.unwrap().folder, "/f");
+    }
+
+    #[test]
+    fn a_folder_shows_up_only_once_it_is_trusted() {
+        let info = |access| FolderInfo {
+            path: "/new".into(),
+            access,
+            repository: None,
+        };
+        let new = Workspace {
+            folder: "/new".into(),
+            branch: None,
+        };
+        let mut composer = ComposerState {
+            opening: Some(new.clone()),
+            ..Default::default()
+        };
+        assert_eq!(
+            composer.hear_about(info(FolderAccess::Untrusted)),
+            FolderAnswer::NeedsTrust(new.clone())
+        );
+        assert_eq!(composer.workspace, None);
+        assert!(composer.recent.is_empty());
+
+        composer.opening = Some(new.clone());
+        let answer = composer.hear_about(info(FolderAccess::Trusted));
+        assert_eq!(answer, FolderAnswer::Settled);
+        assert_eq!(composer.workspace, Some(new.clone()));
+
+        composer.leave_folder();
+        assert_eq!(composer.workspace, None);
+        composer.hear_about(info(FolderAccess::Trusted));
+        assert_eq!(composer.workspace, None);
+
+        composer.opening = Some(new);
+        let answer = composer.hear_about(info(FolderAccess::Missing));
+        assert_eq!(answer, FolderAnswer::Missing);
+        assert!(composer.recent.is_empty() && composer.workspace.is_none());
     }
 
     #[test]

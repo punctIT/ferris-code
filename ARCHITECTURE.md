@@ -1,7 +1,8 @@
 # Architecture
 
-There are two programs. The **service** (`crates/service`) has the data and does the work. The **desktop
-app** (`crates/rust-code-gui`) shows it. It is built with [egui](https://github.com/emilk/egui) through
+There are three parts. The **agent** (`crates/agent`) talks to the models. The **service** (`crates/service`)
+keeps the sessions, the providers and the keys, and runs the agent. The **desktop app**
+(`crates/rust-code-gui`) shows it all. It is built with [egui](https://github.com/emilk/egui) through
 `eframe`, drawn with `wgpu`, and has no data of its own.
 
 ## The idea in one minute
@@ -23,12 +24,16 @@ only read it, and every change goes through a single function.
 4. `RustCodeApp::handle` runs the actions after the frame: it changes the `UiState` or sends a
    `ClientRequest`.
 
-`ClientRequest` and `ServerEvent` live in `crates/common/src/protocol.rs`.
+`ClientRequest` and `ServerEvent` live in `crates/common/src/connection/protocol.rs`.
+
+Everything both sides know is in `crates/common`: `connection/` (the pipe and the protocol), `sessions/`,
+`providers/`, `project/`, and `data.rs`, which says where the app keeps its files. The types are used by their name
+alone, `common::Message`, whatever folder they are in.
 
 ## The connection
 
 The two programs talk over a named pipe, `rust-code-service`, or a local socket on Linux and macOS.
-`crates/common/src/pipe.rs` opens it, with the `interprocess` crate. `wire.rs`, next to it, has the format:
+`crates/common/src/connection/pipe.rs` opens it, with the `interprocess` crate. `wire.rs`, next to it, has the format:
 each message is one line of JSON.
 
 1. Both sides send a `Greeting` with their `PROTOCOL` number. Raise it when a change to the messages would
@@ -50,26 +55,277 @@ After reconnecting, `app/service.rs` opens the current session again, or leaves 
 
 Texts in the app never mention pipes, addresses or commands: those belong in this file and in the terminal.
 
-While there is no connection Ferris is `MascotState::Offline`. Nothing in the protocol asks for it yet; when
-the service can report that a model provider is unreachable, show the same state for that session.
+While there is no connection Ferris is `MascotState::Offline`. `Activity::Offline` shows the same Ferris inside
+a session, when the service is fine but the model can't be reached.
+
+## One program to start, one to stop
+
+The app starts the service: the same executable, with the argument `--service`. That way the two always
+speak the same protocol. `platform/service_process.rs` does it, when `connection.rs` finds nobody at the
+other end of the pipe, and again if the service stops by accident.
+
+Everything must stop with the app, even when the app crashes. There are two ways out, and each is enough:
+
+1. The service's standard input is a pipe held by the app. When the app goes away the pipe closes, and the
+   service saves what it was doing and leaves. This works on every system.
+2. On Windows the service is in a **job object** that the app holds. When the last handle to the job is
+   gone, Windows ends every process in it, and whatever those processes started.
+
+`on_exit` closes the pipe, waits up to 1.5 seconds, then closes the job. Agents are tasks inside the service,
+not processes, so they need nothing more. Each command they run gets a job of its own inside this one, so it can
+be stopped with everything it started. On other systems a command gets its own process group.
+
+Each one is started by the one above, so Task Manager can show them as one entry, `rust-code`, with the service and the
+commands inside it. The name and the icon there come from `windows/app.rc`, which `build.rs` puts in the
+executable.
+
+Hiding the window in the tray stops nothing.
+
+For development, `cargo run -p service` starts the service alone, with its log in the terminal; the app uses
+it if it is already there. With `RUST_CODE_PIPE` set to another name, both use that pipe, and the app starts
+nothing by itself. Such an app also opens next to one that is already running.
+
+## When an answer is ready
+
+`Store::apply` returns `Applied::AnswerReady` when a session becomes `Done`, and `Applied::AnswerNeeded` when the
+agent asks for something; `News` in `state/notices.rs` names the two. Unless the user is looking at that
+session, `app/notices.rs` puts it in `state/notices.rs`, which knows which notices are up, how long each one has
+left and how far it has come in; it holds one for each session and at most three. `Done` lasts only a moment, so a
+notice stays until its time is up, unless the session gets busy again, is deleted or is opened. On every frame the
+app says where they belong:
+
+| `Place`  | When                                             | Who shows them                                  |
+| -------- | ------------------------------------------------ | ----------------------------------------------- |
+| `Inside` | The window is in front                           | `views/notices/mod.rs`, above the error message |
+| `Window` | Another program is in front, or it is minimized  | `views/notices/window.rs`, a window of its own that never takes the focus |
+| `Pet`    | It is in the tray and Ferris is on the desktop   | `mascot/desktop_pet/`, one at a time, in a speech bubble |
+
+The notices are shared (`SharedNotices`) because the last two draw on their own, while the main window sleeps. A
+click ends in `Notices::open`; the app picks it up on its next frame and shows that session.
+
+Ferris on the desktop lets clicks through to the programs below until the mouse moves onto him. A click counts as
+his only if Windows says his window is the one on top at that point (`Overlay::is_on_top_at`); otherwise clicks
+meant for other programs would open the app.
+
+A minimized window doesn't run `App::ui`, so `shell` asks for one frame with `RequestPaintWhileHidden` to open
+the second window. Wake the app from another thread with `request_repaint_of(ViewportId::ROOT)`: the plain
+`request_repaint` may wake one of the small windows instead.
+
+## Staying light
+
+The window is redrawn only when something asks for it. Animations ask through `ui/frame_pacing.rs`, never with
+`request_repaint` in a loop, and `app/window.rs` sets a ceiling for all of them:
+
+| The window is…                                   | At most              |
+| ------------------------------------------------ | -------------------- |
+| In front                                         | What each view asks: `LIVELY` (60) or `CALM` (30) |
+| Visible behind another program                   | 30 frames a second   |
+| Fully covered, or on another virtual desktop     | 2 frames a second    |
+| Minimized or in the tray                         | It isn't drawn       |
+
+- The beach is drawn and blurred at half size, 30 times a second at most (`Scene::looks_like`), into a texture.
+  Frames in between only copy it.
+- `wgpu` reserves memory in small blocks (`MemoryHints::MemoryUsage`) and prefers the power-saving graphics card.
+  `WGPU_POWER_PREF=high` picks the other one.
+- Ferris on the desktop moves 30 times a second, and 60 only while he is dragged, falls, celebrates or has news.
+- The service has no timers of its own: it sleeps until an app, a model or a due moment wakes it.
 
 ## The service
 
-| File        | What it does                                                                      |
-| ----------- | --------------------------------------------------------------------------------- |
-| `main.rs`   | Opens the pipe                                                                    |
-| `server.rs` | One reader and one writer thread for each connected app                           |
-| `git.rs`    | Reads the branches of a folder from its `.git` files, without running git         |
-| `log.rs`    | The lines in the terminal. API keys never get there                               |
-| `mock/`     | Sample data: `worker.rs` answers requests one by one, `world.rs` holds the sessions, `replies.rs` and `script.rs` write the fake answers, `sample_data/` has what you see at the start |
+```text
+crates/service/src/
+├── lib.rs          `run`: opens the pipe and starts the threads; `Owner` says if an app is waiting on it
+├── server.rs       one reader and one writer thread for each connected app; turns requests into `Input`s
+├── log.rs          the lines in the log; messages and API keys never get there
+├── sessions/       the sessions, explained below
+├── providers/      which providers there are, how they are and what they used
+├── consent/        what the user agreed to
+├── project/        what can be read from the user's folder
+└── storage/        how things are kept on this computer
+```
+
+| File                     | What it does                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `providers/mod.rs`       | Checks the providers and chooses the model                                   |
+| `providers/provider.rs`  | One provider                                                                 |
+| `providers/catalog.rs`   | The providers we know                                                        |
+| `providers/address.rs`   | Completes the address of a server in your network                            |
+| `providers/saved.rs`     | What is in `providers.toml`                                                  |
+| `providers/usage.rs`     | What was used in the last 7 days and the newest limits, in `usage.toml`      |
+| `consent/folders.rs`     | Which folders the user trusts, in `trusted.toml`                             |
+| `consent/commands.rs`    | Which commands are always allowed in each folder, in `allowed-commands.toml` |
+| `project/files.rs`       | Reads a file for the preview, never outside the folder of the session        |
+| `project/branches.rs`    | Reads the branches of a folder from its `.git` files, without running git    |
+| `storage/keys.rs`        | API keys, in the credential store of the system                              |
+| `storage/saved_file.rs`  | Reads and writes a TOML file; one it can't understand is set aside           |
 
 Several apps can be connected at once. An answer goes to the app that asked; changes go to all of them.
+
+**One thread owns the state.** `sessions/hub/` gets `News`: a request from an app, progress from a running agent, or
+the result of a provider check. Agents run on a small `tokio` runtime and only send `News`, so nothing needs
+a lock. Each run has a number; news from a run that was stopped is ignored. The hub is one `struct` with its
+methods spread by subject:
+
+| In `sessions/`      | What it does                                                                |
+| ------------------- | --------------------------------------------------------------------------- |
+| `session.rs`        | One session and its `Run`                                                   |
+| `archive.rs`        | The files on disk                                                           |
+| `wording.rs`        | Turns failures into sentences                                               |
+| `hub/mod.rs`        | Waits for news and sends each piece where it belongs                        |
+| `hub/requests.rs`   | Sends each request of an app to the method that answers it                  |
+| `hub/publishing.rs` | Sends events to one app, to the others or to all                            |
+| `hub/managing.rs`   | Open, create, rename, pin, delete                                           |
+| `hub/lookups.rs`    | Reads a folder, a file or the skills on another thread and answers the app  |
+| `hub/answering/`    | One answer: `mod.rs` starts it, `preparation.rs` gathers what the model needs, `work.rs` runs the agent, `progress.rs` writes down what it reports, `blocks.rs` changes a message, `asks.rs` handles questions, `ending.rs` closes it |
+| `hub/changing.rs`   | Changes the mode while the agent works, stops a process, undoes changes     |
+| `hub/spending.rs`   | Counts what an answer used, for the session and for the provider            |
+| `hub/saving.rs`     | Writes a message down, and says so when that fails                          |
+
+**Trusted folders.** The app starts with no folder. When the user picks one, `ReadFolder` answers with a
+`FolderAccess`: `Trusted` comes with its branches, `Untrusted` with nothing, because nothing in it is read
+before the user agrees. The app then asks (`views/dialogs/trust.rs`) and sends `TrustFolder`. The service decides, not the
+app: it refuses a `NewSession` in a folder that isn't trusted. Trust covers the folders inside, and paths are
+compared after links and `..` are resolved. The list is kept with the app's data, never in the project, so a
+downloaded project can't trust itself. Commands that are always allowed are kept the same way, for the same reason.
+
+**Sessions on disk.** `sessions/<id>.jsonl` starts with a header and gets one line for each finished message,
+together with what the model must be told about it. Lines are only added, so a crash costs at most the last
+one, which is then skipped. Only a new title or a pin rewrites the file, through a copy that takes its place at the
+end. Headers are read at start, messages when a session is opened.
+
+**Usage.** The agent reports `Progress::Used` after each answer of a model and `Progress::Limits` when one starts. The
+session keeps its own total in its file. `providers/usage.rs` keeps a total for each day and provider, and the newest limits of
+each model. Providers refill their limits little by little, so `Limit::after` works out what is left now from what was
+left then.
+
+**Keys.** They go from the app to the service once, and from there into the credential store. The app only ever gets a
+masked hint back.
+
+## The agent
+
+| Module         | What it does                                                                    |
+| -------------- | ------------------------------------------------------------------------------- |
+| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, one file for each kind of tool, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `guard.rs` stops a model that goes in circles |
+| `provider/`    | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq.rs` for what is different at Groq, `responses/` for OpenAI, `claude/` for Anthropic, through its SDK, and `gemini/` for Google. `http.rs` sends and listens, `events.rs` cuts a stream into events, `problem.rs` reads what a provider says when it refuses. `endpoint.rs` has addresses and keys, `limits.rs` reads the limits in the headers, `failure.rs` names what can go wrong |
+| `tools/`       | What the model can do, one file for each tool. `kit.rs` holds what the tools of a session share |
+| `files/`       | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal.rs` can undo it |
+| `commands/`    | Running commands: `shell.rs` picks the shell, `family.rs` holds everything a command started, `transcript.rs` keeps what it printed, `running.rs` is one command |
+| `workspace/`   | `boundary.rs` decides what is inside the folder, `secrets.rs` which files may hold secrets |
+| `permission/`  | The mode, what the user already agreed to, and what still needs a question        |
+| `skills/`      | Finds skills, fills in their arguments, writes the list the model sees           |
+| `rules/`       | Reads `AGENTS.md` and the other rule files                                       |
+| `markdown/`    | Front matter, and cutting a text that is too long                                |
+| `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window.rs` leaves out what doesn't, `notes.rs` asks for a summary and reads it |
+| `fake/`        | A small web server that plays the model in tests, behind the `fake-model` feature |
+
+It knows nothing about windows, pipes or sessions: `turn::run` gets a `Task` and talks to a `Host`, which hears
+the `Progress` and answers questions.
+
+```text
+          ┌──────────────── the model answers ────────────────┐
+question ─┤                                                   ├─ no tools asked for ─▶ done
+          └─ a result for each tool ◀─ step::take ◀─ tools ───┘
+```
+
+| When                         | What `turn::run` does                                                |
+| ---------------------------- | -------------------------------------------------------------------- |
+| Nobody answers               | Says `Offline` and keeps trying until it works or the user stops it   |
+| The answer breaks off        | Starts it over, twice at most                                        |
+| The minute's limit is used up | Says how long, waits, and goes on. Longer waits, like the daily limit, end the turn |
+| The message is too large     | Sends half as much, three times at most                              |
+| The conversation doesn't fit | Has the older part summarized first, then goes on                    |
+| The key is rejected          | Ends the turn at once                                                |
+
+The fixed part of a request always comes first and never changes, because providers don't count what they
+have already seen. An API key is only sent over `https`, or to this computer.
+
+**It can't run forever.** A turn ends after 50 steps, when the same call comes back a third time, or after four answers
+in a row whose calls make no sense. The model hears what was wrong with a bad call, so it can correct itself.
+
+**The boundary.** Every path from the model goes through `Boundary::locate`. It resolves links, `..` and different ways
+to write the same path before it compares, also for files that don't exist yet. `Permissions` then says whether
+the user has to agree. The answer comes back through `Host::ask`; a no reaches the model together with the reason.
+Files that may hold secrets are asked for one by one, and `search` skips them and says so.
+
+**Permissions.** `Permissions` gives a `Verdict`, and checks in this order:
+
+1. Writing in `.git` is never allowed.
+2. In plan mode nothing is changed or run. The tools that do it aren't even offered to the model; `propose_plan` is there
+   instead.
+3. Outside the folder, ask.
+4. A file that may hold secrets, ask, even inside the folder and in every mode.
+5. A command the user always allows, go on. Only exactly the same text counts, so allowing `cargo test` doesn't allow
+   `cargo test && something else`.
+6. Otherwise the mode decides: edits are asked for or accepted, commands are always asked for.
+
+The mode is shared with the running turn, so a change counts from the next step.
+
+**Plans.** `propose_plan` shows the plan and asks through `Host::ask`, like any other permission. A yes carries the mode to
+work in (`AskAbout::mode_after`), which the agent, the service and the app all take from the same place. The next step then
+has the tools that change things. A no with words goes back to the model, which changes the plan; a no without words makes it
+ask what should be different.
+
+**Changing files.** `edit_file` needs a file that the model has read and that hasn't changed since; `Seen` compares
+fingerprints, so work done meanwhile in an editor is never overwritten. `Change::prepare` works out the new text and the
+difference for the card, and `apply` checks again before it writes. `Journal` first saves the file as it was. Undo puts
+each file back as it was at a question of the user, and leaves alone every file that is no longer what the agent wrote.
+
+**Running commands.** A command gets one pipe for everything it prints, and nothing to read. The model sees the end and
+the beginning of a long output, with the middle left out. A command that takes too long is stopped; one that runs in the
+background is a `Process`, which `check_command` can read, wait for or stop.
+
+**What fits.** `Budget` takes the smaller of the context window and the limit per minute. Results of tools, rules and the
+list of skills each get a share of it. When a conversation doesn't fit, `window.rs` first forgets old results of
+tools, then leaves out the oldest questions together with everything that belongs to them, so a call never loses its
+result.
+
+**Summaries.** Before anything is left out, `Window::parting` splits the conversation: the older part, and what must stay as
+it is, namely the current question and the last step. If the older part is worth a request, `summarize` has the model write
+notes about it, and `Window::replace` puts them in its place as `ChatMessage::Summary`. When that fails, the turn goes on
+with what fits, and doesn't try again. The session file keeps every message; when it is opened, the model gets only what
+comes from the last summary on. `/compact` runs the same thing, with `turn::compact`, without a question.
+
+**Thinking.** The list of models says for each one if it thinks: `Never`, `Optional` or `Always`. The app sends what the user
+wants with every message (`HowToAnswer`), and `providers/mod.rs` passes it on only for an `Optional` model, as
+`Question::thinking`. Each API is told in its own way, in its own module. Only Claude and Gemini say which models can think;
+for the others it is worked out from the name, in `groq.rs`, `responses/models.rs` and `chat_completions/thoughts.rs`. A new
+model that isn't known there is `Never`, except at OpenAI, where it is `Always`: then nothing is sent and the model does what
+it does by itself. Some servers put the thoughts in the answer, between `<think>` marks, so `thoughts.rs` takes them out.
+
+**Claude.** Its answers contain thinking blocks that are valid only if everything before them is sent back unchanged. So
+`Original` keeps an answer exactly as it came, next to the text we show, and `claude/talk.rs` sends it back only to the
+model that wrote it and only while nothing before it was left out. For the models that support it, `ask` also turns on
+the server's own fallback: when a model declines a request, another Claude model may answer.
+
+**OpenAI.** Its newer models use tools only through the Responses API, where a conversation is a list of items. Nothing is
+stored at OpenAI (`store: false`), so the thoughts of the model come back encrypted, and `responses/talk.rs` sends them back
+with the calls they led to. The list of models doesn't say how much a model can read, so `responses/models.rs` counts on the
+least that any of them can.
+
+**Gemini.** Its chat goes through the address that looks like OpenAI's, but the list of models comes from Google's own,
+which also says how much each one can read. Every call of a tool comes with a signature and is refused without it later, so
+`Original` keeps the signatures too. Calls made by another model get the value Google accepts instead of one.
+
+**Servers of your own.** Ollama and Atomic Chat need no key (`needs_key`), though Atomic Chat may ask for one (`takes_key`).
+They can be anywhere in the network, so `providers/address.rs` accepts just the address of a computer and fills in the rest.
+A key normally travels only over `https`; `Endpoint::own_network` lets these two send it over `http`, but only to an address
+that can't be on the internet.
+
+**Skills.** `Skills::find` reads `.agents/skills`, `.claude/skills` and `.claude/commands`, first in the user's home and
+then in the project; the first one with a name wins. The service looks again at every message, so an edited skill works
+at once. A message such as `/review src/main.rs` is shown as it was typed, but the model gets the text of the skill, and
+the session file keeps that text. The model opens a skill by itself with `use_skill`. Both ways give it the right to
+read the folder of that skill, and nothing else.
+
+**Rules.** `Rules::find` takes the first of `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`, adds `CLAUDE.local.md` and
+`.claude/rules/`, and puts the user's own rules first. Rules with `paths` are only named, and the model reads them when
+it gets to those files. `@file` brings in another file, only from inside the folder and never one with secrets.
 
 ## Modules of the desktop app
 
 ```text
 src/
-├── main.rs            starts the app, or wakes the copy that is already running
+├── main.rs            starts the app, wakes the copy that is already running, or runs the service
 ├── app/               the application: owns the data and runs the actions
 ├── connection.rs      the link to the service
 ├── state/             what the app knows
@@ -91,7 +347,9 @@ src/
 | `layout.rs`    | Places the title bar, the side panels and the current view          |
 | `panels.rs`    | How wide each side panel may be, so the center keeps its room       |
 | `actions.rs`   | `handle`: the only place where an `Action` has an effect            |
-| `dialogs.rs`   | Opens the system's file and folder windows without blocking the app   |
+| `commands.rs`  | What each `/` command of the app does                                |
+| `file_picker.rs` | Opens the system's file and folder windows without blocking the app   |
+| `notices.rs`   | Decides when to announce an answer and where                          |
 | `service.rs`   | What happens when the service connects, answers or is lost          |
 | `settings_file.rs` | Reads and writes `settings.toml`; a file it can't understand is set aside |
 | `shortcuts.rs` | Global keyboard shortcuts                                           |
@@ -99,38 +357,57 @@ src/
 
 ### `state`
 
-`store.rs` holds what came from the service. The rest holds what belongs to the window: `mod.rs`
-(`UiState`, navigation history), `composer.rs` (the message being written: text, files, folder,
-branch, mode), `preview.rs` (open tabs), `panels.rs` (side panels and their
-sizes), `settings.rs` (settings and preferences), `saved.rs`
-(what is remembered between runs) and `action.rs` (the list of everything a user can
-do).
+`store/` holds what came from the service; `open_session.rs` is the session on the screen. The rest holds what belongs to
+the window:
+
+| File           | What it holds                                                       |
+| -------------- | ------------------------------------------------------------------- |
+| `mod.rs`       | `UiState`, and where you can go back to                             |
+| `action.rs`    | Everything a user can do                                            |
+| `composer.rs`  | The message being written: text, files, folder, branch, model, mode, thinking |
+| `commands.rs`  | The commands of the app, and the list that opens after `/`           |
+| `dialog.rs`    | The dialog that is open: trust, rename, delete, undo or “not implemented yet” |
+| `reply.rs`     | The answer to a question of the agent, until it is sent              |
+| `notices.rs`   | The answers to announce                                             |
+| `preview.rs`, `panels.rs` | Open tabs; side panels and their sizes                    |
+| `settings.rs`, `saved.rs` | Settings and preferences; what is remembered between runs |
+
+A card for a permission or a question takes the keyboard, so `ReplyState` ignores keys for a moment after it opens:
+an Enter meant for a message must not become a yes.
 
 ### `views`
 
 | Module          | Part of the window                                                     |
 | --------------- | ---------------------------------------------------------------------- |
-| `titlebar/`     | Navigation, preview tabs, window buttons                               |
-| `sidebar.rs`    | List of sessions                                                       |
+| `titlebar/`     | Navigation, the title of the session, window buttons                    |
+| `sidebar/`      | List of sessions; `session_row.rs` is one row                          |
+| `session_menu.rs` | The menu of a session, from the list and from the title bar          |
 | `home/`         | New session screen: `backdrop.rs` and `beach.wgsl` paint the beach     |
 |                 | (it runs under the sidebar), `ferris.rs` is the crab                   |
-| `conversation/` | Messages, tool calls, task lists                                       |
+| `conversation/` | Messages, tool calls, task lists, notices; `plan_card.rs` is a plan, `answer_text.rs` draws the Markdown of an answer, `changed_files.rs` offers to undo its changes |
 | `composer/`     | The text box and its menus: `attachments.rs`, `workspace_menu.rs`      |
-|                 | (folder and branch), `mode_picker.rs`, `model_picker.rs`               |
+|                 | (folder and branch), `mode_picker.rs`, `model_picker.rs`, `thinking.rs`, `commands.rs` |
+| `requests/`     | The cards that take the place of the composer when the agent asks: `permission.rs`, `question.rs`, `plan.rs` |
+| `dialogs/`      | Trust a folder, rename or delete a session, undo changes; `not_yet.rs` stands in for what isn't built, `glass.rs` is the frosted pane they are drawn on |
 | `connection.rs` | The connecting card and the “Service unavailable” notice                     |
+| `notices/`      | “Answer ready” and “Needs your answer”: `card.rs` is one card, `window.rs` shows them over     |
+|                 | other programs                                                         |
 | `details.rs`    | Panel with the environment, changed files and processes                |
-| `preview/`      | Panel with changes, a file or a process                                |
+| `preview/`      | Panel with changes, a file or a process; `tabs.rs` switches between them |
 | `search/`       | Session search; `matching.rs` ranks the results                        |
 | `settings/`     | One file per page; `providers/` has its own list and detail screens    |
 | `output.rs`     | Diffs and terminal text, used by `conversation` and `preview`          |
+
+Dialogs over the beach look like frosted glass. egui can't blur what is behind a pane, so the beach does it: `Look::hush`
+makes it softer and darker as a dialog opens, and the pane is only translucent.
 
 Each view has a `show` function that takes a `ViewContext`: the store, the UI state, the time and
 the list of actions.
 
 ### `ui`
 
-`theme/` (colours for the dark and light themes, fonts), `icons.rs`, `widgets/` (buttons, inputs, menus, shimmering placeholders), `text/` (inline Markdown,
-syntax highlighting), `drawer.rs` (side panels that slide and resize), `motion.rs` (open and close timing) and
+`theme/` (colours for the dark and light themes, fonts), `icons.rs`, `widgets/` (buttons, inputs, menus, shimmering placeholders), `text/` (Markdown,
+syntax highlighting), `drawer.rs` (side panels that slide and resize), `floating_card.rs` (the detached cards the side panels are drawn on), `motion.rs` (open and close timing) and
 `frame_pacing.rs` (how often to redraw).
 
 ### `mascot`
@@ -145,24 +422,34 @@ MascotState  ──▶  Act  ──▶  Pose  ──▶  Scene  ──▶  pixel
 
 | Module           | What it does                                                               |
 | ---------------- | -------------------------------------------------------------------------- |
-| `state.rs`       | What Ferris is doing: idle, thinking, working, offline…                    |
+| `state.rs`       | What Ferris is doing: idle, thinking, working, offline, announcing…        |
 | `animation/`     | `acts/` has four acts for each state; `playbill.rs` picks the next one, `actor.rs` plays it, `blend.rs` smooths the change, `pose.rs` describes a body position |
 | `model/`         | Turns a `Pose` into parts: `rig.rs` (body), `props/` (laptop, mug, wrench…), `mesh.rs`, `material.rs`, `camera.rs` |
 | `render/`        | Draws the parts with `shader.wgsl`; `effects/` paints sparks, notes and confetti |
 | `widget.rs`      | The egui widget the views use                                              |
 | `pathfinding.rs` | The way around obstacles when he walks home                                |
-| `desktop_pet/`   | Ferris on the desktop, while the window is hidden in the tray              |
+| `desktop_pet/`   | Ferris on the desktop, while the window is hidden in the tray; `bubble.rs` is what he says |
 
 ### `platform`
 
 `mod.rs` is the interface the rest of the app calls. `windows.rs` implements it and is the only file
 with `unsafe` code; `unsupported.rs` is the fallback for other systems. `tray.rs`,
-`single_instance.rs`, `overlay.rs` and `app_icon.rs` do what their names say.
+`single_instance.rs`, `service_process.rs`, `overlay.rs` and `app_icon.rs` do what their names say.
 
 ## How to…
 
 **Add something the user can do.** Add a variant to `Action` in `state/action.rs`, run it in
 `app/actions.rs`, and push it from a view with `cx.act(...)`.
+
+**Show something that isn't built yet.** Never leave a button that does nothing. Push `Action::NotYet("its name")`: it opens
+the “Not implemented yet” dialog, with the crabs at work. Take it out when the real thing is there.
+
+**Add a tool for the agent.** Write `tools/<name>.rs` with a `NAME`, a `spec` and what it does, then add it to `specs`, to
+`Action`, `Look` or `Change`, and to `Action::read` in `tools/mod.rs`. If it touches a path, take it from the `Scene`: by
+then the boundary was checked. If it changes something, leave it out of `specs` in plan mode. Keep the description short, because it is sent with every request.
+
+**Add a `/` command to the app.** Add it to `AppCommand` in `state/commands.rs` and say in `app/commands.rs` which `Action`
+it stands for.
 
 **Add a settings page.** Add it to `SettingsPage` in `state/settings.rs`, write
 `views/settings/<page>.rs` with a `show` function, and connect it in `views/settings/mod.rs`.
@@ -174,9 +461,13 @@ The beach has its own table at the top of `beach.wgsl`.
 **Add a menu.** Draw a button, pass its `Response` to `widgets::dropdown`, and fill it with
 `widgets::MenuRow`s.
 
-**Replace the sample data.** Write a module next to `mock/` in the service with the same `run` function: it
-gets `Input`s and answers through the `Sender` of each app. Start it in `server::serve`. The app doesn't
-change.
+**Add a provider.** If its API looks like Groq's, add it to `KNOWN` in `providers/catalog.rs`, with a new
+`ProviderKind` in `crates/common/src/providers/model.rs`. For another kind of API, write a module next to
+`provider/chat_completions/` and add it to `Api`. The settings page and the model picker follow.
+Say which of its models think (`Thinking`), and how to turn it on and off.
+
+**Try the app without a key.** Point Ollama's address in Settings → Providers at any server with the
+same kind of API; `FakeModel` in `crates/agent/src/fake/` is one.
 
 **Remember another setting.** If it is in `Prefs`, it is already saved. Otherwise add it to `Saved` in
 `state/saved.rs`, in both `of` and `restore`.
@@ -185,7 +476,7 @@ change.
 act to `Act`, `length`, `at` and `for_state` in `acts/mod.rs`. Each state has exactly `PER_STATE` acts.
 
 **Add an object for Ferris to hold.** Add it to `PropKind` in `mascot/animation/pose.rs`, build it in
-`mascot/model/props/catalog.rs`, and connect it in `props/mod.rs`.
+`mascot/model/props/catalog.rs` (or `festive.rs`, for the announcements), and connect it in `props/mod.rs`.
 
 **Support another system.** Write a file next to `platform/windows.rs` with the same functions, and
 select it in `platform/mod.rs`.
@@ -196,4 +487,4 @@ select it in `platform/mod.rs`.
 - `mod.rs` holds the entry point of a module. Helpers go in files next to it.
 - Items are private by default, `pub(super)` when a neighbour needs them.
 - Imports come in four groups: `std`, external crates, `common`, `crate`.
-- Tests sit at the end of the file they test.
+- Tests sit at the end of the file they test, or in `tests.rs` next to it when there are many.
