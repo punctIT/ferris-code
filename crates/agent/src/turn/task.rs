@@ -1,4 +1,9 @@
+use std::sync::Arc;
+
+use common::Sight;
+
 use crate::context::{Budget, Window};
+use crate::pictures::Album;
 use crate::provider::{ChatMessage, Endpoint, Question, Thought, ToolSpec};
 use crate::tools::Toolbox;
 
@@ -10,6 +15,7 @@ pub struct Model {
     pub tokens_per_minute: Option<u64>,
     pub longest_answer: Option<u32>,
     pub thought: Option<Thought>,
+    pub sight: Sight,
 }
 
 impl Model {
@@ -23,6 +29,7 @@ pub struct Task {
     pub model: Model,
     pub history: Vec<ChatMessage>,
     pub tools: Option<Toolbox>,
+    pub album: Arc<Album>,
 }
 
 impl Task {
@@ -30,6 +37,7 @@ impl Task {
         &'a self,
         window: &'a Window,
         tools: &'a [ToolSpec],
+        sees: bool,
     ) -> Question<'a> {
         Question {
             model: &self.model.name,
@@ -37,6 +45,7 @@ impl Task {
             tools,
             longest_answer: self.model.longest_answer,
             thought: self.model.thought,
+            album: sees.then_some(&*self.album),
         }
     }
 }

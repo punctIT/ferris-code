@@ -35,14 +35,14 @@ command = "cargo"
 args = ["build", "-p", "service"]
 
 [tasks.build-gui]
-description = "Build only rust-code-gui."
+description = "Build only ferris-code-gui."
 command = "cargo"
-args = ["build", "-p", "rust-code-gui"]
+args = ["build", "-p", "ferris-code-gui"]
 
 [tasks.build-cui]
-description = "Build only rust-code-cui."
+description = "Build only ferris-code-cui."
 command = "cargo"
-args = ["build", "-p", "rust-code-cui"]
+args = ["build", "-p", "ferris-code-cui"]
 
 [tasks.run-service]
 description = "Run only the service, with its log in the terminal; the app uses it if it is already there."
@@ -52,12 +52,12 @@ args = ["run", "-p", "service"]
 [tasks.run-gui]
 description = "Run the desktop app, which starts the service by itself."
 command = "cargo"
-args = ["run", "-p", "rust-code-gui"]
+args = ["run", "-p", "ferris-code-gui"]
 
 [tasks.run-cui]
 description = "Run the terminal app."
 command = "cargo"
-args = ["run", "-p", "rust-code-cui"]
+args = ["run", "-p", "ferris-code-cui"]
 
 [tasks.fmt]
 description = "Format all the code."

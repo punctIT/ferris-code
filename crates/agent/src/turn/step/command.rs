@@ -1,19 +1,50 @@
+use std::io;
 use std::time::Duration;
 
 use common::{ProcessStatus, ToolKind, ToolOutput, ToolStatus};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
-use crate::commands::Running;
+use crate::project::commands::{Reach, Running, lock_is_ready};
+use crate::project::workspace::plain;
 use crate::tools::{CheckCommand, Report, RunCommand, in_one_line};
 use crate::turn::Host;
 use crate::turn::step::card::{Card, Yes};
 use crate::turn::step::{Desk, Done, apart};
-use crate::workspace::plain;
 
 const MOST_LINES: usize = 200;
 const BETWEEN_NEWS: Duration = Duration::from_millis(200);
 const FIRST_LOOK: Duration = Duration::from_secs(2);
 const TIME_TO_STOP: Duration = Duration::from_secs(5);
+
+const FIRST_TIME: &str = "Getting this folder ready, so commands can't write outside it. It takes a while only the first time.";
+const KEPT_OUT: &str = "\n[It couldn't write outside the project or in .git. If it needs that, run it again with outside.]";
+const SIGNS: [&str; 9] = [
+    "denied",
+    "eacces",
+    "eperm",
+    "errno 13",
+    "os error 5",
+    "unauthorizedaccess",
+    "win32 error 5",
+    "winerror 5",
+    "not permitted",
+];
+
+fn was_kept_out(output: &str) -> bool {
+    let output = output.to_lowercase();
+    SIGNS.iter().any(|sign| output.contains(sign))
+}
+
+fn cant_start(err: &io::Error, reach: Reach) -> String {
+    match reach {
+        Reach::Project => {
+            format!(
+                "The command can't be kept in the project folder: {err}. Run it again with outside."
+            )
+        }
+        Reach::Everything => format!("The command can't be started: {err}."),
+    }
+}
 
 struct Held(Option<Running>);
 
@@ -35,10 +66,18 @@ impl<H: Host> Desk<'_, H> {
     pub(super) async fn run(&self, wanted: RunCommand) -> Done {
         let kit = &self.tools.kit;
         let mut card = Card::new(ToolKind::Command, wanted.in_one_line(), self.host);
-        let verdict = kit.permissions.run(&wanted.command);
+        let locked = kit.permissions.locks_commands() && !wanted.outside;
+        let reach = if locked {
+            Reach::Project
+        } else {
+            Reach::Everything
+        };
+        let verdict = kit.permissions.run(&wanted.command, locked);
         let command = wanted.command.clone();
         match card.agree(verdict, command.clone(), ToolOutput::None).await {
-            Ok(Yes::InSession | Yes::Always) => kit.permissions.always_allow(&command),
+            Ok(Yes::InSession | Yes::Always) => {
+                kit.permissions.always_allow(&command, locked);
+            }
             Ok(Yes::ByRule | Yes::Once) => {}
             Err(done) => return done,
         }
@@ -48,9 +87,12 @@ impl<H: Host> Desk<'_, H> {
         }
         card.show(ToolStatus::Running);
         let folder = plain(self.tools.boundary.root());
+        if locked && !lock_is_ready(&folder) {
+            card.show_output(ToolOutput::Terminal(vec![FIRST_TIME.into()]));
+        }
         let started = apart(move || {
-            let running = Running::start(&command, &folder);
-            let running = running.map_err(|err| format!("The command can't be started: {err}."))?;
+            let running = Running::start(&command, &folder, reach);
+            let running = running.map_err(|err| cant_start(&err, reach))?;
             Ok(Held(Some(running)))
         });
         let held = match started.await {
@@ -74,11 +116,16 @@ impl<H: Host> Desk<'_, H> {
                 content: format!("It runs in the background as process {}.\n{wrote}", id.0),
                 failed: false,
                 note: Some("In the background".into()),
+                pictures: Vec::new(),
                 output: ToolOutput::Terminal(running.last_lines(MOST_LINES)),
             });
         }
         if in_time {
-            return card.finish(self.report_on(&running));
+            let mut report = self.report_on(&running);
+            if locked && report.failed && was_kept_out(&report.content) {
+                report.content.push_str(KEPT_OUT);
+            }
+            return card.finish(report);
         }
         running.stop();
         let _ = timeout(TIME_TO_STOP, running.ended()).await;
@@ -139,6 +186,7 @@ impl<H: Host> Desk<'_, H> {
             content: format!("{how}\n{}", self.output_of(running)),
             failed: running.status() != ProcessStatus::Exited(0),
             note,
+            pictures: Vec::new(),
             output: ToolOutput::Terminal(running.last_lines(MOST_LINES)),
         }
     }

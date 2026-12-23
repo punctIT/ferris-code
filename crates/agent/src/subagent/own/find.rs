@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use common::Origin;
+use common::{Effort, Origin};
 
-use crate::markdown::{FrontMatter, Shelf, first_bytes, is_name};
+use crate::prompts::markdown::{FrontMatter, Shelf, first_bytes, is_name};
 use crate::subagent::own::OwnAgent;
 use crate::tools::Allowed;
 
@@ -31,6 +31,7 @@ fn agent((file, text): (PathBuf, String), origin: Origin) -> Option<OwnAgent> {
         description: first_bytes(&description, LONGEST_DESCRIPTION).to_owned(),
         allowed: allowed(&head),
         model: model.filter(|model| model != MODEL_OF_THE_CONVERSATION),
+        effort: head.text("effort").and_then(|name| Effort::named(&name)),
         origin,
         file,
         instructions: body.trim().to_owned(),

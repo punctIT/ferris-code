@@ -1,3 +1,5 @@
+use common::Picture;
+
 use crate::context::{Window, typed};
 use crate::provider::ChatMessage;
 use crate::tools::Toolbox;
@@ -10,6 +12,7 @@ const MEANWHILE: &str =
 pub struct Words {
     pub turn: u64,
     pub text: String,
+    pub pictures: Vec<Picture>,
 }
 
 pub(super) async fn listen(task: &Task, window: &mut Window, host: &impl Host) -> bool {
@@ -21,6 +24,7 @@ pub(super) async fn listen(task: &Task, window: &mut Window, host: &impl Host) -
         });
         let whole = whole.unwrap_or(words.text);
         let message = ChatMessage::user(format!("{MEANWHILE}\n\n{whole}"));
+        let message = message.with_pictures(words.pictures);
         window.push(message.clone());
         host.report(Progress::Completed(message));
         heard = true;

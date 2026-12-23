@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::SessionId;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FolderInfo {
     pub path: String,
@@ -12,6 +14,16 @@ pub enum FolderAccess {
     Trusted,
     Untrusted,
     Missing,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceInfo {
+    pub folder: String,
+    pub access: FolderAccess,
+    pub is_listed: bool,
+    pub branch: Option<String>,
+    pub used: Option<u64>,
+    pub sessions: Vec<SessionId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::markdown::catalog;
 use crate::mcp::tool::ServedTool;
+use crate::prompts::markdown::catalog;
 
 const MOST_FOUND: usize = 8;
 const IN_THE_NAME: usize = 3;

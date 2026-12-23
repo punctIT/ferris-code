@@ -11,7 +11,7 @@ fn place(path: &str, inside: bool) -> Place {
 fn in_mode(mode: PermissionMode) -> Permissions {
     let permissions = Permissions::default();
     permissions.set_mode(mode);
-    permissions.always_allow("cargo test");
+    permissions.always_allow("cargo test", false);
     permissions
 }
 
@@ -44,7 +44,7 @@ fn every_mode_decides_for_every_tool() {
         assert_eq!(places.each_ref().map(|p| permissions.change(p)), changes);
         let reads = [Verdict::Fine, ask(outside), ask(secrets)];
         assert_eq!(places.each_ref().map(|p| permissions.read(p)), reads);
-        let run = ["cargo build", "cargo test"].map(|c| permissions.run(c));
+        let run = ["cargo build", "cargo test"].map(|c| permissions.run(c, false));
         assert_eq!(run, commands);
         for path in ["/app/.git/config", "/app/sub/.GIT/hooks/x", "/app/.git./a"] {
             assert_eq!(permissions.change(&place(path, true)), git);
@@ -56,11 +56,25 @@ fn every_mode_decides_for_every_tool() {
 fn only_the_same_command_is_always_allowed() {
     let permissions = in_mode(AskBeforeEdits);
     for other in ["cargo test && rm -rf x", "cargo  test", "cargo test "] {
-        assert_eq!(permissions.run(other), Verdict::Ask(Concern::RunsCommand));
+        assert_eq!(
+            permissions.run(other, false),
+            Verdict::Ask(Concern::RunsCommand)
+        );
     }
     permissions.set_commands(BTreeSet::new());
-    let again = permissions.run("cargo test");
+    let again = permissions.run("cargo test", false);
     assert_eq!(again, Verdict::Ask(Concern::RunsCommand));
+}
+
+#[test]
+fn a_yes_to_a_locked_command_is_no_yes_to_a_free_one() {
+    let permissions = in_mode(AskBeforeEdits);
+    assert_eq!(permissions.run("cargo test", true), Verdict::Fine);
+    let build = |locked| permissions.run("cargo build", locked);
+    assert_eq!(build(true), Verdict::Ask(Concern::RunsLocked));
+    permissions.always_allow("cargo build", true);
+    assert_eq!(build(true), Verdict::Fine);
+    assert_eq!(build(false), Verdict::Ask(Concern::RunsCommand));
 }
 
 #[test]
@@ -117,4 +131,17 @@ fn a_site_asks_until_it_is_always_allowed() {
         assert_eq!(visit(other), site);
     }
     assert_eq!(visit("http://localhost:3001/"), nearby);
+}
+
+#[test]
+fn a_page_read_without_the_user_is_not_yet_seen_as_the_user_sees_it() {
+    let permissions = in_mode(Plan);
+    let mail = Address::read("https://mail.example.com/inbox").unwrap();
+    let news = Address::read("https://news.example.com/").unwrap();
+    permissions.always_allow_site(&mail);
+    assert_eq!(permissions.see(&mail), Verdict::Ask(Concern::SeesPage));
+    permissions.allow_seeing(&news);
+    assert_eq!(permissions.see(&news), Verdict::Fine);
+    assert_eq!(permissions.see(&mail), Verdict::Ask(Concern::SeesPage));
+    assert_eq!(permissions.visit(&news), Verdict::Ask(Concern::OpensSite));
 }

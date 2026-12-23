@@ -1,6 +1,7 @@
 mod budget;
 mod instructions;
 pub(crate) mod notes;
+mod size;
 pub mod typed;
 mod window;
 

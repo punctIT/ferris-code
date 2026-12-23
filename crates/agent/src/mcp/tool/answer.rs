@@ -1,13 +1,16 @@
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 
 const NEEDS_MORE: &str =
-    "This tool asks for something in the middle of its work, and rust-code can't give that yet.";
+    "This tool asks for something in the middle of its work, and ferris-code can't give that yet.";
 const NOTHING: &str = "[It answered with nothing]";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub text: String,
     pub failed: bool,
+    pub pictures: Vec<Vec<u8>>,
 }
 
 impl Answer {
@@ -16,21 +19,30 @@ impl Answer {
             return Self {
                 text: NEEDS_MORE.into(),
                 failed: true,
+                pictures: Vec::new(),
             };
         }
-        let parts = result["content"].as_array().into_iter().flatten();
-        let parts: Vec<String> = parts.filter_map(part).collect();
+        let parts = || result["content"].as_array().into_iter().flatten();
+        let pictures: Vec<Vec<u8>> = parts().filter_map(picture).collect();
+        let parts: Vec<String> = parts().filter_map(part).collect();
         let structured = &result["structuredContent"];
         let text = match (parts.is_empty(), structured.is_null()) {
             (false, _) => parts.join("\n"),
             (true, false) => structured.to_string(),
-            (true, true) => NOTHING.into(),
+            (true, true) if pictures.is_empty() => NOTHING.into(),
+            (true, true) => String::new(),
         };
         Self {
             text,
             failed: result["isError"] == true,
+            pictures,
         }
     }
+}
+
+fn picture(part: &Value) -> Option<Vec<u8>> {
+    let data = part["data"].as_str().filter(|_| part["type"] == "image")?;
+    STANDARD.decode(data).ok()
 }
 
 fn part(part: &Value) -> Option<String> {
@@ -38,7 +50,6 @@ fn part(part: &Value) -> Option<String> {
     let kind = part["mimeType"].as_str().unwrap_or("unknown kind");
     match part["type"].as_str()? {
         "text" => text(&part["text"]),
-        "image" => Some(format!("[An image ({kind}) that can't be shown here]")),
         "audio" => Some(format!("[A sound ({kind}) that can't be played here]")),
         "resource_link" => {
             let name = part["title"].as_str().or(part["name"].as_str());
@@ -72,9 +83,10 @@ mod tests {
             ],
             "structuredContent": { "count": 2 },
         }));
-        let expected = "Two issues\n[An image (image/png) that can't be shown here]\n\
+        let expected = "Two issues\n\
             a.txt: file:///a.txt\nb\n[file:///c.bin isn't text]";
         assert_eq!((answer.text.as_str(), answer.failed), (expected, false));
+        assert_eq!(answer.pictures, [[0, 0, 0]]);
     }
 
     #[test]

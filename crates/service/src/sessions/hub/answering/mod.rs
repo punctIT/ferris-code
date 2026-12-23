@@ -1,31 +1,32 @@
-mod asks;
-mod blocks;
+mod asking;
+mod content;
 mod ending;
 mod helpers;
-mod preparation;
-mod progress;
-mod waiting;
+mod starting;
 mod work;
 
 use std::sync::Arc;
 
 use agent::provider::ChatMessage;
 use agent::turn::Task;
-use common::{Activity, Block, HowToAnswer, MessageId, Role, ServerEvent, SessionId};
+use common::{Activity, Block, HowToAnswer, MessageId, Notice, Role, ServerEvent, SessionId};
 use tokio::sync::Notify;
 
 use crate::providers::Chosen;
 use crate::server::ClientId;
 use crate::sessions::archive::Record;
 use crate::sessions::hub::Hub;
-use crate::sessions::hub::answering::preparation::Preparation;
+use crate::sessions::hub::answering::starting::preparation::Preparation;
 use crate::sessions::hub::answering::work::{Desk, work};
 use crate::sessions::hub::publishing::To;
-use crate::sessions::session::{Run, Session, Waiting};
+use crate::sessions::session::{Run, Session};
 use crate::sessions::wording;
 
+pub use content::pictures::Asked;
 pub use ending::Ending;
 pub use work::Hired;
+
+const MODELS_IN_CATALOG: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
@@ -41,33 +42,38 @@ struct Begun {
 }
 
 impl Hub {
-    pub(super) fn prompt(&mut self, app: ClientId, id: SessionId, text: &str, how: &HowToAnswer) {
-        let text = text.trim();
-        if text.is_empty() || self.is_helper(id) || !self.load(app, id) {
+    pub(super) fn prompt(&mut self, app: ClientId, id: SessionId, asked: Asked, how: &HowToAnswer) {
+        if asked.is_empty() || self.is_helper(id) || !self.load(app, id) {
             return;
         }
+        self.now_answers(app, id, how);
         let others_wait = self.session(id).is_some_and(|s| !s.waiting.is_empty());
         if self.is_running(id) || others_wait {
-            self.wait_in_line(id, text, how);
+            self.wait_in_line(id, asked, how);
         } else {
-            self.answer(id, text, how);
+            self.answer(id, asked, how);
         }
         if !self.is_running(id) {
             self.answer_the_first_in_line(id);
         }
     }
 
-    fn answer_the_first_in_line(&mut self, id: SessionId) -> bool {
-        let first = self.first_in_line(id);
-        if let Some(Waiting { message, how }) = &first {
-            self.answer(id, &message.text, how);
-        }
-        first.is_some()
+    fn now_answers(&mut self, app: ClientId, id: SessionId, how: &HowToAnswer) {
+        let choice = how.choice.clone();
+        self.change(To::Only(app), id, |summary| summary.choice = Some(choice));
     }
 
-    fn answer(&mut self, id: SessionId, text: &str, how: &HowToAnswer) {
-        let history = vec![ChatMessage::user(text)];
-        let blocks = vec![Block::Text(text.to_owned())];
+    fn answer_the_first_in_line(&mut self, id: SessionId) -> bool {
+        let first = self.first_in_line(id);
+        let waited = first.is_some();
+        if let Some(waiting) = first {
+            self.answer(id, waiting.message.into(), &waiting.how);
+        }
+        waited
+    }
+
+    fn answer(&mut self, id: SessionId, asked: Asked, how: &HowToAnswer) {
+        let (blocks, history) = (asked.blocks(), vec![asked.message()]);
         if let Some(message) = self.add_message(id, Role::User, blocks, history) {
             self.save_message(id, message);
         }
@@ -79,6 +85,7 @@ impl Hub {
         if !self.may_begin(app, id) {
             return;
         }
+        self.now_answers(app, id, how);
         let session = self.session_mut(id);
         let Some(session) = session.filter(|s| s.has_more_than_a_summary()) else {
             return;
@@ -116,7 +123,11 @@ impl Hub {
             .is_some_and(Session::has_more_than_a_summary)
         {
             "There is nothing to summarize yet."
-        } else if self.providers.choose(&how.model, how.thinking).is_none() {
+        } else if self
+            .providers
+            .choose(&how.choice.model, &how.choice)
+            .is_none()
+        {
             "Choose a model first. It writes the summary."
         } else {
             self.begin(id, how, Begun::default(), Job::Summarize);
@@ -134,11 +145,30 @@ impl Hub {
     }
 
     fn begin(&mut self, id: SessionId, how: &HowToAnswer, begun: Begun, job: Job) {
-        let Some(chosen) = self.providers.choose(&how.model, how.thinking) else {
-            self.explain_no_model(id, begun.message);
+        self.learn_branch(id);
+        let Some(chosen) = self.providers.choose(&how.choice.model, &how.choice) else {
+            let why = if self.providers.default_model().is_empty() {
+                wording::no_model()
+            } else {
+                wording::other_model()
+            };
+            self.explain(id, begun.message, why);
             return;
         };
         let folder = self.folder_of(id);
+        if folder
+            .as_deref()
+            .is_some_and(|folder| self.distrusts(folder))
+        {
+            self.explain(id, begun.message, wording::not_trusted());
+            return;
+        }
+        if folder.is_some() && !chosen.uses_tools {
+            let name = self.providers.short_name(chosen.kind, &chosen.model.name);
+            let why = wording::no_tools(&name.unwrap_or(chosen.model.name));
+            self.explain(id, begun.message, why);
+            return;
+        }
         let servers = folder
             .as_deref()
             .map(|folder| self.servers_in(Some(folder)));
@@ -146,12 +176,14 @@ impl Hub {
             return;
         };
         let permissions = &session.kit.permissions;
-        permissions.set_mode(how.mode);
+        permissions.set_mode(how.choice.mode);
+        permissions.set_lock(self.lock.is_on());
         if let Some(folder) = &folder {
             permissions.set_commands(self.commands.of(folder));
             permissions.set_served(self.tools.of(folder));
             permissions.allow_sites(self.sites.of(folder));
         }
+        let room = chosen.model.budget.catalog_bytes() / MODELS_IN_CATALOG;
         let preparation = Preparation {
             summary: session.summary.clone(),
             kit: session.kit.clone(),
@@ -161,6 +193,11 @@ impl Hub {
             typed: session.typed().filter(|_| job == Job::Answer),
             talk: session.history(),
             servers,
+            engine: self.search.engine(),
+            models: folder
+                .is_some()
+                .then(|| self.providers.for_agents(room))
+                .flatten(),
         };
         let run = self.start_work(id, chosen, how, preparation, begun, job);
         if let Some(session) = self.session_mut(id) {
@@ -185,6 +222,7 @@ impl Hub {
             model,
             history: Vec::new(),
             tools: None,
+            album: preparation.kit.album.clone(),
         };
         let stop = Arc::new(Notify::new());
         let desk = Desk {
@@ -209,18 +247,14 @@ impl Hub {
             settled: begun.settled,
             tool: None,
             asks: Vec::new(),
+            look: None,
             task: Some(self.runtime.spawn(work).abort_handle()),
             stop,
             began: None,
         }
     }
 
-    fn explain_no_model(&mut self, id: SessionId, message: Option<MessageId>) {
-        let why = if self.providers.default_model().is_empty() {
-            wording::no_model()
-        } else {
-            wording::other_model()
-        };
+    fn explain(&mut self, id: SessionId, message: Option<MessageId>, why: Notice) {
         let why = Block::Notice(why);
         let message = match message {
             Some(message) => self.add_block_to(id, message, why).map(|_| message),

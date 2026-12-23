@@ -31,6 +31,11 @@ impl Choices {
         self.allowed.add(folder, &mark_of(whole));
     }
 
+    pub fn forget(&mut self, folder: &str) {
+        self.allowed.forget(folder);
+        self.off.forget(folder);
+    }
+
     pub fn turn_off(&mut self, folder: &str, name: &str) {
         self.off.add(folder, name);
     }

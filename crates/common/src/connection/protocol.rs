@@ -1,10 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Activity, Ask, AskId, AskReply, Block, FileView, FolderInfo, HowToAnswer, McpDraft, McpServer,
-    Message, MessageId, ModelInfo, PermissionMode, Process, ProcessId, Prompts, ProviderInfo,
-    ProviderKind, ProviderUpdate, ProviderUsage, SessionDetails, SessionId, SessionKind,
-    SessionSummary, WaitingId, WaitingMessage, Workspace,
+    Activity, Ask, AskId, AskReply, Block, BusyFor, Choice, CommandLock, DesignInfo, FileView,
+    FolderInfo, GitDone, GitState, GitWork, HowToAnswer, McpDraft, McpServer, McpSignIn, Message,
+    MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts, ProviderInfo,
+    ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine, SearchInfo, SearchUpdate,
+    SessionDetails, SessionId, SessionKind, SessionSummary, WaitingId, WaitingMessage, Workspace,
+    WorkspaceInfo,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,6 +29,7 @@ pub enum ClientRequest {
     SendPrompt {
         session: SessionId,
         text: String,
+        pictures: Vec<String>,
         how: HowToAnswer,
     },
     SendWaiting {
@@ -46,9 +49,9 @@ pub enum ClientRequest {
         how: HowToAnswer,
     },
     Interrupt(SessionId),
-    SetMode {
+    Choose {
         session: SessionId,
-        mode: PermissionMode,
+        choice: Choice,
     },
     UndoChanges {
         session: SessionId,
@@ -63,17 +66,44 @@ pub enum ClientRequest {
         session: SessionId,
         process: ProcessId,
     },
+    PageSeen {
+        session: SessionId,
+        page: Result<PageSeen, String>,
+    },
     ReadFolder(String),
     TrustFolder(String),
+    DistrustFolder(String),
+    ReadWorkspaces,
+    ReadGit(String),
+    WorkInGit {
+        folder: String,
+        work: GitWork,
+    },
     ReadPrompts(Option<String>),
     ReadFile {
         session: SessionId,
         path: String,
+        anywhere: bool,
+    },
+    SavePage {
+        session: SessionId,
+        path: String,
+        text: String,
+        version: u64,
+    },
+    ReadDesigns(SessionId),
+    PlaceDesign {
+        session: SessionId,
+        path: String,
+        at: [i32; 2],
     },
     UpdateProvider(ProviderUpdate),
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
     ReadUsage,
+    LockCommands(bool),
+    UpdateSearch(SearchUpdate),
+    ForgetSearchKey(SearchEngine),
     ReadMcpServers(Option<String>),
     SaveMcpServer {
         folder: Option<String>,
@@ -89,6 +119,11 @@ pub enum ClientRequest {
         folder: Option<String>,
         name: String,
     },
+    SignInMcpServer {
+        folder: Option<String>,
+        name: String,
+        step: McpSignIn,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -99,6 +134,8 @@ pub struct Welcome {
     pub models: Vec<ModelInfo>,
     pub default_model: String,
     pub providers: Vec<ProviderInfo>,
+    pub search: SearchInfo,
+    pub lock: CommandLock,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,6 +147,8 @@ pub enum ServerEvent {
         default_model: String,
     },
     Providers(Vec<ProviderInfo>),
+    Search(SearchInfo),
+    Lock(CommandLock),
     SessionCreated(SessionSummary),
     SessionChanged(SessionSummary),
     SessionDeleted(SessionId),
@@ -119,6 +158,7 @@ pub enum ServerEvent {
         details: SessionDetails,
         asks: Vec<Ask>,
         waiting: Vec<WaitingMessage>,
+        busy: BusyFor,
     },
     WaitingChanged {
         session: SessionId,
@@ -160,6 +200,10 @@ pub enum ServerEvent {
         session: SessionId,
         ask: AskId,
     },
+    PageWanted {
+        session: SessionId,
+        wish: PageWish,
+    },
     ActivityChanged {
         session: SessionId,
         activity: Activity,
@@ -174,19 +218,34 @@ pub enum ServerEvent {
     },
     UsageRead(Vec<ProviderUsage>),
     FolderRead(FolderInfo),
+    WorkspacesRead(Vec<WorkspaceInfo>),
+    GitRead {
+        folder: String,
+        state: Result<Option<GitState>, String>,
+    },
+    GitDone {
+        folder: String,
+        done: Result<GitDone, String>,
+    },
     PromptsRead {
         folder: Option<String>,
         prompts: Prompts,
     },
     FileRead {
         session: SessionId,
-        file: FileView,
+        path: String,
+        file: Result<FileView, NoFile>,
+    },
+    DesignsRead {
+        session: SessionId,
+        designs: Vec<DesignInfo>,
     },
     McpServers {
         folder: Option<String>,
         servers: Vec<McpServer>,
     },
     McpServerSaved(String),
+    SignInPage(String),
     McpServerRefused(String),
     Error {
         session: Option<SessionId>,

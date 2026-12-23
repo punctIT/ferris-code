@@ -1,4 +1,4 @@
-use common::Abilities;
+use common::{Abilities, Effort};
 
 use super::*;
 use crate::fake::TestFolder;
@@ -9,6 +9,7 @@ name: reviewer
 description: Looks for mistakes in a change
 tools: Read, Grep, Glob
 model: opus
+effort: xhigh
 color: red
 ---
 Look for bugs first.
@@ -33,7 +34,7 @@ fn setup(name: &str) -> (TestFolder, OwnAgents) {
     );
     file(
         "home/.agents/agents/web.md",
-        "---\ndescription: Searches the web\ntools: [WebSearch]\n---\nSearch.",
+        "---\ndescription: Searches the web\ntools: [DrawPicture]\n---\nSearch.",
     );
     let boundary = Boundary::new(&test.path().join("app")).unwrap();
     let home = test.path().join("home");
@@ -50,7 +51,9 @@ fn agents_come_from_the_project_and_from_home() {
     assert_eq!(reviewer.origin, Origin::Project);
     assert_eq!(reviewer.instructions, "Look for bugs first.");
     assert_eq!(reviewer.model.as_deref(), Some("opus"));
+    assert_eq!(reviewer.effort, Some(Effort::XHigh));
     assert_eq!(agents.named("docs-writer").unwrap().model, None);
+    assert_eq!(agents.named("docs-writer").unwrap().effort, None);
     assert!(agents.named("readme").is_none());
 }
 

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::thread;
 use std::time::Instant;
 
-use common::{FolderAccess, McpDraft, ServerEvent, SessionId};
+use common::{FolderAccess, McpDraft, McpSignIn, ServerEvent, SessionId};
 
 use crate::consent::real_name;
 use crate::mcp::Pool;
@@ -30,7 +30,7 @@ impl Hub {
         thread::spawn(move || pool.refresh(trusted));
     }
 
-    fn servers_changed(&self, then_start: Option<(Pool, Vec<String>)>) {
+    pub(super) fn servers_changed(&self, then_start: Option<(Pool, Vec<String>)>) {
         let pools: Vec<(Pool, bool)> = self
             .mcp
             .pools()
@@ -83,6 +83,28 @@ impl Hub {
 
     pub(super) fn start_server(&mut self, folder: Option<&str>, name: &str) {
         self.servers_in(folder).start(name);
+    }
+
+    pub(super) fn sign_in_server(
+        &mut self,
+        app: ClientId,
+        folder: Option<&str>,
+        name: &str,
+        step: McpSignIn,
+    ) {
+        let Some(server) = self.servers_in(folder).servers.named(name) else {
+            return;
+        };
+        match step {
+            McpSignIn::Start => {
+                let tell = self.tell.clone();
+                server.sign_in(move |page| {
+                    let _ = tell.send(News::SignInPage(app, page));
+                });
+            }
+            McpSignIn::GiveUp => server.give_up_signing_in(),
+            McpSignIn::Leave => server.sign_out(),
+        }
     }
 
     pub(super) fn publish_servers(&self, key: &Option<String>) {

@@ -56,14 +56,23 @@ fn wanted(place: Place, allowance: Allowance) -> Wanted {
     }
 }
 
-struct Scene {
-    servers: Servers,
+pub(super) struct Scene {
+    pub(super) servers: Servers,
     told: Arc<AtomicUsize>,
     runtime: Runtime,
 }
 
 impl Scene {
     fn new(folder: Option<PathBuf>, place: Place, allowance: Allowance) -> Self {
+        Self::with(Logins::default(), folder, place, allowance)
+    }
+
+    pub(super) fn with(
+        logins: Logins,
+        folder: Option<PathBuf>,
+        place: Place,
+        allowance: Allowance,
+    ) -> Self {
         let runtime = runtime();
         let told = Arc::new(AtomicUsize::new(0));
         let tell = told.clone();
@@ -71,7 +80,7 @@ impl Scene {
             tell.fetch_add(1, Ordering::SeqCst);
         };
         let provider = Provider::new().unwrap();
-        let servers = Servers::new(folder, &provider, runtime.handle().clone(), tell);
+        let servers = Servers::new(folder, &provider, logins, runtime.handle().clone(), tell);
         servers.update(vec![wanted(place, allowance)]);
         Self {
             servers,
@@ -80,29 +89,29 @@ impl Scene {
         }
     }
 
-    fn server(&self) -> Arc<Server> {
+    pub(super) fn server(&self) -> Arc<Server> {
         self.servers.all()[0].clone()
     }
 
-    fn started(&self) -> State {
+    pub(super) fn started(&self) -> State {
         let server = self.server();
         server.start();
         self.settled(|state| !matches!(state, State::Starting))
     }
 
-    fn settled(&self, wanted: impl FnMut(&State) -> bool) -> State {
+    pub(super) fn settled(&self, wanted: impl FnMut(&State) -> bool) -> State {
         let mut news = self.server().news();
         soon(&self.runtime, async {
             news.wait_for(wanted).await.unwrap().clone()
         })
     }
 
-    fn names(&self) -> Vec<String> {
+    pub(super) fn names(&self) -> Vec<String> {
         let tools = self.servers.tools();
         tools.iter().map(|tool| tool.name.clone()).collect()
     }
 
-    fn call(&self, name: &str, input: &Value) -> Result<Answer, Problem> {
+    pub(super) fn call(&self, name: &str, input: &Value) -> Result<Answer, Problem> {
         let tools = self.servers.tools();
         let tool = tools.iter().find(|tool| tool.name == name).unwrap();
         soon(&self.runtime, self.server().call(tool, input))
@@ -113,6 +122,7 @@ fn said(text: &str) -> Result<Answer, Problem> {
     Ok(Answer {
         text: text.into(),
         failed: false,
+        pictures: Vec::new(),
     })
 }
 
@@ -219,7 +229,7 @@ fn a_changed_server_takes_the_place_of_the_old_one() {
     assert!(scene.servers.all().is_empty());
 }
 
-fn at(url: String, headers: &[(&str, &str)]) -> Place {
+pub(super) fn at(url: String, headers: &[(&str, &str)]) -> Place {
     let headers = headers.iter();
     Place::Address {
         url,

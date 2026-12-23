@@ -12,6 +12,7 @@ use crate::turn::Host;
 use crate::turn::step::card::{Card, Yes};
 
 const PATIENCE: Duration = Duration::from_secs(20);
+const SIGN_IN: &str = "It needs you to sign in. You can do that in Settings, under MCP servers.";
 
 pub(super) async fn connect<H: Host>(tools: &Toolbox, history: &mut [ChatMessage], host: &H) {
     if tools.talks_to_the_user() {
@@ -26,7 +27,11 @@ pub(super) async fn connect<H: Host>(tools: &Toolbox, history: &mut [ChatMessage
 
 async fn start<H: Host>(tools: &Toolbox, host: &H) {
     let mut servers = tools.servers.all();
-    servers.retain(|server| matches!(server.state(), State::Resting | State::Starting));
+    servers.retain(|server| match server.state() {
+        State::Resting | State::Starting => true,
+        State::NeedsSignIn => server.is_signed_in(),
+        _ => false,
+    });
     for server in &servers {
         server.start();
     }
@@ -72,6 +77,7 @@ fn report(state: &State) -> Report {
         content: String::new(),
         failed: false,
         note: Some(note),
+        pictures: Vec::new(),
         output: ToolOutput::None,
     };
     match state {
@@ -81,10 +87,12 @@ fn report(state: &State) -> Report {
         }),
         State::Starting => well("Still starting".into()),
         State::Resting => Report::failed("It stopped by itself."),
+        State::NeedsSignIn | State::SigningIn => Report::failed(SIGN_IN),
         State::Failed { why, words } => {
             let mut lines = vec![why.clone()];
             lines.extend_from_slice(words);
             Report {
+                pictures: Vec::new(),
                 output: ToolOutput::Text(lines),
                 ..Report::failed(why.as_str())
             }

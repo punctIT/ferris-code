@@ -1,0 +1,276 @@
+# The agent
+
+| Module         | What it does                                                                    |
+| -------------- | ------------------------------------------------------------------------------- |
+| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `command.rs`, `serve.rs` for MCP servers. `listen.rs` reads what the user wrote meanwhile, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `guard.rs` stops a model that goes in circles |
+| `provider/apis/` | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq.rs`, `mistral/`, `deepseek/` and `open_router/` for what is different there, `responses/` for OpenAI, `claude/` for Anthropic, through its SDK, and `gemini/` for Google |
+| `provider/transport/` | `http.rs` sends and listens, `events.rs` cuts a stream into events, `endpoint.rs` has addresses and keys, `limits.rs` reads the limits in the headers |
+| `provider/failure/` | Names what can go wrong; `problem.rs` reads what a provider says when it refuses |
+| `provider/message/` | What is said to a model; `viewer.rs` decides which pictures of a conversation are sent |
+| `pictures/`    | Makes a picture small enough, keeps it with the session and turns it into what a model takes |
+| `tools/`       | What the model can do, one file for each tool, grouped by what they work with: `files/`, `commands/`, `web/`, `user/` for what it asks or shows the user, `extensions/` for skills, MCP servers and helper agents |
+| `tools/files/` | `looking/` lists, searches and reads; `changing/` edits and writes, with `matching.rs`, which finds the place of an edit that was copied a little wrong |
+| `tools/action/` | Turns a call into what it wants to do; `scene.rs` is where it happens, `report.rs` what comes back |
+| `tools/toolbox/` | The set of tools an agent gets: `kit.rs` holds what the tools of a session share, `role.rs` says who may use which, `allowed.rs` keeps an agent to some of them |
+| `subagent/`    | Agents sent by the main one: `own/` finds the ones the user wrote, `crew.rs` knows all of them and writes their instructions, `dispatch.rs` runs them, `report.rs` writes what the main agent reads |
+| `project/files/` | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal.rs` can undo it |
+| `project/documents/` | Reads a Word document into the same pieces as Markdown (`common::Piece`): `package.rs` opens the file, `word/` reads what is in it, `text.rs` writes it for the model |
+| `project/commands/` | Running commands: `shell.rs` picks the shell, `family.rs` holds everything a command started, `transcript.rs` keeps what it printed, `running.rs` is one command, `lock/` keeps it from writing outside the project |
+| `project/workspace/` | `boundary.rs` decides what is inside the folder, `secrets.rs` which files may hold secrets |
+| `mcp/`         | MCP servers: `definition/` reads `.mcp.json`, `line/` carries messages to a program or an address, `connection.rs` greets the server and asks for its tools, `tool/` makes them look like ours, `servers/` starts them, watches them and says how they are, `login/` signs in to those that ask for it |
+| `web/address/` | What is an address and which site it belongs to; `network.rs` keeps public names out of private networks |
+| `web/reading/` | `visit.rs` opens a page and follows it when it moved, `html/` turns it into text, `page.rs` splits that into lines, `shelf.rs` keeps the last pages of an answer |
+| `web/`         | `panel.rs` remembers what can be pressed on the page in the panel, `search/` asks a search engine |
+| `permission/`  | The mode, what the user already agreed to, and what still needs a question        |
+| `prompts/skills/` | Finds skills, fills in their arguments, writes the list the model sees           |
+| `prompts/rules/` | Reads `AGENTS.md` and the other rule files                                       |
+| `prompts/markdown/` | What skills, agents and rules share: front matter, reading files from the project or from home (`shelf.rs`), the lists the model sees (`catalog.rs`), cutting a text that is too long |
+| `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window/` leaves out what doesn't, `typed.rs` completes what the user wrote, `size.rs` guesses how many tokens something takes, `notes.rs` asks for a summary and reads it |
+| `fake/`        | A small web server that plays the model in tests, and a pretended MCP server, behind the `fake-model` feature |
+
+It knows nothing about windows, pipes or sessions: `turn::run` gets a `Task` and talks to a `Host`, which hears
+the `Progress` and answers questions.
+
+```text
+          ┌──────────────── the model answers ────────────────┐
+question ─┤                                                   ├─ no tools asked for ─▶ done
+          └─ a result for each tool ◀─ step::take ◀─ tools ───┘
+```
+
+| When                         | What `turn::run` does                                                |
+| ---------------------------- | -------------------------------------------------------------------- |
+| Nobody answers               | Says `Offline` and keeps trying until it works or the user stops it   |
+| The answer breaks off        | Starts it over, twice at most                                        |
+| The minute's limit is used up | Says how long, waits, and goes on. Longer waits, like the daily limit, end the turn |
+| The message is too large     | Sends a quarter less, three times at most                             |
+| The conversation doesn't fit | Has the older part summarized first, then goes on                    |
+| The key is rejected          | Ends the turn at once                                                |
+
+The fixed part of a request always comes first and never changes, because providers don't count what they
+have already seen. An API key is only sent over `https`, or to this computer.
+
+**It can't run forever.** A turn ends after 150 steps, when the last one, two or three steps came for the third time in the same order, or after four answers
+in a row whose calls make no sense. The model hears what was wrong with a bad call, so it can correct itself. An answer without a single
+word is asked for once more before the turn ends.
+
+**Few steps.** Every step sends the conversation again, so the cheapest one is the one that isn't needed:
+
+- The instructions ask the model to name everything it needs in one step, and to go on until all of it is done.
+- The first message of a session carries the date and what is directly in the project folder (`at_a_glance`), so nobody has to list it first. It
+  stays in that message and isn't written again later, so what comes before the newest question never changes.
+- `search` names a file once, above its lines, and shows the lines around a match when the model asks for them with `around`.
+- A change that is refused because the file wasn't read, or changed meanwhile, comes back with what the file holds now, up to 8,000 bytes,
+  if the model may read it without a question.
+- When the text of an edit isn't in the file, the model sees the closest place with its line numbers.
+
+**The boundary.** Every path from the model goes through `Boundary::locate`. It resolves links, `..` and different ways
+to write the same path before it compares, also for files that don't exist yet. `Permissions` then says whether
+the user has to agree. The answer comes back through `Host::ask`; a no reaches the model together with the reason.
+Files that may hold secrets are asked for one by one, and `search` skips them and says so.
+
+**Permissions.** `Permissions` gives a `Verdict`, and checks in this order:
+
+1. Writing in `.git` is never allowed.
+2. In plan mode nothing is changed or run. The tools that do it aren't even offered to the model; `propose_plan` is there
+   instead.
+3. Outside the folder, ask.
+4. A file that may hold secrets, ask, even inside the folder and in every mode.
+5. A tool of an MCP server: ask, unless the user always allows that tool here. In plan mode only those that say they just
+   look are offered.
+6. A command the user always allows, go on. Only exactly the same text counts, so allowing `npm test` doesn't allow
+   `npm test && something else`.
+7. Otherwise the mode decides: edits are asked for or accepted, commands are always asked for.
+
+The mode is shared with the running turn, so a change counts from the next step.
+
+**Plans.** `propose_plan` shows the plan and asks through `Host::ask`, like any other permission. In the app `Applied::PlanProposed`
+opens it in the preview; a newer plan takes the tab of the one before. A yes carries the mode to
+work in (`AskAbout::mode_after`), which the agent, the service and the app all take from the same place. The next step then
+has the tools that change things. A no with words goes back to the model, which changes the plan; a no without words makes it
+ask what should be different.
+
+**Helpers.** `spawn_agent` sends an `Errand`. `Dispatch::send` asks the `Host` for a `Helper`, another `Host` with its own place
+to report to, and runs a turn for it with a fresh conversation: only the brief and the task. Its last words are the result of
+the call. Calls that come one after another run together, up to `Patience::agents_at_once`: one for each 30,000 tokens a minute
+that the provider allows, four at most, and one when it doesn't say. Those that may change files wait for each other. A helper
+has the same permissions and journal as its lead, but its own `Seen`, so it reads a file before it changes it. It can't send
+agents, ask questions of its own or keep a list, and a turn sends 12 at most. An *explore* helper has only the tools that look,
+and `Toolbox::read` refuses the others even if the model asks for them.
+
+**Changing files.** `edit_file` needs a file that the model has read and that hasn't changed since; `Seen` compares
+fingerprints, so work done meanwhile in an editor is never overwritten. The old text has to be there exactly once. When it isn't there
+letter by letter, `matching.rs` looks for the same lines without the line numbers somebody copied, spaces at the end, typographic quotes, or a different
+distance from the left, and moves the new text by as much. Only a single such place counts. `Change::prepare` works out the new text and the
+difference for the card, and `apply` checks again before it writes. `Journal` first saves the file as it was. Undo puts
+each file back as it was at a question of the user, and leaves alone every file that is no longer what the agent wrote.
+
+**Running commands.** A command gets one pipe for everything it prints, and nothing to read. The model sees the end and
+the beginning of a long output, with the middle left out. A command that takes too long is stopped; one that runs in the
+background is a `Process`, which `check_command` can read, wait for or stop.
+
+**Commands stay in the project.** On Windows `project/commands/lock/` starts a command with a copy of the user's token that is
+`WRITE_RESTRICTED`: Windows then allows a write only where a mark of ours is on the list of the folder. The mark is a SID that no
+account has, one for each project, and `folder.rs` puts it on the project and on a temporary folder. `.git` gets an entry that says no, and
+is held open meanwhile, so it can't be renamed away. The model asks for `outside` when a command needs more, and that is another
+question (`RunsCommand` instead of `RunsLocked`); a yes for ever to one never counts for the other. What the lock doesn't do:
+
+- it doesn't limit reading or the network, because a restricted token can't;
+- it doesn't stop deleting outside the project, because for Windows deleting is a right of its own, not a write;
+- the programs of Git Bash don't start, because they want to write to something they share.
+
+So the card says exactly that, and nothing calls it a sandbox. On other systems `lock/elsewhere.rs` says that there is none.
+
+**What fits.** `Budget` takes the smaller of the context window and the limit per minute. Results of tools, rules and the
+lists of skills and agents each get a share of it. A result that comes again word for word is sent once, and a short line stands in its other places. When a conversation doesn't fit, `window/` first forgets old results of
+tools, then leaves out the oldest questions together with everything that belongs to them, so a call never loses its
+result. If the newest step alone is too much, its pictures go first and then its longest results are cut in the middle, so a request always fits
+unless the question itself is too long.
+
+`size.rs` guesses the tokens from the letters; digits and letters with accents count more. After each answer `Window::learn` compares the guess with
+what the provider counted and corrects the next ones. A picture costs what `Abilities::a_picture` says for that model, because providers differ a lot:
+the same one is about 800 tokens in one place and 2,048 at Groq. A budget under 16,000 tokens is *tight*: then `check_command` is offered only while a
+command runs in the background, `use_page` only after a look at the page, and older looks are left out at once.
+
+**Summaries.** Before anything is left out, `Window::parting` splits the conversation: the older part, and what must stay as
+it is, namely the current question and the last step. If the older part is worth a request, `summarize` has the model write
+notes about it, and `Window::replace` puts them in its place as `ChatMessage::Summary`. When that fails, or the notes run wild, the turn goes on
+with what fits, and doesn't try again. The host hears about the summary only after the next answer came, so a model that can't go on never replaces the
+conversation with its notes.
+
+**Models without tools.** `Abilities` knows some of them by name; the others are found out when they answer with `Failure::NoTools`, and `SavedModel::refuses_tools`
+remembers it. They can be chosen only in chats, and an answer in a project doesn't start with one. The session file keeps every message; when it is opened, the model gets only what
+comes from the last summary on. `/compact` runs the same thing, with `turn::compact`, without a question.
+
+**Thinking.** The list of models says for each one if it thinks, `Never`, `Optional` (it can be turned off) or `Always`, and which levels
+of effort it knows (`RemoteModel::efforts`). `Choice` holds what the user wants, a switch and an `Effort`, and comes with every message
+(`HowToAnswer`). `Choice::effort_of`, in `common/src/providers/effort.rs`, finds the closest level the model has, so the app shows exactly what is sent.
+`providers/mod.rs` of the service turns it into `Question::thought`: `Off`, `At` a level, `Usual`, or nothing, and then the
+model does what it does by itself. An agent from a file can have its own `effort`; the others take the one of the conversation. Each API is told in its own way, in its own module. Only Claude and Gemini say which models
+can think; for the others it is worked out from the name, and so are most levels, in `groq.rs`, `responses/models.rs` and
+`chat_completions/thoughts.rs`. Mistral, DeepSeek and OpenRouter say it in their lists. A new model that isn't known there is `Never`, except at OpenAI, where it is `Always`. Some servers put the thoughts in the answer, between `<think>` marks, so `thoughts.rs` takes them out.
+
+**What it thinks.** Whatever the shape, thoughts are heard apart from the answer, as `Heard::Thought`: `Delta::thoughts` knows the fields the different servers use,
+`thoughts.rs` those between marks, and Claude and OpenAI are asked for a readable summary, which costs nothing more, because the thoughts are paid for either way.
+OpenAI gives it only to verified organizations; when it refuses, `responses/mod.rs` asks again without it and doesn't try a second time until the next start.
+Gemini doesn't send its thoughts through the address we use. `summarize` keeps its own to itself.
+
+**Claude.** Its answers contain thinking blocks that are valid only if everything before them is sent back unchanged. So
+`Original` keeps an answer exactly as it came, next to the text we show, and `claude/talk.rs` sends it back only to the
+model that wrote it and only while nothing before it was left out. For the models that support it, `ask` also turns on
+the server's own fallback: when a model declines a request, another Claude model may answer.
+
+**OpenAI.** Its newer models use tools only through the Responses API, where a conversation is a list of items. Nothing is
+stored at OpenAI (`store: false`), so the thoughts of the model come back encrypted, and `responses/talk.rs` sends them back
+with the calls they led to. The list of models doesn't say how much a model can read, so `responses/models.rs` counts on the
+least that any of them can.
+
+**Gemini.** Its chat goes through the address that looks like OpenAI's, but the list of models comes from Google's own,
+which also says how much each one can read. Every call of a tool comes with a signature and is refused without it later, so
+`Original` keeps the signatures too. Calls made by another model get the value Google accepts instead of one.
+
+**Mistral, DeepSeek and OpenRouter.** They speak the language of `chat_completions/`, with differences that `Keep` and `Reader` know about. All
+three want the thoughts of earlier answers back, each in its own shape: DeepSeek as `reasoning_content`, with every answer or it
+refuses the conversation; Mistral as pieces of the text; OpenRouter as `reasoning_details`, exactly as they came. Mistral takes only
+calls whose id has nine letters or digits, and wants an answer between the result of a tool and the next question. The list of OpenRouter is public, so the
+key is checked apart, and only models with tools are kept.
+
+**Pictures.** `Album` makes a picture at most as big as a model looks at, and keeps it under `pictures/`, named after what is in it,
+so the same picture is there once. A message holds only the name of the file. `Viewer` sends the newest ones, as many as the model takes,
+and a sentence in place of the others or for a model that can't see. Groq takes pictures only from the user, so there the picture a tool found comes
+in a message after its result.
+
+**Servers of your own.** Ollama and Atomic Chat need no key (`needs_key`), though Atomic Chat may ask for one (`takes_key`).
+They can be anywhere in the network, so `providers/address.rs` of the service accepts just the address of a computer and fills in the rest.
+A key normally travels only over `https`; `Endpoint::own_network` lets these two send it over `http`, but only to an address
+that can't be on the internet.
+
+**Calls written as text.** Some local models don't ask for a tool the way the API expects, but write the call into the answer as
+JSON: in a code block, between marks such as `<tool_call>`, or plain. `chat_completions/written/` finds those. While an answer
+streams it holds back what may be the start of a call, and lets it go as soon as it can't be one. A call counts only if it
+starts its own line and names a tool that was offered, and never if the same lines stand in what the model was given: then it
+is quoting a file, not asking. What the model writes after a call is dropped, because it doesn't know the result yet. From
+there on it is a call like any other, with the same permissions. Only servers of your own need this; the others sort it out
+themselves.
+
+**Skills.** `Skills::find` reads `.agents/skills`, `.claude/skills` and `.claude/commands`, first in the user's home and
+then in the project; the first one with a name wins. The service looks again at every message, so an edited skill works
+at once. A message such as `/review src/main.rs` is shown as it was typed, but the model gets the text of the skill, and
+the session file keeps that text. The model opens a skill by itself with `use_skill`. Both ways give it the right to
+read the folder of that skill, and nothing else. `skills/studio.md` is part of the app: it comes last, so a skill of the user
+or of the project with the same name wins. The model starts it too, when the user asks for a design in their own words.
+
+**Agents of the user.** `OwnAgents::find` reads `.agents/agents` and `.claude/agents`, first in the project and then in the
+user's home, again at every message. `Crew` puts them next to the two built-in ones, and one of the user's with the name of a
+built-in one takes its place. `spawn_agent` names a member of the crew; `Dispatch` asks the crew for it, and the `Member` it
+gets says which tools it has, which model its file asks for and what its instructions are. `Allowed` reads the names of tools
+that Claude Code uses as well as ours. It can only take tools away: what is left still goes through `permission/`. Plan mode
+leaves an agent only the tools that look, and refuses one that has none of those. The service picks the model in
+`hub/answering/helpers.rs`: what the user chose in Settings, then what the file asks for (`providers/models/wanted.rs`), then the model of the
+conversation.
+
+**`@` in a message.** `common::mentions` finds the names written after `@`, and both sides use it: the app to color them, the
+service to know who was asked for. A path such as `@src/main.rs` is not a name. The message is shown and saved as it was typed;
+`Crew::asked_for` adds a note for the model that says which agents to send. The model writes their tasks, because they don't
+see the conversation. The list of agents that opens after `@` comes from the service too (`PromptsRead`), built-in ones
+included.
+
+**Web pages.** `read_web_page` is a tool that looks, so plan mode and the *Explore* agent have it. `turn/step/web/mod.rs` asks about the
+site, then `visit` opens the page: only `http` and `https`, no address with a password in it, at most 4 MB and 30 seconds, and
+without cookies. It follows a page that moved only within its site or to one that is already allowed; anything else comes back
+as `Answer::Moved` and is asked about. Going from `https` to `http`, or from a public site into a private network, always counts
+as another site. `Guard` looks up the names: when a public one leads to a private address, the page isn't opened, so a site
+can't use the agent to reach your router. What is near is asked about as such, and only for the session.
+
+`show_page` opens a page for the user instead, and the model only hears that it is open. It asks with the same rules, and one yes for a site covers
+both. Helpers don't have it, because it changes what is on the screen. The app sees the finished call as `Applied::PageShown`, and only then does it open the panel; the row
+in the conversation is `page_card.rs`.
+
+`see_page` lets the model look at that page. Through `Host::page` the hub sends the app that shows the session a `PageWish`, `app/browsing/glance.rs` waits
+until the page stands still, and `platform/web/edge/glimpse.rs` runs `page/outline.js`: the text from the top of the screen on, as much as the wish allows, with a number on
+each item. Square brackets in the text of the page become round ones, so a page can't make up numbers. What is hidden is left out. A picture comes only when the model asks for it. All
+that comes back as a `PageSeen`; only then is the user asked, with the address the page really has. The picture is in a file that is deleted as soon
+as it is read, also after a no. This yes is apart from the one for reading, because the page may show what only the user can see, and lasts for the
+session at most. With `look`, `show_page` does both in one step, which saves a request.
+
+`use_page` presses, writes or scrolls, and gives the page after that in the same result. The question comes first here, with the name of the item from
+the last look (`Panel`). The wish then carries a `PageAct`; `platform/web/edge/hand.rs` finds the item with `page/find.js`, which refuses what is gone, turned off or
+covered, and sends real mouse and keyboard input through the engine, so videos may start. The act names its site: when the panel shows another one by then, nothing is pressed. When it lands
+on another site, the model gets that page only after a new question. Fields for secrets are refused both by the agent and by `page/fill.js`. If the user stops the answer, the wish is dropped.
+
+`search_web` asks the engine chosen in Settings: Exa through its open MCP server, or with a key through its API, Tavily and Brave with a key.
+What comes back are titles, addresses and a few lines, at most six; to read more, the model opens the page, which is asked about like any other.
+
+`html/` is small and our own: `tokens.rs` cuts the page into tags and text, `writer.rs` writes it down as Markdown, and `mod.rs`
+leaves out menus, scripts and what is hidden, then keeps the main part when the page says which one that is. Broken HTML never
+fails, it only reads worse. Everything goes through once, so a page can't be made to take long. The model is told that the text comes from
+the site, and gets as much of it as fits, with the line to go on from; that part comes from the `Shelf`, without a second visit.
+
+**MCP servers.** `Servers` gets the definitions from the service and starts them when an answer begins; `turn/connect.rs` waits for
+them 20 seconds at most, shows a card for each new one and asks about those of a project. After that the answer
+goes on without the slow ones, and their tools come with a later step. `connection.rs` first tries the newest version of the protocol, which has no
+greeting, and falls back to the older one with `initialize`. A program is started without a window and in the same job as
+everything else, and its last words are kept, to say why it stopped.
+
+**Signing in.** When an address answers 401 or says that the rights aren't enough, `mcp/login/` finds out where to sign in, as the standard of MCP
+says: `challenge.rs` reads the answer, `places.rs` the two pages that say who may let us in and how. `app.rs` introduces ferris-code there, once for each
+sign-in, `doorway.rs` listens on a free port of this computer for the browser to come back, and `pass/` keeps what we get and renews it.
+The app only opens the page. It stops, instead of trying something weaker, when:
+
+- a page isn't `https`, unless the server is on this computer;
+- the server says it is another one, or the answer comes from another site than the one that was asked;
+- the site doesn't take a proof (PKCE with `S256`), or doesn't let new apps introduce themselves.
+
+There is one `Login` for each address, shared by all sessions, and it renews a pass once even if many tools need it at the same moment.
+A key that the user wrote always comes first: then none of this happens.
+
+Their tools are named `mcp__server__tool`. Descriptions can be long, so `Offer` measures them against `Budget::served_bytes`: when
+they fit, the model gets each tool; when they don't, it gets `find_mcp_tools` and `use_mcp_tool` instead, and looks for what it
+needs. What a server says about its own tools is a hint: `only_reads` lets a tool into plan mode, but never skips a question.
+
+**Rules.** `Rules::find` takes the first of `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`, adds `CLAUDE.local.md` and
+`.claude/rules/`, and puts the user's own rules first. Rules with `paths` are only named, and the model reads them when
+it gets to those files. `@file` brings in another file, only from inside the folder and never one with secrets.
+
+---
+
+[All pages](../README.md) · Next: [The desktop app](desktop-app.md)

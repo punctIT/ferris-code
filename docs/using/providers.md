@@ -1,0 +1,89 @@
+# Providers
+
+A provider runs the model that thinks for the agent. You can connect several and choose a model from any of them.
+
+## Connect a model
+
+Open **Settings → Providers** and pick one:
+
+- **Groq** has a free plan. Make a key at [console.groq.com/keys](https://console.groq.com/keys) and paste
+  it there. The free plan allows about 8,000 tokens a minute; when they run out, the app waits and goes on
+  by itself.
+- **Claude** is paid by use; there is no free plan. Make a key at
+  [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys). Two things to know: the newest
+  models need the standard 30-day data retention, and when one of them declines a request, Anthropic may answer
+  with another Claude model instead.
+- **OpenAI** gives you the models behind ChatGPT. Make a key at
+  [platform.openai.com/api-keys](https://platform.openai.com/api-keys). It is paid by use, and a ChatGPT subscription
+  doesn't include it: the two are billed apart.
+- **Gemini** needs a key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey). What it costs, and which
+  models you may use without paying, depends on your Google project.
+- **Mistral** makes its key at [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys). What you may use without
+  paying depends on your plan there.
+- **DeepSeek** is paid in advance. Make a key at [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys).
+- **OpenRouter** gives you models of many makers with one key, from
+  [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys). Those with `:free` in their name cost nothing but have a small limit
+  for each day. What you send goes through OpenRouter to whoever runs the model.
+- **Ollama** and **Atomic Chat** run models on your own computer, without a limit. What you write stays in your
+  network, as long as the model you pick runs there.
+
+What you write in a conversation, and what the agent reads to answer it, is sent to the provider you chose.
+
+The name of the model is under the text box; click it for the others. When there are many, write a part of the name you look for and
+press Enter. Models that can't use tools are marked *only chats*: they can talk, but they can't work in a project. Some providers don't say which
+ones those are, so the app learns it the first time such a model refuses.
+
+## A model on another computer
+
+The model can also run on a stronger computer in the same network:
+
+1. On that computer, start Atomic Chat, load a model, and set the host of its local API server to `0.0.0.0`, so other
+   computers can connect. When Windows asks, allow it on private networks. For Ollama, set `OLLAMA_HOST=0.0.0.0`.
+2. Find the address of that computer with `ipconfig`. It looks like `192.168.1.20`.
+3. Here, open **Settings → Providers → Atomic Chat**, write that address and press **Connect**. The rest of the address,
+   `http://` in front and `:1337/v1` at the end, is filled in for you.
+4. If you set an API key there, write it here too.
+
+What travels between the two computers isn't encrypted, so use this only in a network you trust. When the other computer is
+off, ferris-code looks for it every 30 seconds and goes on when it is back. Pick a model that can use tools; without them it
+can talk, but it can't read or change files. Some local models, such as Qwen2.5 Coder, write what they want to do as JSON in
+the answer; ferris-code recognizes that and does it, after the same questions as always.
+
+## How much a model thinks
+
+Some models can be told how hard to think. The bulb under the text box shows the levels of the one you use; [Thinking](using-the-agent.md#thinking) says what they mean.
+
+| Provider       | Models with levels                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| **OpenAI**     | All that think. Older ones have low, medium and high, the newer ones also extra high and max |
+| **Claude**     | Those that say so in Anthropic's own list, with the levels written there                   |
+| **Groq**       | The GPT-OSS, Qwen 3.8 and Muse Spark models                                                |
+| **Gemini**     | Those that think; the levels depend on the model                                           |
+| **Mistral**    | Large, and the GLM models it hosts. Small and Medium only turn thinking on and off         |
+| **DeepSeek**, **OpenRouter** | Those that say so in the list of the provider                                |
+| **Ollama**, **Atomic Chat** | The GPT-OSS models. Others only turn it on and off                            |
+
+A new model that the app doesn't know yet may have no levels until the app learns about it.
+
+## Who shows the thoughts
+
+- **Claude** and **OpenAI** send a summary of them. OpenAI does it only for organizations that are verified; for the others you see just the steps.
+- **Groq**, **DeepSeek**, **Mistral** and most models of **OpenRouter** send them as they are.
+- **Ollama** and **Atomic Chat** too, when the model thinks.
+- **Gemini** keeps them to itself.
+
+You pay for the thoughts of a model whether you see them or not, so the menu costs nothing more.
+
+## What it costs
+
+**Settings → Usage**, or `/usage`, shows for each provider how many tokens and requests went into this session, today and
+the last 7 days, and how much of your limits is left. The app counts what providers report at the end of an answer, so
+an answer you stop halfway may be missing, and so is anything you use outside ferris-code.
+
+What is left comes from the provider too. Groq reports your requests for the day and your tokens for the minute, but not
+the tokens left for the day. Claude and OpenAI report only limits for the minute, and the others none; your budget is in
+your account, and the page has a link to it.
+
+---
+
+[All pages](../README.md) · Next: [Working with the agent](using-the-agent.md)

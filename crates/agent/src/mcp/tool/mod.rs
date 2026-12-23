@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::markdown::shorten;
 use crate::mcp::tool::mirror::Mirrored;
+use crate::prompts::markdown::shorten;
 use crate::provider::ToolSpec;
 pub use answer::Answer;
 pub use name::PREFIX;

@@ -32,7 +32,7 @@ pub fn serve(listener: &Listener, inputs: &Sender<Input>) {
 fn attend(id: ClientId, stream: Stream, inputs: &Sender<Input>) {
     let Ok(lines) = wire::open(&stream) else {
         log::line(&format!(
-            "app {id} turned away: it isn't a matching rust-code"
+            "app {id} turned away: it isn't a matching ferris-code"
         ));
         return;
     };
@@ -146,7 +146,7 @@ mod tests {
     impl Service {
         fn start(test: &str) -> Self {
             let folder = TestFolder::new(&format!("server-{test}"));
-            let name = format!("rust-code-test-{}-{test}", std::process::id());
+            let name = format!("ferris-code-test-{}-{test}", std::process::id());
             let listener = pipe::listen(&name).unwrap();
             let (inputs, queue) = mpsc::channel();
             let setup = Setup {

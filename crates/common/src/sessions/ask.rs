@@ -56,10 +56,14 @@ pub enum Concern {
     MayHoldSecrets,
     ChangesFiles,
     RunsCommand,
+    RunsLocked,
     StartsServer,
     UsesServer,
     OpensSite,
     OpensNearby,
+    SearchesWeb,
+    SeesPage,
+    UsesPage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,4 +79,10 @@ pub enum AskReply {
     AllowAlways,
     Deny { why: Option<String> },
     Answer(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommandLock {
+    pub possible: bool,
+    pub on: bool,
 }

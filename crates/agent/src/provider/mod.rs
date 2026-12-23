@@ -1,28 +1,24 @@
-mod chat_completions;
-mod claude;
-mod endpoint;
-mod events;
+mod apis;
 mod failure;
-mod gemini;
-mod groq;
-mod http;
-mod limits;
 mod message;
-mod problem;
-mod responses;
+mod transport;
 
 use std::borrow::Cow;
 use std::time::Duration;
 
-use common::{Limit, Thinking};
+use common::{Effort, Limit, Sight, Thinking};
 use reqwest::Client;
 use reqwest::redirect::Policy;
 use serde_json::Value;
 
-pub(crate) use endpoint::is_safe;
-pub use endpoint::{Api, Endpoint, Key};
+use crate::pictures::Album;
+use crate::provider::apis::{
+    chat_completions, claude, deepseek, gemini, groq, mistral, open_router, responses,
+};
 pub use failure::Failure;
 pub use message::{Call, ChatMessage, Original};
+pub(crate) use transport::endpoint::is_safe;
+pub use transport::endpoint::{Api, Endpoint, Key};
 
 const CONNECT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(300);
@@ -34,6 +30,26 @@ pub struct RemoteModel {
     pub context_window: Option<u32>,
     pub longest_answer: Option<u32>,
     pub thinking: Thinking,
+    pub efforts: Vec<Effort>,
+    pub sight: Sight,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Abilities {
+    pub uses_tools: bool,
+    pub a_picture: Option<u32>,
+}
+
+impl Abilities {
+    pub fn of(api: Api, model: &str) -> Self {
+        match api {
+            Api::Groq => groq::abilities(model),
+            _ => Self {
+                uses_tools: true,
+                a_picture: None,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,21 +66,36 @@ pub struct Question<'a> {
     pub tools: &'a [ToolSpec],
     pub longest_answer: Option<u32>,
     pub thought: Option<Thought>,
+    pub album: Option<&'a Album>,
+}
+
+#[cfg(test)]
+impl<'a> Question<'a> {
+    fn plain(model: &'a str, messages: &'a [ChatMessage]) -> Self {
+        Self {
+            model,
+            messages,
+            tools: &[],
+            longest_answer: None,
+            thought: None,
+            album: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Thought {
-    Usual,
-    Brief,
     Off,
+    Usual,
+    At(Effort),
 }
 
 impl Thought {
     fn effort(self) -> &'static str {
         match self {
-            Self::Usual => "medium",
-            Self::Brief => "low",
             Self::Off => "none",
+            Self::Usual => "medium",
+            Self::At(effort) => effort.name(),
         }
     }
 }
@@ -72,6 +103,7 @@ impl Thought {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heard {
     Started { limits: Vec<Limit> },
+    Thought(String),
     Text(String),
 }
 
@@ -105,7 +137,7 @@ pub struct Provider {
 impl Provider {
     pub fn new() -> Result<Self, reqwest::Error> {
         let http = Client::builder()
-            .user_agent(concat!("rust-code/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("ferris-code/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(CONNECT)
             .read_timeout(SILENCE)
             .redirect(Policy::none())
@@ -125,6 +157,9 @@ impl Provider {
             Api::Responses => responses::models(&self.http, endpoint).await,
             Api::Claude => claude::models(&self.http, endpoint).await,
             Api::Gemini => gemini::models(&self.http, endpoint).await,
+            Api::Mistral => mistral::models(&self.http, endpoint).await,
+            Api::DeepSeek => deepseek::models(&self.http, endpoint).await,
+            Api::OpenRouter => open_router::models(&self.http, endpoint).await,
         }
     }
 
@@ -143,6 +178,9 @@ impl Provider {
             Api::Responses => responses::ask(&self.http, endpoint, question, hear).await,
             Api::Claude => claude::ask(&self.http, endpoint, question, hear).await,
             Api::Gemini => gemini::ask(&self.http, endpoint, question, hear).await,
+            Api::Mistral => mistral::ask(&self.http, endpoint, question, hear).await,
+            Api::DeepSeek => deepseek::ask(&self.http, endpoint, question, hear).await,
+            Api::OpenRouter => open_router::ask(&self.http, endpoint, question, hear).await,
         }
     }
 }

@@ -1,0 +1,147 @@
+# The desktop app
+
+```text
+src/
+├── main.rs            starts the app, wakes the copy that is already running, or runs the service
+├── app/               the application: owns the data and runs the actions
+├── connection.rs      the link to the service
+├── state/             what the app knows
+├── views/             what you see, one module per part of the window
+├── mascot/            Ferris: animation, 3D model, rendering
+├── ui/                building blocks shared by the views and the mascot
+└── platform/          everything that depends on the operating system
+```
+
+`app` knows about all of them. `views` use `state`, `mascot` and `ui`. Nothing except `app` knows about
+`views`, and `connection` and `state` know nothing about how things look.
+
+## `app`
+
+| File                | What it does                                                        |
+| ------------------- | ------------------------------------------------------------------- |
+| `mod.rs`            | `FerrisCodeApp`: creates everything                                 |
+| `launch.rs`         | Window options and graphics setup                                   |
+| `service.rs`        | What happens when the service connects, answers or is lost          |
+| `notices.rs`        | Decides when to announce an answer and where                        |
+| `settings_file.rs`  | Reads and writes `settings.toml`; a file it can't understand is set aside |
+| `actions/`          | `handle` in `mod.rs` is the only place where an `Action` has an effect. `commands.rs` does what each `/` command of the app means, `shortcuts.rs` has the global keyboard shortcuts, `file_picker.rs` opens the system's file and folder windows without blocking the app, `in_git.rs` remembers what was clicked in the Git tab, until git is done |
+| `window/`           | Show, hide to tray, quit, and resizing from the window's edges. `layout.rs` places the title bar, the side panels and the current view, `panels.rs` says how wide each side panel may be, so the center keeps its room; the details step aside while the preview is open, and everything does when the preview fills the window |
+| `browsing/`         | The web page in the panel: starts it, puts it in its place, lets it rest and closes it; `glance.rs` lets the agent look at it; `stage.rs` does the same for the board of Ferris Studio, and saves what was changed by hand and where the pages lie |
+
+## `state`
+
+`store/` holds what came from the service; `open_session.rs` is the session on the screen. The rest holds what belongs to
+the window:
+
+| File            | What it holds                                                       |
+| --------------- | ------------------------------------------------------------------- |
+| `mod.rs`        | `UiState`, and where you can go back to                             |
+| `action.rs`     | Everything a user can do                                            |
+| `notices.rs`    | The answers to announce                                             |
+| `saved.rs`      | What is remembered between runs                                     |
+| `composer/`     | The message being written: text, files, folder, branch, model, mode, thinking, effort; `drafts.rs` keeps what was written in each session, `greeting.rs` is the line at the top of the New session screen, another one each time |
+| `composer/suggestions/` | The list that opens after `/` and `@`: `app_command.rs` has the commands of the app, `typed.rs` reads what is at the cursor, `entry.rs` finds what fits, `list.rs` remembers what is selected |
+| `questions/`    | `dialog.rs` is the dialog that is open: trust, rename, delete, remove a workspace, undo or “not implemented yet”; `reply.rs` the answer to a question of the agent, until it is sent |
+| `side_panels/`  | `panels.rs` has the side panels and their sizes, `preview.rs` the open tabs, `git.rs` what is chosen in the Git tab, `site.rs` the site of a session: address, title, whether it loads; `address_of` turns what was typed into an address or a search; `studio/` the board: `mod.rs` has its pages, `design.rs` is one of them, `markup.rs` finds its parts in the file, `style.rs` changes a `style`, `stage.rs` is what the app and the board say to each other |
+| `settings/`     | Settings and preferences; `mcp.rs` is the form for a server         |
+
+A card for a permission or a question takes the keyboard, so `ReplyState` ignores keys for a moment after it opens:
+an Enter meant for a message must not become a yes.
+
+## `views`
+
+| Module                  | Part of the window                                             |
+| ----------------------- | -------------------------------------------------------------- |
+| `home/`                 | New session screen: `backdrop.rs` and `beach.wgsl` paint the beach (it runs under the sidebar), `ferris.rs` is the crab |
+| `frame/`                | What is around every page: `titlebar/` has the navigation, the title of the session and the window buttons, `sidebar/` the list of sessions, `connection.rs` the connecting card and the “Service unavailable” notice |
+| `session/conversation/` | The messages. `message/` draws one: `answer_text.rs` the Markdown, `tool_call.rs`, `task_list.rs`. `cards/` are the rows that open a plan, an agent or a web page in the preview, drawn by `reference.rs`, and `changed_files.rs`, which offers to undo changes. `offscreen.rs` keeps the place of a message that is far from the screen instead of drawing it |
+| `session/conversation/thinking/` | What the agent does right now: `status.rs` is the line next to Ferris and the menu it opens, `busy_words.rs` what is said there, `steps.rs` the thoughts and steps inside, `thought.rs` the row that stays after the answer |
+| `session/composer/`     | The text box, the messages that wait above it (`waiting.rs`), `attachments.rs` and `suggestions.rs`. `footer/` is the row under the text: `workspace_menu.rs` (folder and branch), `mode_picker.rs`, `model_picker.rs`, `thinking.rs` (the bulb and the levels of effort); its `mod.rs` shares the room between them, so a long name never covers its neighbour |
+| `session/requests/`     | The cards that take the place of the composer when the agent asks: `permission.rs`, `question.rs`, `plan.rs` |
+| `workspaces/`           | The page with the folders you work in: `card.rs` is one of them, with its sessions, `head.rs` the row that is always seen, `menu.rs` what can be done with it |
+| `side_panels/details/`  | Panel with the environment and the lists of agents, MCP servers, processes and changed files, each one in `lists/`; in `parts/`, `section.rs` is a list with a name that hides and shows it, `entry.rs` a row, `more.rs` the *Show more* under them |
+| `side_panels/preview/`  | Panel with tabs: `code/` for changes and git, `document/` for a file, one module for each kind, `studio/` for the board and what changes the chosen part, `plan.rs`, `process.rs`, `site.rs` for a web page, `agents/` for the conversation of an agent or the list of all; `tabs.rs` switches between them, `header.rs` is the row above each |
+| `popups/dialogs/`       | Trust a folder; `session/` has rename, delete, undo and removing a workspace; `not_yet.rs` stands in for what isn't built |
+| `popups/notices/`       | “Answer ready” and “Needs your answer”: `card.rs` is one card, `window.rs` shows them over other programs |
+| `popups/search/`        | Session search; `matching.rs` ranks the results                |
+| `settings/`             | `app/` has the pages about the app itself, `providers/`, `mcp/` and `prompts/` (skills and agents) those of what the agent uses, `web_search.rs` the search engine, `controls/` the switches and fields they share |
+| `shared/`               | What more than one of them draws: how an agent (`agents.rs`) or a plan (`plans.rs`) looks, diffs and terminal text (`output.rs`), pictures, files and folders (`files.rs`), `session_menu.rs`, the menu of a session, and `model_search.rs`, which finds a model in a long list |
+
+Everything that opens over the page is a little transparent, from a small menu to Settings: `ui/surfaces/glass.rs` says how much for each. egui can't blur what is
+behind a pane, so the page does its part: over the beach `Look::hush` makes it softer and darker as a dialog opens, and elsewhere the page fades
+(`glass::behind`). That keeps the words on the pane easy to read.
+
+Each view has a `show` function that takes a `ViewContext`: the store, the UI state, the time and
+the list of actions.
+
+## `ui`
+
+| Module             | What it has                                                          |
+| ------------------ | -------------------------------------------------------------------- |
+| `theme/`           | Colours for the dark and light themes, fonts                         |
+| `widgets/controls/` | Buttons, inputs, menus                                              |
+| `widgets/display/` | Text, spinners, shimmering placeholders, `fold.rs` for what opens and closes |
+| `surfaces/`        | `drawer.rs`: side panels that slide and resize; `floating_card.rs`: the detached cards they are drawn on; `glass.rs`: the transparent panes of dialogs, menus, search and Settings |
+| `motion/`          | Open and close timing; `frame_pacing.rs` says how often to redraw    |
+| `text/`            | Markdown, syntax highlighting; `paths.rs` finds the names of files in an answer |
+| `icons.rs`, `pictures.rs`, `pdf.rs` | The icons; the pictures of a conversation and the pages of a PDF, each made on another thread |
+
+## `mascot`
+
+Ferris is a 3D model with no model file: every frame is computed.
+
+```text
+MascotState  ──▶  Act  ──▶  Pose  ──▶  Scene  ──▶  pixels
+ "working"      "hammer"   where the   list of     wgpu, plus
+                           claws are   3D parts    2D effects
+```
+
+| Module           | What it does                                                               |
+| ---------------- | -------------------------------------------------------------------------- |
+| `state.rs`       | What Ferris is doing: idle, thinking, working, offline, announcing…        |
+| `animation/`     | `acts/` has four acts for each state; `playbill.rs` picks the next one, `actor.rs` plays it, `blend.rs` smooths the change, `pose.rs` describes a body position |
+| `model/`         | Turns a `Pose` into parts: `rig.rs` (body), `props/` (laptop, mug, wrench…), `mesh.rs`, `material.rs`, `camera.rs` |
+| `render/`        | Draws the parts with `shader.wgsl`; `effects/` paints sparks, notes and confetti |
+| `widget.rs`      | The egui widget the views use                                              |
+| `pathfinding.rs` | The way around obstacles when he walks home                                |
+| `desktop_pet/`   | Ferris on the desktop, while the window is hidden in the tray; `bubble.rs` is what he says |
+
+## `platform`
+
+| Module      | What it does                                                                |
+| ----------- | --------------------------------------------------------------------------- |
+| `screen/`   | Windows and monitors: `mod.rs` is the interface the rest of the app calls, `windows.rs` implements it, `unsupported.rs` is the fallback for other systems; `overlay.rs` is the window Ferris walks in |
+| `desktop/`  | `tray.rs`, `app_icon.rs`, and `file_manager.rs`, which shows a file in its folder or opens it in its program |
+| `process/`  | `service_process.rs` starts and stops the service, `single_instance.rs` finds the copy that is already running |
+| `pdf/`      | Opens a PDF and draws its pages, with the engine that Windows has            |
+| `web/`      | The web page in the panel                                                   |
+
+Only `screen/windows.rs` and `web/edge/` have `unsafe` code.
+
+**The web page in the panel.** `web/` is a browser that other parts of the app can use without knowing which one it is: `Browser` starts, goes to an address,
+shows itself in a `Place`, and tells its `News`. On Windows it is `web/edge/`, with WebView2, the engine of Microsoft Edge: `engine.rs` starts and tunes it,
+`events.rs` listens to it and refuses what a site may not do, `glimpse.rs` takes a picture of it, `pane.rs` is the small window it is drawn in. On other systems `web/missing.rs` answers that there is none.
+
+The page is drawn by the engine, not by egui. The view only keeps a place for it, an `egui::EmbeddedView` that the page lies above. After each frame egui says where that place is
+and what the app painted over it, so `place_page` in `app/browsing/mod.rs` moves the window there and cuts out the menus and hints; when something covers it all, such as Settings, the page is hidden.
+
+A site has one engine at most, started when it is first seen, and so has the board of Ferris Studio. Out of sight, whatever the reason, it goes through `STAGES`: less memory, standing still, closed. A page that is heard
+stays awake. The `Site` of the session remembers the address, so a closed page loads again when it is back on the screen. To add another system, write a `Browser` next to `edge/`.
+
+**The board of Ferris Studio.** It is drawn in a second `Browser`, which gets `Content::Stage` instead of an address. The page it loads is ours: `web/mod.rs` joins the files of `web/stage/` into one, `HOST`.
+In `stage/board/`, `view.js` has the zoom and the place of the board, `pages.js` the pages on it, `parts.js` what is chosen in a page and `hands.js` the mouse and the keys. `stage/wire.js` talks with the app: orders come in (`Order`), news go out (`Said`).
+
+Each page of the project is in a frame. On the board a frame runs no scripts and its animations stand at their end, so many pages cost little, and our page may look inside to see what was clicked. Every part has a number there
+(`data-ferris`), given by `Markup::numbered`; the file never gets them. Only the page that is tried runs its scripts. It gets a frame that belongs to nobody, so they can't reach the board, and `stage/guest.js` tells the board which link was clicked.
+
+The file is what counts: `Design` changes its text, tells the board to show the same change, and sends `SavePage` a moment later. The service writes it only when the file is still the one that was seen, so what the agent wrote
+meanwhile is never lost.
+
+The engine of the board has its own folder and no network: `FOR_THE_STAGE` in `edge/engine.rs` sends every connection to a proxy that isn't there, and the policy in `board.html` refuses it before that. The policy alone isn't enough: the
+engine opens connections ahead of time, and WebRTC goes around it.
+
+**A PDF.** `ui/pdf.rs` has one thread for each open document. The view asks for the pages it shows, as wide as they are on the screen, and the thread draws the newest wishes first; what isn't seen for a while is dropped.
+
+---
+
+[All pages](../README.md)

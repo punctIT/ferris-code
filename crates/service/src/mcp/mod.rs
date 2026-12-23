@@ -1,6 +1,7 @@
 mod choices;
 mod draft;
 mod own;
+mod passes;
 mod shown;
 
 use std::collections::BTreeSet;
@@ -8,14 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use agent::mcp::{Servers, State, in_project};
+use agent::mcp::{Logins, Servers, State, in_project};
+use agent::project::workspace::Boundary;
 use agent::provider::Provider;
-use agent::workspace::Boundary;
 use common::{McpDraft, McpServer, Origin};
 use tokio::runtime::Handle;
 
 use crate::consent::real_name;
 use crate::mcp::choices::Choices;
+use crate::mcp::passes::SafePasses;
 use crate::storage::Keys;
 
 const REST_AFTER: Duration = Duration::from_secs(30 * 60);
@@ -36,6 +38,7 @@ struct Opened {
 
 pub struct McpServers {
     choices: Arc<Mutex<Choices>>,
+    logins: Logins,
     opened: Vec<Opened>,
 }
 
@@ -72,6 +75,7 @@ impl Pool {
 impl McpServers {
     pub fn load(data: Option<&Path>, keys: Arc<dyn Keys>) -> Self {
         Self {
+            logins: Logins::new(Arc::new(SafePasses(keys.clone()))),
             choices: Arc::new(Mutex::new(Choices::load(data, keys))),
             opened: Vec::new(),
         }
@@ -95,7 +99,8 @@ impl McpServers {
         let folder = key.as_ref().map(PathBuf::from);
         let whose = key.clone();
         let tell = move || tell(whose.clone());
-        let servers = Servers::new(folder.clone(), client, runtime.clone(), tell);
+        let logins = self.logins.clone();
+        let servers = Servers::new(folder.clone(), client, logins, runtime.clone(), tell);
         let pool = Pool {
             folder,
             choices: self.choices.clone(),
@@ -132,7 +137,13 @@ impl McpServers {
     }
 
     pub fn remove(&self, name: &str) -> Result<(), String> {
-        lock(&self.choices).own.remove(name)
+        let mut choices = lock(&self.choices);
+        let link = choices.own.link_of(name);
+        choices.own.remove(name)?;
+        if let Some(link) = link.filter(|link| !choices.own.uses(link)) {
+            self.logins.forget(&link);
+        }
+        Ok(())
     }
 
     pub fn switch(&self, folder: Option<&str>, name: &str, on: bool) {
@@ -148,6 +159,10 @@ impl McpServers {
             (_, Some(folder)) => choices.turn_off(folder, name),
             (_, None) => {}
         }
+    }
+
+    pub fn forget(&self, folder: &str) {
+        lock(&self.choices).forget(folder);
     }
 
     pub fn always_allow(&self, folder: &str, whole: &str) {

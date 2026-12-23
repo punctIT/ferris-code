@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use common::ClientRequest;
+use common::{ClientRequest, GitWork};
 
 pub fn line(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
@@ -19,8 +19,17 @@ pub fn describe(request: &ClientRequest) -> String {
             format!("reply to question {} in session {}", ask.0, session.0)
         }
         ClientRequest::NewSession { kind, .. } => format!("new session, {kind:?}"),
-        ClientRequest::SendPrompt { session, how, .. } => {
-            format!("prompt in session {} for {}", session.0, how.model)
+        ClientRequest::SendPrompt {
+            session,
+            how,
+            pictures,
+            ..
+        } => {
+            let (session, model) = (session.0, &how.choice.model);
+            match pictures.len() {
+                0 => format!("prompt in session {session} for {model}"),
+                shown => format!("prompt with {shown} pictures in session {session} for {model}"),
+            }
         }
         ClientRequest::SendWaiting { session, .. } => {
             format!("send a waiting message now in session {}", session.0)
@@ -29,26 +38,53 @@ pub fn describe(request: &ClientRequest) -> String {
             format!("remove a waiting message from session {}", session.0)
         }
         ClientRequest::Retry { session, how, .. } => {
-            format!("try again in session {} with {}", session.0, how.model)
+            format!(
+                "try again in session {} with {}",
+                session.0, how.choice.model
+            )
         }
         ClientRequest::Compact { session, how, .. } => {
-            format!("summarize session {} with {}", session.0, how.model)
+            format!("summarize session {} with {}", session.0, how.choice.model)
         }
         ClientRequest::Interrupt(id) => format!("stop the answer in session {}", id.0),
-        ClientRequest::SetMode { session, mode } => {
-            format!("{} in session {}", mode.label(), session.0)
+        ClientRequest::Choose { session, choice } => {
+            let (model, mode) = (&choice.model, choice.mode.label());
+            format!("{model}, {mode} in session {}", session.0)
         }
         ClientRequest::UndoChanges { session, .. } => {
             format!("undo changes in session {}", session.0)
         }
         ClientRequest::StopProcess { process, .. } => format!("stop process {}", process.0),
+        ClientRequest::PageSeen { session, page } => {
+            let what = if page.is_ok() { "show" } else { "can't show" };
+            format!("{what} the page of session {}", session.0)
+        }
         ClientRequest::ReadFolder(path) => format!("read folder {path}"),
         ClientRequest::TrustFolder(path) => format!("trust folder {path}"),
+        ClientRequest::DistrustFolder(path) => format!("stop trusting folder {path}"),
+        ClientRequest::ReadWorkspaces => "read workspaces".into(),
+        ClientRequest::ReadGit(folder) => format!("read git in {folder}"),
+        ClientRequest::WorkInGit { folder, work } => {
+            let what = match work {
+                GitWork::Commit { .. } => "commit",
+                GitWork::StartBranch(_) => "start a branch",
+                GitWork::SwitchTo(_) => "switch branch",
+                GitWork::Push => "push",
+                GitWork::OpenPullRequest => "open a pull request",
+            };
+            format!("{what} in {folder}")
+        }
         ClientRequest::ReadPrompts(_) => "read skills and agents".into(),
         ClientRequest::ReadFile { path, .. } => format!("read file {path}"),
+        ClientRequest::SavePage { path, .. } => format!("save page {path}"),
+        ClientRequest::ReadDesigns(_) => "read designs".into(),
+        ClientRequest::PlaceDesign { path, .. } => format!("place design {path}"),
         ClientRequest::UpdateProvider(update) => format!("save provider {:?}", update.kind),
         ClientRequest::ForgetProviderKey(kind) => format!("remove the key of {kind:?}"),
         ClientRequest::TestProvider(kind) => format!("test provider {kind:?}"),
+        ClientRequest::UpdateSearch(update) => format!("save the web search, {:?}", update.engine),
+        ClientRequest::ForgetSearchKey(engine) => format!("remove the key of {engine:?}"),
+        ClientRequest::LockCommands(on) => format!("lock commands: {on}"),
         ClientRequest::ReadUsage => "read usage".into(),
         ClientRequest::ReadMcpServers(_) => "read MCP servers".into(),
         ClientRequest::SaveMcpServer { .. } => "save an MCP server".into(),
@@ -58,6 +94,9 @@ pub fn describe(request: &ClientRequest) -> String {
             format!("turn MCP server {name} {how}")
         }
         ClientRequest::StartMcpServer { name, .. } => format!("start MCP server {name}"),
+        ClientRequest::SignInMcpServer { name, step, .. } => {
+            format!("sign in to MCP server {name}: {step:?}")
+        }
     }
 }
 

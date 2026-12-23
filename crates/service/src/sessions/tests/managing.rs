@@ -1,4 +1,7 @@
+use common::FolderAccess;
+
 use super::*;
+use crate::sessions::tests::project::changing::{Work, write};
 
 #[test]
 fn a_session_can_be_renamed_pinned_and_deleted() {
@@ -60,4 +63,45 @@ fn a_session_deleted_while_it_works_stays_deleted() {
     app.quit();
     let left = std::fs::read_dir(folder.path().join("sessions")).unwrap();
     assert_eq!(left.count(), 0);
+}
+
+#[test]
+fn a_folder_that_lost_its_trust_is_left_alone() {
+    let replies = vec![write("b.txt", "late"), Reply::answer(&["Two"])];
+    let work = Work::new("distrust", replies);
+    let folder = work.folder.path().join("app").display().to_string();
+    let read = |request: ClientRequest| {
+        work.app.ask(request);
+        let mut listed = work.app.wait_for(|event| match event {
+            ServerEvent::WorkspacesRead(list) => Some(list),
+            _ => None,
+        });
+        assert_eq!(listed.len(), 1);
+        listed.remove(0)
+    };
+    let known = read(ClientRequest::ReadWorkspaces);
+    assert_eq!((&known.folder, known.is_listed), (&folder, true));
+    assert_eq!(known.access, FolderAccess::Trusted);
+    assert_eq!(known.sessions, [work.session]);
+    assert!(known.used.is_some());
+
+    work.app.say(work.session, "Write it");
+    work.app.wait_for_ask();
+
+    let known = read(ClientRequest::DistrustFolder(folder.clone()));
+    assert_eq!(known.access, FolderAccess::Untrusted);
+    work.app.say(work.session, "Look around");
+    let told = work.app.messages(work.session);
+    let Some(Block::Notice(why)) = told.last().and_then(|(_, blocks)| blocks.last()) else {
+        panic!("it says why nothing was done");
+    };
+    assert!(why.text.contains("Workspaces"));
+    assert_eq!(work.model.requests().len(), 1);
+    assert!(!work.folder.path().join("app/b.txt").exists());
+
+    work.app.ask(ClientRequest::TrustFolder(folder));
+    work.app.retry(work.session);
+    work.is_now(work.session, Activity::Done);
+    assert_eq!(work.model.requests().len(), 2);
+    work.app.quit();
 }

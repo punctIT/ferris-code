@@ -107,6 +107,8 @@ impl<H: Host> Dispatch<'_, H> {
             title: asked.title,
             task: asked.task,
             model: member.model.clone(),
+            asked_model: asked.model,
+            effort: member.effort,
         };
         let helper = self.host.helper(&errand).await.map_err(Done::badly)?;
         Ok(Hand {
@@ -151,6 +153,7 @@ impl<H: Host> Dispatch<'_, H> {
             ],
             model,
             tools: Some(self.tools.for_helper(allowed.clone(), budget)),
+            album: self.task.album.clone(),
         };
         work(self.provider, &task, self.pace, helper).await
     }
@@ -172,10 +175,11 @@ mod tests {
                 own_network: false,
             },
             name: name.into(),
-            budget: Budget { most: 8000 },
+            budget: Budget::of(8000),
             tokens_per_minute,
             longest_answer: None,
             thought: None,
+            sight: common::Sight::Unknown,
         };
         let quick = model("quick", Some(90_000));
         let (again, slow) = (quick.clone(), model("slow", None));

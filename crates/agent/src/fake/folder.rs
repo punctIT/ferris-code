@@ -6,7 +6,7 @@ pub struct TestFolder(PathBuf);
 impl TestFolder {
     pub fn new(name: &str) -> Self {
         let id = std::process::id();
-        let path = std::env::temp_dir().join(format!("rust-code-test-{id}-{name}"));
+        let path = std::env::temp_dir().join(format!("ferris-code-test-{id}-{name}"));
         fs::create_dir_all(&path).expect("a folder for the test");
         Self(path)
     }

@@ -10,7 +10,7 @@ use common::{
 };
 use tokio::sync::{Notify, oneshot};
 
-use crate::providers::can_be_another;
+use crate::providers::{Asked, can_be_another};
 use crate::sessions::archive::Talk;
 use crate::sessions::hub::Hub;
 use crate::sessions::hub::answering::Job;
@@ -18,6 +18,8 @@ use crate::sessions::hub::answering::work::{Desk, Hired};
 use crate::sessions::hub::publishing::To;
 use crate::sessions::session::{Run, Session};
 use crate::sessions::wording;
+
+const LONGEST_LIST: usize = 1000;
 
 struct Engine {
     provider: ProviderKind,
@@ -84,7 +86,11 @@ impl Hub {
     fn engine_for(&self, id: SessionId, errand: &Errand) -> Result<Engine, String> {
         let run = self.session(id).and_then(|s| s.run.as_ref());
         let run = run.ok_or(wording::NOT_STARTED)?;
-        let how = run.how.clone();
+        let mut how = run.how.clone();
+        if errand.effort.is_some() {
+            how.choice.thinking = true;
+            how.choice.effort = errand.effort;
+        }
         let own = Engine {
             provider: run.provider,
             name: run.model.clone(),
@@ -92,18 +98,30 @@ impl Hub {
             other: None,
             how,
         };
-        let wanted = match (own.how.agents.of(&errand.kind), &errand.model) {
-            (Some(chosen), _) => chosen.to_owned(),
-            (None, None) => return Ok(own),
-            (None, Some(written)) => match self.providers.named(written) {
+        let of_kind = own.how.agents.of(&errand.kind);
+        let wanted = match (&errand.asked_model, of_kind, &errand.model) {
+            (Some(asked), _, _) => match self.providers.asked_for(asked) {
+                Asked::One(model) => model,
+                Asked::Several(fitting) => return Err(wording::several_models(asked, &fitting)),
+                Asked::Nothing => {
+                    let known = self.providers.for_agents(LONGEST_LIST);
+                    return Err(wording::no_such_model(asked, known.as_deref()));
+                }
+            },
+            (None, Some(chosen), _) => chosen.to_owned(),
+            (None, None, None) if errand.effort.is_none() => return Ok(own),
+            (None, None, None) => own.how.choice.model.clone(),
+            (None, None, Some(written)) => match self.providers.named(written) {
                 Some(model) => model,
                 None if can_be_another(written) => return Ok(own),
                 None => return Err(wording::no_model_of_its_own(written)),
             },
         };
-        let chosen = self.providers.choose(&wanted, own.how.thinking);
+        let chosen = self.providers.choose(&wanted, &own.how.choice);
+        let chosen = chosen.filter(|chosen| chosen.uses_tools);
         let chosen = chosen.ok_or(wording::NO_MODEL_FOR_AGENTS)?;
-        if chosen.kind == own.provider && chosen.model.name == own.name {
+        let is_the_same = chosen.kind == own.provider && chosen.model.name == own.name;
+        if is_the_same && errand.effort.is_none() {
             return Ok(own);
         }
         Ok(Engine {
@@ -130,6 +148,7 @@ impl Hub {
             settled: 0,
             tool: None,
             asks: Vec::new(),
+            look: None,
             task: None,
             stop: Arc::new(Notify::new()),
             began: None,
@@ -139,6 +158,7 @@ impl Hub {
         header.title.clone_from(&errand.title);
         header.pinned = false;
         header.parent = Some(id);
+        header.choice = None;
         self.runs += 1;
         let (helper, saved) = self.archive.create(&header);
         let mut session = Session::new(helper, header, Some(Talk::default()));

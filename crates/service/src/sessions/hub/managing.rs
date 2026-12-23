@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use agent::commands::Commands;
-use agent::files::Journal;
+use agent::project::commands::Commands;
+use agent::project::files::Journal;
 use agent::tools::Kit;
 use common::{FolderAccess, ServerEvent, SessionId, SessionKind, SessionSummary, Workspace};
 
@@ -51,6 +51,7 @@ impl Hub {
         Kit {
             journal: Journal::open(self.archive.changes_of(id)).into(),
             commands: commands.into(),
+            album: self.archive.album_of(id).into(),
             ..Kit::default()
         }
     }
@@ -59,6 +60,7 @@ impl Hub {
         if !self.load(app, id) {
             return;
         }
+        self.learn_branch(id);
         if let Some(session) = self.session(id) {
             let opened = ServerEvent::SessionOpened {
                 summary: session.summary.clone(),
@@ -66,6 +68,7 @@ impl Hub {
                 details: session.details(self.providers.connected()),
                 asks: self.asks_of(id),
                 waiting: session.waiting(),
+                busy: session.busy_for(),
             };
             self.emit(To::Only(app), &opened);
         }
@@ -98,7 +101,11 @@ impl Hub {
         }
     }
 
-    fn refusal(&self, folder: &str) -> Option<&'static str> {
+    pub(super) fn distrusts(&self, folder: &str) -> bool {
+        self.trust.trusted.access(Path::new(folder)) == FolderAccess::Untrusted
+    }
+
+    pub(super) fn refusal(&self, folder: &str) -> Option<&'static str> {
         match self.trust.trusted.access(Path::new(folder)) {
             FolderAccess::Trusted => None,
             FolderAccess::Untrusted => {
@@ -112,15 +119,20 @@ impl Hub {
         let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ");
         let title: String = title.chars().take(LONGEST_TITLE).collect();
         if !title.is_empty() {
-            self.change(app, id, |summary| summary.title = title);
+            self.change(To::Only(app), id, |summary| summary.title = title);
         }
     }
 
     pub(super) fn pin(&mut self, app: ClientId, id: SessionId, pinned: bool) {
-        self.change(app, id, |summary| summary.pinned = pinned);
+        self.change(To::Only(app), id, |summary| summary.pinned = pinned);
     }
 
-    fn change(&mut self, app: ClientId, id: SessionId, change: impl FnOnce(&mut SessionSummary)) {
+    pub(super) fn change(
+        &mut self,
+        app: To,
+        id: SessionId,
+        change: impl FnOnce(&mut SessionSummary),
+    ) {
         let Some(place) = self.sessions.iter().position(|s| s.summary.id == id) else {
             return;
         };
@@ -134,7 +146,7 @@ impl Hub {
             session.summary = before;
             log::line(&format!("Session {} can't be changed: {err}", id.0));
             let problem = format!("This change can't be saved: {err}");
-            self.complain(To::Only(app), None, problem);
+            self.complain(app, None, problem);
         }
         let changed = ServerEvent::SessionChanged(self.sessions[place].summary.clone());
         self.emit(To::Everyone, &changed);

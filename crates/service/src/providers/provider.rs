@@ -1,11 +1,11 @@
 use std::time::{Duration, Instant};
 
-use agent::provider::{Endpoint, Failure, Key, RemoteModel};
+use agent::provider::{Abilities, Endpoint, Failure, Key, RemoteModel};
 use common::{ModelInfo, ProviderInfo, ProviderStatus, key_hint};
 
 use crate::log;
 use crate::providers::Check;
-use crate::providers::catalog::Known;
+use crate::providers::models::catalog::Known;
 use crate::providers::saved::{SavedModel, SavedProvider};
 use crate::storage::Keys;
 
@@ -103,6 +103,13 @@ impl Provider {
         }
     }
 
+    pub fn shortest_name<'a>(&self, id: &'a str) -> &'a str {
+        let last = last_part(id);
+        let models = self.saved.models.iter();
+        let same = models.filter(|model| last_part(&model.id) == last);
+        if same.count() > 1 { id } else { last }
+    }
+
     pub fn models(&self) -> impl Iterator<Item = ModelInfo> {
         let available = self.usable();
         let note = match self.health {
@@ -114,9 +121,10 @@ impl Provider {
             Health::Unknown | Health::Checking | Health::Good => None,
         };
         self.saved.models.iter().map(move |model| {
-            let last = model.id.rsplit('/').next().unwrap_or(&model.id);
-            let name = model.name.as_deref().unwrap_or(last);
-            let short = name.strip_prefix("Claude ").unwrap_or(name);
+            let name = model.name.as_deref();
+            let name = name.unwrap_or_else(|| self.shortest_name(&model.id));
+            let short = name.rsplit_once(": ").map_or(name, |(_, name)| name);
+            let short = short.strip_prefix("Claude ").unwrap_or(short);
             let short = short.strip_suffix(".gguf").unwrap_or(short);
             ModelInfo {
                 id: format!("{}/{}", self.known.slug, model.id),
@@ -124,10 +132,17 @@ impl Provider {
                 name: name.to_owned(),
                 short: short.to_owned(),
                 available,
+                uses_tools: self.uses_tools(model),
                 note: note.map(Into::into),
                 thinking: model.thinking,
+                efforts: model.efforts.clone(),
+                sight: model.sight,
             }
         })
+    }
+
+    pub fn uses_tools(&self, model: &SavedModel) -> bool {
+        !model.refuses_tools && Abilities::of(self.known.api, &model.id).uses_tools
     }
 
     pub fn start_check(&mut self) -> Option<Check> {
@@ -151,14 +166,17 @@ impl Provider {
 
     pub fn learn(&mut self, models: Vec<RemoteModel>) {
         let before = std::mem::take(&mut self.saved.models);
-        let limit = |id: &str| before.iter().find(|m| m.id == id)?.tokens_per_minute;
+        let earlier = |id: &str| before.iter().find(|m| m.id == id);
         self.saved.models = models
             .into_iter()
             .map(|model| SavedModel {
-                tokens_per_minute: limit(&model.id),
+                tokens_per_minute: earlier(&model.id).and_then(|m| m.tokens_per_minute),
+                refuses_tools: earlier(&model.id).is_some_and(|m| m.refuses_tools),
                 context_window: model.context_window,
                 longest_answer: model.longest_answer,
                 thinking: model.thinking,
+                efforts: model.efforts,
+                sight: model.sight,
                 name: model.name,
                 id: model.id,
             })
@@ -186,13 +204,17 @@ impl Provider {
                 (Health::Refused, "It asks for an API key".into())
             }
             Failure::KeyRejected => (Health::Refused, "The key was rejected".into()),
-            Failure::TooLarge | Failure::BadCall | Failure::Declined => {
+            Failure::TooLarge | Failure::BadCall | Failure::Declined | Failure::NoTools => {
                 (Health::Refused, format!("{name} gave an unexpected answer"))
             }
             Failure::Refused(why) => (Health::Refused, why.clone()),
         };
         self.fail(health, problem);
     }
+}
+
+fn last_part(id: &str) -> &str {
+    id.rsplit('/').next().unwrap_or(id)
 }
 
 fn read_key(keys: &dyn Keys, known: &Known) -> Option<Key> {

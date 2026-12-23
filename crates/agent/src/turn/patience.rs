@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use common::LimitOf;
+use common::{LimitOf, Sight};
 use tokio::time::sleep;
 
 use crate::context::Window;
@@ -56,6 +56,7 @@ pub(crate) fn agents_at_once(tokens_per_minute: Option<u64>) -> usize {
 pub struct Patience {
     pace: Pace,
     tokens_per_minute: Option<u64>,
+    cant_see: bool,
 }
 
 impl Patience {
@@ -63,6 +64,7 @@ impl Patience {
         Self {
             pace,
             tokens_per_minute,
+            cant_see: false,
         }
     }
 
@@ -92,12 +94,17 @@ impl Patience {
                         host.report(Progress::Limits(limits));
                     }
                 }
+                Heard::Thought(thought) => {
+                    spoke = true;
+                    host.report(Progress::Thought(thought));
+                }
                 Heard::Text(text) => {
                     spoke = true;
                     host.report(Progress::Text(text));
                 }
             };
-            let question = task.question(window, tools);
+            let sees = task.model.sight != Sight::No && !self.cant_see;
+            let question = task.question(window, tools, sees);
             let answer = provider
                 .ask(&task.model.endpoint, question, &mut hear)
                 .await;
@@ -105,6 +112,11 @@ impl Patience {
                 Ok(answer) => return Ok(answer),
                 Err(failure) => failure,
             };
+            let may_be_blind = matches!(failure, Failure::Refused(_) | Failure::Busy);
+            if sees && may_be_blind && task.model.sight == Sight::Unknown && window.has_pictures() {
+                self.cant_see = true;
+                continue;
+            }
             let wait = self.wait(&failure, &mut troubles, window);
             if spoke && (wait.is_some() || failure == Failure::Declined) {
                 host.report(Progress::StartedOver);
@@ -155,7 +167,7 @@ impl Patience {
                 let again = again && another(&mut troubles.limits, MOST_LIMITS);
                 (asked + self.pace.0 / 4, again)
             }
-            Failure::KeyRejected | Failure::Declined | Failure::Refused(_) => {
+            Failure::KeyRejected | Failure::Declined | Failure::NoTools | Failure::Refused(_) => {
                 (Duration::ZERO, false)
             }
         };

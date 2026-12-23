@@ -5,8 +5,8 @@ pub use interprocess::local_socket::traits::{Listener as Accept, ListenerExt};
 use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Name, prelude::*};
 pub use interprocess::local_socket::{Listener, Stream};
 
-const SERVICE: &str = "rust-code-service";
-const SERVICE_VARIABLE: &str = "RUST_CODE_PIPE";
+const SERVICE: &str = "ferris-code-service";
+const SERVICE_VARIABLE: &str = "FERRIS_CODE_PIPE";
 
 pub fn service() -> String {
     std::env::var(SERVICE_VARIABLE)
@@ -44,7 +44,7 @@ mod tests {
     use std::time::Duration;
 
     fn name(test: &str) -> String {
-        format!("rust-code-test-{}-{test}", std::process::id())
+        format!("ferris-code-test-{}-{test}", std::process::id())
     }
 
     #[test]

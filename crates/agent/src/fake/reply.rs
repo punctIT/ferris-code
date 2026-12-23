@@ -51,6 +51,17 @@ impl Reply {
         Self::stream(words.iter().map(piece).collect())
     }
 
+    pub fn deltas(deltas: &[Value], reason: &str) -> Self {
+        let piece = |delta| data(&json!({ "choices": [{ "index": 0, "delta": delta }] }));
+        Self::stream(deltas.iter().map(piece).collect()).ended(reason)
+    }
+
+    pub fn broken_by(error: &Value) -> Self {
+        let choice = json!({ "index": 0, "delta": {}, "finish_reason": "error" });
+        let piece = json!({ "error": error, "choices": [choice] });
+        Self::stream(vec![data(&piece)])
+    }
+
     pub fn calls(words: &[&str], calls: &[(&str, Value)]) -> Self {
         let mut reply = Self::broken(words);
         for (i, (name, input)) in calls.iter().enumerate() {
@@ -81,6 +92,15 @@ impl Reply {
             pieces.push(event(
                 &json!({ "type": "response.output_item.added", "item": item }),
             ));
+            for part in item["summary"].as_array().into_iter().flatten() {
+                let text = &part["text"];
+                pieces.push(event(
+                    &json!({ "type": "response.reasoning_summary_part.added" }),
+                ));
+                pieces.push(event(
+                    &json!({ "type": "response.reasoning_summary_text.delta", "delta": text }),
+                ));
+            }
             for part in item["content"].as_array().into_iter().flatten() {
                 let text = &part["text"];
                 pieces.push(event(
@@ -125,7 +145,11 @@ impl Reply {
                 }
                 Some("thinking") => {
                     start["signature"] = "".into();
-                    vec![json!({ "type": "signature_delta", "signature": block["signature"] })]
+                    start["thinking"] = "".into();
+                    vec![
+                        json!({ "type": "thinking_delta", "thinking": block["thinking"] }),
+                        json!({ "type": "signature_delta", "signature": block["signature"] }),
+                    ]
                 }
                 _ => Vec::new(),
             };

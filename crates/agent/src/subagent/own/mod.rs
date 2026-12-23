@@ -2,11 +2,11 @@ mod find;
 
 use std::path::{Path, PathBuf};
 
-use common::Origin;
+use common::{Effort, Origin};
 
-use crate::markdown::{Shelf, catalog};
+use crate::project::workspace::Boundary;
+use crate::prompts::markdown::{Shelf, catalog};
 use crate::tools::Allowed;
-use crate::workspace::Boundary;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnAgent {
@@ -14,6 +14,7 @@ pub struct OwnAgent {
     pub description: String,
     pub allowed: Allowed,
     pub model: Option<String>,
+    pub effort: Option<Effort>,
     pub origin: Origin,
     pub file: PathBuf,
     pub(super) instructions: String,

@@ -1,25 +1,25 @@
 mod address;
-mod catalog;
+mod models;
 mod provider;
 mod saved;
 mod usage;
-mod wanted;
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
 use agent::context::Budget;
-use agent::provider::{Endpoint, Failure, Key, RemoteModel, Thought};
+use agent::provider::{Abilities, Endpoint, Failure, Key, RemoteModel, Thought};
 use agent::turn::Model;
-use common::{ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thinking};
+use common::{Choice, ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thinking};
 
 use crate::log;
-use crate::providers::catalog::KNOWN;
+pub use crate::providers::models::asked::Asked;
+use crate::providers::models::catalog::KNOWN;
+pub use crate::providers::models::wanted::can_be_another;
 use crate::providers::provider::{Health, Provider};
-use crate::providers::saved::{FILE, Saved};
+use crate::providers::saved::{FILE, Saved, SavedModel};
 pub use crate::providers::usage::Usage;
-pub use crate::providers::wanted::can_be_another;
 use crate::storage::Keys;
 use crate::storage::SavedFile;
 
@@ -32,6 +32,7 @@ pub struct Check {
 pub struct Chosen {
     pub kind: ProviderKind,
     pub model: Model,
+    pub uses_tools: bool,
 }
 
 pub struct Providers {
@@ -88,7 +89,11 @@ impl Providers {
         favourites
             .into_iter()
             .find(usable)
-            .or_else(|| models.iter().find(|m| m.available).map(|m| m.id.clone()))
+            .or_else(|| {
+                let mut usable: Vec<_> = models.iter().filter(|m| m.available).collect();
+                usable.sort_by_key(|m| !m.uses_tools);
+                usable.first().map(|m| m.id.clone())
+            })
             .unwrap_or_default()
     }
 
@@ -112,20 +117,23 @@ impl Providers {
         Some(known.short)
     }
 
-    pub fn choose(&self, id: &str, thinking: bool) -> Option<Chosen> {
+    pub fn choose(&self, id: &str, choice: &Choice) -> Option<Chosen> {
         self.list.iter().find_map(|p| {
             let id = id.strip_prefix(p.known.slug)?.strip_prefix('/')?;
             let model = p.saved.models.iter().find(|m| m.id == id)?;
             let limit = model.tokens_per_minute.or(p.known.first_limit);
             p.usable().then(|| Chosen {
                 kind: p.known.kind,
+                uses_tools: p.uses_tools(model),
                 model: Model {
                     endpoint: p.endpoint(),
                     name: model.id.clone(),
-                    budget: Budget::new(model.context_window, limit),
+                    budget: Budget::new(model.context_window, limit)
+                        .with_a_picture_of(Abilities::of(p.known.api, &model.id).a_picture),
                     tokens_per_minute: limit.map(u64::from),
                     longest_answer: model.longest_answer,
-                    thought: thought(model.thinking, thinking),
+                    thought: thought(model, choice),
+                    sight: model.sight,
                 },
             })
         })
@@ -138,6 +146,15 @@ impl Providers {
         let known = p.saved.models.iter_mut().find(|m| m.id == model);
         if let Some(model) = known.filter(|m| m.tokens_per_minute != Some(limit)) {
             model.tokens_per_minute = Some(limit);
+            self.save();
+        }
+    }
+
+    pub fn refuses_tools(&mut self, kind: ProviderKind, model: &str) {
+        let models = self.get_mut(kind).map(|p| &mut p.saved.models);
+        let known = models.and_then(|models| models.iter_mut().find(|m| m.id == model));
+        if let Some(model) = known {
+            model.refuses_tools = true;
             self.save();
         }
     }
@@ -260,12 +277,12 @@ impl Providers {
     }
 }
 
-fn thought(thinking: Thinking, wanted: bool) -> Option<Thought> {
-    match (thinking, wanted) {
-        (Thinking::Optional, true) => Some(Thought::Usual),
-        (Thinking::Optional, false) => Some(Thought::Off),
-        (Thinking::Reducible, false) => Some(Thought::Brief),
-        _ => None,
+fn thought(model: &SavedModel, choice: &Choice) -> Option<Thought> {
+    match choice.effort_of(model.thinking, &model.efforts) {
+        Some(effort) => Some(Thought::At(effort)),
+        None if model.thinking != Thinking::Optional => None,
+        None if choice.thinking => Some(Thought::Usual),
+        None => Some(Thought::Off),
     }
 }
 

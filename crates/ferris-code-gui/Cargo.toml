@@ -1,0 +1,36 @@
+[package]
+name = "ferris-code-gui"
+description = "The desktop app of ferris-code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+common.workspace = true
+service.workspace = true
+pulldown-cmark.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+eframe.workspace = true
+glam.workspace = true
+bytemuck.workspace = true
+syntect.workspace = true
+two-face.workspace = true
+image.workspace = true
+tray-icon.workspace = true
+rfd.workspace = true
+url.workspace = true
+
+[build-dependencies]
+embed-resource.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+webview2-com.workspace = true
+win32job.workspace = true
+windows.workspace = true
+windows-sys.workspace = true
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-use common::ProviderStatus;
+use common::{Choice, Effort, ProviderStatus, Sight, Thinking};
 
 use super::*;
 use crate::storage::MemoryKeys;
@@ -14,6 +14,8 @@ fn model(id: &str) -> RemoteModel {
         context_window: Some(131_072),
         longest_answer: None,
         thinking: Thinking::Never,
+        efforts: Vec::new(),
+        sight: Sight::Unknown,
     }
 }
 
@@ -48,10 +50,16 @@ fn a_key_turns_into_models() {
     assert_eq!(groq(&providers).status, connected);
     assert_eq!(providers.connected(), 1);
     assert_eq!(providers.default_model(), "groq/openai/gpt-oss-120b");
-    let chosen = providers.choose("groq/openai/gpt-oss-120b", true).unwrap();
+    let chosen = providers
+        .choose("groq/openai/gpt-oss-120b", &Choice::default())
+        .unwrap();
     assert_eq!(chosen.model.name, "openai/gpt-oss-120b");
     assert_eq!(chosen.model.budget.most, 8000);
-    assert!(providers.choose("groq/unknown", true).is_none());
+    assert!(
+        providers
+            .choose("groq/unknown", &Choice::default())
+            .is_none()
+    );
 }
 
 #[test]
@@ -83,7 +91,12 @@ fn without_internet_the_known_models_stay() {
     assert!(providers.models()[0].available);
     assert!(providers.next_check().is_some());
     assert_eq!(
-        providers.choose("groq/m", true).unwrap().model.budget.most,
+        providers
+            .choose("groq/m", &Choice::default())
+            .unwrap()
+            .model
+            .budget
+            .most,
         131_072
     );
     assert!(providers.answered(GROQ) && providers.connected() == 1);
@@ -109,7 +122,7 @@ fn a_rejected_key_hides_the_models() {
     providers.checked(GROQ, check.number, Ok(vec![model("m")]));
     providers.key_rejected(GROQ);
     assert!(!providers.models()[0].available);
-    assert!(providers.choose("groq/m", true).is_none());
+    assert!(providers.choose("groq/m", &Choice::default()).is_none());
     assert!(providers.next_check().is_none());
 }
 
@@ -127,6 +140,7 @@ fn the_free_provider_stays_the_first_choice() {
         name: Some("Claude Opus 5.6".into()),
         longest_answer: Some(128_000),
         thinking: Thinking::Optional,
+        sight: Sight::Unknown,
         ..model("claude-opus-5-6")
     };
     let sonnet = model("claude-sonnet-5-6");
@@ -137,15 +151,19 @@ fn the_free_provider_stays_the_first_choice() {
         (shown.name.as_str(), shown.short.as_str()),
         ("Claude Opus 5.6", "Opus 5.6")
     );
-    let chosen = providers.choose("anthropic/claude-opus-5-6", true).unwrap();
+    let usual = Choice::default();
+    let quick = Choice {
+        thinking: false,
+        ..Choice::default()
+    };
+    let chosen = providers
+        .choose("anthropic/claude-opus-5-6", &usual)
+        .unwrap();
     assert_eq!(chosen.model.longest_answer, Some(128_000));
     assert_eq!(chosen.model.thought, Some(Thought::Usual));
-    let quick = providers.choose("anthropic/claude-opus-5-6", false);
-    assert_eq!(quick.unwrap().model.thought, Some(Thought::Off));
-    assert_eq!(thought(Thinking::Reducible, true), None);
-    assert_eq!(thought(Thinking::Reducible, false), Some(Thought::Brief));
-    assert_eq!(thought(Thinking::Always, false), None);
-    let sonnet = providers.choose("anthropic/claude-sonnet-5-6", false);
+    let chosen = providers.choose("anthropic/claude-opus-5-6", &quick);
+    assert_eq!(chosen.unwrap().model.thought, Some(Thought::Off));
+    let sonnet = providers.choose("anthropic/claude-sonnet-5-6", &quick);
     assert_eq!(sonnet.unwrap().model.thought, None);
 
     let check = providers.update(with_key("gsk_12345678")).unwrap().unwrap();
@@ -189,7 +207,10 @@ fn openai_and_gemini_need_only_a_key() {
         assert_eq!(check.endpoint.base_url, address);
         providers.checked(kind, check.number, Ok(vec![model(id)]));
         let chosen = format!("{}/{id}", providers.slug(kind));
-        assert_eq!(providers.choose(&chosen, true).unwrap().kind, kind);
+        assert_eq!(
+            providers.choose(&chosen, &Choice::default()).unwrap().kind,
+            kind
+        );
     }
     assert_eq!(providers.connected(), 2);
     assert_eq!(providers.default_model(), "google/gemini-helium");
@@ -220,17 +241,146 @@ fn a_model_on_another_computer_is_found_again() {
     let check = providers.update(update(Some("secret"))).unwrap().unwrap();
     assert_eq!(check.endpoint.key.unwrap().reveal(), "secret");
     providers.checked(atomic, check.number, Ok(vec![model("qwen3-coder")]));
-    assert!(providers.choose("atomic-chat/qwen3-coder", true).is_some());
+    assert!(
+        providers
+            .choose("atomic-chat/qwen3-coder", &Choice::default())
+            .is_some()
+    );
 
     let check = providers.check(atomic).unwrap();
     providers.checked(atomic, check.number, Err(Failure::Unreachable));
-    assert!(providers.choose("atomic-chat/qwen3-coder", true).is_none());
+    assert!(
+        providers
+            .choose("atomic-chat/qwen3-coder", &Choice::default())
+            .is_none()
+    );
     let later = providers.next_check().unwrap();
     let again = providers.due(later).remove(0);
-    assert!(providers.choose("atomic-chat/qwen3-coder", true).is_none());
+    assert!(
+        providers
+            .choose("atomic-chat/qwen3-coder", &Choice::default())
+            .is_none()
+    );
     providers.checked(atomic, again.number, Ok(vec![model("qwen3-coder")]));
-    assert!(providers.choose("atomic-chat/qwen3-coder", true).is_some());
+    assert!(
+        providers
+            .choose("atomic-chat/qwen3-coder", &Choice::default())
+            .is_some()
+    );
 
     let check = providers.forget_key(atomic).unwrap().unwrap();
     assert!(check.endpoint.key.is_none() && keys.read("atomic-chat").unwrap().is_none());
+}
+
+#[test]
+fn models_with_the_same_name_say_who_made_them() {
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let check = providers.update(with_key("gsk_12345678")).unwrap().unwrap();
+    let found = ["ada/coder-4", "bob/coder-4", "bob/small-4"].map(model);
+    providers.checked(GROQ, check.number, Ok(found.into()));
+    let models = providers.models();
+    let names: Vec<&str> = models.iter().map(|model| model.name.as_str()).collect();
+    assert_eq!(names, ["ada/coder-4", "bob/coder-4", "small-4"]);
+}
+
+#[test]
+fn a_model_for_an_agent_is_found_by_what_the_user_calls_it() {
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    assert_eq!(providers.for_agents(1000), None);
+    let connected = [
+        (
+            GROQ,
+            vec![
+                "allam-2-7b",
+                "openai/gpt-oss-20b",
+                "openai/gpt-oss-120b",
+                "qwen/qwen3.8-27b",
+            ],
+        ),
+        (
+            ProviderKind::Anthropic,
+            vec![
+                "claude-sonnet-5-6",
+                "claude-opus-5-6",
+                "claude-opus-4-8",
+                "claude-sonnet-5",
+            ],
+        ),
+    ];
+    for (kind, ids) in connected {
+        let update = ProviderUpdate {
+            kind,
+            ..with_key("a_long_enough_key")
+        };
+        let check = providers.update(update).unwrap().unwrap();
+        let models = ids.into_iter().map(model).collect();
+        providers.checked(kind, check.number, Ok(models));
+    }
+    for (written, id) in [
+        ("Groq", "groq/openai/gpt-oss-120b"),
+        ("groq/gpt-oss-20b", "groq/openai/gpt-oss-20b"),
+        ("qwen", "groq/qwen/qwen3.8-27b"),
+        ("Claude", "anthropic/claude-opus-5-6"),
+        ("opus", "anthropic/claude-opus-5-6"),
+        ("Claude Opus 4.8", "anthropic/claude-opus-4-8"),
+        ("claude-sonnet-5", "anthropic/claude-sonnet-5"),
+        ("sonnet 5", "anthropic/claude-sonnet-5"),
+        ("Qwen 3.8", "groq/qwen/qwen3.8-27b"),
+        ("oss 20b", "groq/openai/gpt-oss-20b"),
+    ] {
+        let one = Asked::One(id.into());
+        assert_eq!(providers.asked_for(written), one, "{written}");
+    }
+    let sonnets = ["claude-sonnet-5-6", "claude-sonnet-5"];
+    let sonnets = sonnets.map(|id| format!("anthropic/{id}"));
+    assert_eq!(
+        providers.asked_for("sonnet"),
+        Asked::Several(sonnets.into())
+    );
+    for written in ["openai", "gemini", "allam-2-7b", " / ", ""] {
+        assert_eq!(providers.asked_for(written), Asked::Nothing, "{written}");
+    }
+    assert_eq!(
+        providers.for_agents(1000).unwrap(),
+        "groq: gpt-oss-120b, gpt-oss-20b, qwen3.8-27b; claude: claude-opus-5-6, claude-sonnet-5-6, claude-opus-4-8, claude-sonnet-5"
+    );
+    assert_eq!(
+        providers.for_agents(32).unwrap(),
+        "groq: gpt-oss-120b and 2 more; claude: claude-opus-5-6 and 3 more"
+    );
+}
+
+#[test]
+fn the_effort_fits_the_model() {
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let check = providers.update(with_key("gsk_12345678")).unwrap().unwrap();
+    let levels = RemoteModel {
+        thinking: Thinking::Always,
+        efforts: Effort::between(Effort::Low, Effort::High),
+        ..model("levels")
+    };
+    let switch = RemoteModel {
+        thinking: Thinking::Optional,
+        ..model("switch")
+    };
+    let known = vec![levels, switch, model("plain")];
+    providers.checked(GROQ, check.number, Ok(known));
+    let thought = |id: &str, thinking: bool, effort: Option<Effort>| {
+        let choice = Choice {
+            thinking,
+            effort,
+            ..Choice::default()
+        };
+        providers.choose(id, &choice).unwrap().model.thought
+    };
+    let most = Some(Effort::Max);
+    let at = |effort| Some(Thought::At(effort));
+    assert_eq!(thought("groq/levels", true, most), at(Effort::High));
+    assert_eq!(thought("groq/levels", false, most), at(Effort::Low));
+    assert_eq!(thought("groq/levels", true, None), None);
+    assert_eq!(thought("groq/switch", true, most), Some(Thought::Usual));
+    assert_eq!(thought("groq/switch", false, most), Some(Thought::Off));
+    assert_eq!(thought("groq/plain", true, most), None);
+    let shown = providers.models();
+    assert_eq!(shown.iter().filter(|m| !m.efforts.is_empty()).count(), 1);
 }

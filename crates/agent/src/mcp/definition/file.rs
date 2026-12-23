@@ -4,18 +4,18 @@ use common::Origin;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::markdown::Shelf;
 use crate::mcp::definition::{Definition, Place};
+use crate::project::workspace::Boundary;
+use crate::prompts::markdown::Shelf;
 use crate::provider::Key;
-use crate::workspace::Boundary;
 
 pub const FILE: &str = ".mcp.json";
 const MOST: usize = 50;
 const NOT_JSON: &str = "The file .mcp.json can't be read: it isn't valid JSON.";
 const NOTHING: &str = "It needs a command to start, or an address.";
 const OLD_KIND: &str =
-    "It uses an older kind of link (sse) that rust-code can't use. Look for its newer address.";
-const OTHER_KIND: &str = "It uses a kind of link that rust-code doesn't know.";
+    "It uses an older kind of link (sse) that ferris-code can't use. Look for its newer address.";
+const OTHER_KIND: &str = "It uses a kind of link that ferris-code doesn't know.";
 
 #[derive(Deserialize)]
 struct Entry {

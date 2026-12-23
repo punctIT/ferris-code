@@ -1,12 +1,7 @@
-mod changing;
-mod helping;
+mod conversation;
 mod managing;
-mod planning;
-mod projects;
-mod serving;
-mod spending;
-mod talking;
-mod waiting;
+mod project;
+mod services;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,7 +12,7 @@ use std::time::{Duration, Instant};
 use agent::fake::{FakeModel, Reply, TestFolder};
 use agent::turn::Pace;
 use common::{
-    Activity, AgentModels, Ask, AskReply, Block, ClientRequest, HowToAnswer, Message,
+    Activity, AgentModels, Ask, AskReply, Block, Choice, ClientRequest, HowToAnswer, Message,
     PermissionMode, ProviderKind, ProviderStatus, ProviderUpdate, Role, ServerEvent, SessionId,
     SessionKind, ToolStatus, Welcome, Workspace,
 };
@@ -38,9 +33,12 @@ struct App {
 
 fn how(mode: PermissionMode) -> HowToAnswer {
     HowToAnswer {
-        model: MODEL.into(),
-        mode,
-        thinking: true,
+        choice: Choice {
+            model: MODEL.into(),
+            mode,
+            thinking: true,
+            effort: None,
+        },
         agents: AgentModels::default(),
     }
 }
@@ -157,6 +155,7 @@ impl App {
         self.ask(ClientRequest::SendPrompt {
             session,
             text: text.into(),
+            pictures: Vec::new(),
             how: how(PermissionMode::default()),
         });
     }

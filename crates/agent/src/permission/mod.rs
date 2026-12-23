@@ -5,13 +5,14 @@ mod tests;
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use common::{Concern, PermissionMode};
 
 use crate::mcp::ServedTool;
+use crate::project::workspace::Place;
 use crate::web::Address;
-use crate::workspace::Place;
 pub use grants::{Grants, Reach};
 
 const ONLY_PLANS: &str = "The user has chosen plan mode: nothing can be changed and no command can run. Show your plan with propose_plan instead.";
@@ -28,6 +29,7 @@ pub enum Verdict {
 pub struct Permissions {
     pub grants: Grants,
     mode: Mutex<PermissionMode>,
+    locks: AtomicBool,
     commands: Mutex<BTreeSet<String>>,
     served: Mutex<BTreeSet<String>>,
     sites: Mutex<BTreeSet<String>>,
@@ -54,8 +56,21 @@ impl Permissions {
         *lock(&self.commands) = always_allowed;
     }
 
-    pub fn always_allow(&self, command: &str) {
-        lock(&self.commands).insert(command.to_owned());
+    pub fn set_lock(&self, on: bool) {
+        self.locks.store(on, Ordering::Relaxed);
+    }
+
+    pub fn locks_commands(&self) -> bool {
+        self.locks.load(Ordering::Relaxed)
+    }
+
+    pub fn always_allow(&self, command: &str, locked: bool) {
+        let command = if locked {
+            when_locked(command)
+        } else {
+            command.to_owned()
+        };
+        lock(&self.commands).insert(command);
     }
 
     pub fn set_served(&self, always_allowed: BTreeSet<String>) {
@@ -82,6 +97,44 @@ impl Permissions {
 
     pub fn always_allow_site(&self, address: &Address) {
         lock(&self.sites).insert(address.site());
+    }
+
+    pub fn always_allow_search(&self, engine: &str) {
+        lock(&self.sites).insert(search_with(engine));
+    }
+
+    pub fn search_web(&self, engine: &str) -> Verdict {
+        if lock(&self.sites).contains(&search_with(engine)) {
+            Verdict::Fine
+        } else {
+            Verdict::Ask(Concern::SearchesWeb)
+        }
+    }
+
+    pub fn allow_seeing(&self, address: &Address) {
+        lock(&self.sites).insert(seeing(address));
+    }
+
+    pub fn see(&self, address: &Address) -> Verdict {
+        if lock(&self.sites).contains(&seeing(address)) {
+            Verdict::Fine
+        } else {
+            Verdict::Ask(Concern::SeesPage)
+        }
+    }
+
+    pub fn allow_using(&self, address: &Address) {
+        lock(&self.sites).insert(using(address));
+    }
+
+    pub fn use_page(&self, address: &Address) -> Verdict {
+        if self.only_plans() {
+            Verdict::Never(ONLY_PLANS)
+        } else if lock(&self.sites).contains(&using(address)) {
+            Verdict::Fine
+        } else {
+            Verdict::Ask(Concern::UsesPage)
+        }
     }
 
     pub fn visit(&self, address: &Address) -> Verdict {
@@ -117,15 +170,34 @@ impl Permissions {
         }
     }
 
-    pub fn run(&self, command: &str) -> Verdict {
+    pub fn run(&self, command: &str, locked: bool) -> Verdict {
+        let allowed = lock(&self.commands);
         if self.only_plans() {
             Verdict::Never(ONLY_PLANS)
-        } else if lock(&self.commands).contains(command) {
+        } else if allowed.contains(command) || (locked && allowed.contains(&when_locked(command))) {
             Verdict::Fine
+        } else if locked {
+            Verdict::Ask(Concern::RunsLocked)
         } else {
             Verdict::Ask(Concern::RunsCommand)
         }
     }
+}
+
+pub fn when_locked(command: &str) -> String {
+    format!(" in the project: {command}")
+}
+
+pub fn search_with(engine: &str) -> String {
+    format!("search with {engine}")
+}
+
+fn seeing(address: &Address) -> String {
+    format!("see {}", address.site())
+}
+
+fn using(address: &Address) -> String {
+    format!("use {}", address.site())
 }
 
 fn kept_by_git(path: &Path) -> bool {

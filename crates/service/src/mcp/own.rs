@@ -201,6 +201,15 @@ impl OwnServers {
         removed
     }
 
+    pub fn link_of(&self, name: &str) -> Option<String> {
+        self.saved.servers.get(name)?.url.clone()
+    }
+
+    pub fn uses(&self, link: &str) -> bool {
+        let mut servers = self.saved.servers.values();
+        servers.any(|server| server.url.as_deref() == Some(link))
+    }
+
     pub fn switch(&mut self, name: &str, on: bool) {
         if let Some(entry) = self.saved.servers.get_mut(name) {
             entry.on = on;

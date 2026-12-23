@@ -113,6 +113,7 @@ impl<'a, H: Host> Card<'a, H> {
             content: report.content,
             failed: report.failed,
             understood: true,
+            pictures: report.pictures,
         }
     }
 }

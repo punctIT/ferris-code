@@ -11,6 +11,7 @@ use tokio::time::timeout;
 
 use crate::mcp::definition::Place;
 use crate::mcp::line::{Line, Problem, Question, encoded};
+use crate::mcp::login::Logins;
 use crate::mcp::tool::ServedTool;
 use crate::mcp::wire::{LEGACY, MODERN, NO_METHOD, OTHER_VERSION, Refusal};
 
@@ -20,7 +21,7 @@ const LONGEST_CALL: Duration = Duration::from_secs(600);
 const FIRST_LOOK: Duration = Duration::from_secs(5);
 const MOST_PAGES: usize = 20;
 const META: &str = "_meta";
-const OTHER_MCP: &str = "It works with a version of MCP that rust-code doesn't know.";
+const OTHER_MCP: &str = "It works with a version of MCP that ferris-code doesn't know.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Era {
@@ -41,11 +42,12 @@ impl Connection {
         place: &Place,
         folder: Option<&Path>,
         http: &Client,
+        logins: &Logins,
     ) -> Result<Self, Problem> {
-        let mut line = Line::open(place, folder, http)?;
+        let mut line = Line::open(place, folder, http, logins)?;
         let greeting = match greet(&line).await {
             Err(Problem::Closed(_)) => {
-                line = Line::open(place, folder, http)?;
+                line = Line::open(place, folder, http, logins)?;
                 hello(&line).await
             }
             greeting => greeting,
@@ -123,7 +125,7 @@ impl Connection {
 }
 
 fn who() -> Value {
-    json!({ "name": "rust-code", "version": env!("CARGO_PKG_VERSION") })
+    json!({ "name": "ferris-code", "version": env!("CARGO_PKG_VERSION") })
 }
 
 fn modern<'a>(

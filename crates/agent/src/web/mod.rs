@@ -1,12 +1,11 @@
 mod address;
-mod html;
-mod letters;
-mod network;
-mod page;
-mod shelf;
-mod visit;
+mod panel;
+pub(super) mod reading;
+mod search;
 
 pub use address::Address;
-pub use page::Page;
-pub use shelf::Shelf;
-pub use visit::{Answer, visit};
+pub use panel::Panel;
+pub use reading::page::Page;
+pub use reading::shelf::Shelf;
+pub use reading::visit::{Answer, visit};
+pub use search::{Engine, Found};

@@ -1,4 +1,4 @@
-use crate::providers::catalog::Known;
+use crate::providers::models::catalog::Known;
 
 pub(super) fn complete(typed: &str, known: &Known) -> Option<String> {
     let typed = typed.trim().trim_end_matches('/');
@@ -24,7 +24,7 @@ mod tests {
     use common::ProviderKind;
 
     use super::*;
-    use crate::providers::catalog::KNOWN;
+    use crate::providers::models::catalog::KNOWN;
 
     #[test]
     fn the_name_of_a_computer_is_enough() {

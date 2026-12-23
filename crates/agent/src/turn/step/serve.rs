@@ -1,11 +1,11 @@
 use common::{ToolCall, ToolKind, ToolOutput, ToolStatus};
 use serde_json::Value;
 
-use crate::markdown::shorten;
 use crate::mcp::{ServedTool, shown_input};
+use crate::prompts::markdown::shorten;
 use crate::tools::{Report, in_one_line};
 use crate::turn::step::card::{Card, Yes};
-use crate::turn::step::{Desk, Done};
+use crate::turn::step::{Desk, Done, apart};
 use crate::turn::{Host, Progress};
 
 const MOST_LINES: usize = 400;
@@ -39,10 +39,16 @@ impl<H: Host> Desk<'_, H> {
             Some(server) => server.call(tool, input).await,
             None => return card.finish(Report::failed("This MCP server was removed.")),
         };
-        let (text, failed) = match answer {
-            Ok(answer) => (answer.text, answer.failed),
-            Err(problem) => (problem.to_string(), true),
+        let (text, failed, shown) = match answer {
+            Ok(answer) => (answer.text, answer.failed, answer.pictures),
+            Err(problem) => (problem.to_string(), true, Vec::new()),
         };
+        let (album, name) = (self.tools.kit.album.clone(), tool.title());
+        let pictures = apart(move || {
+            let kept = shown.iter().map(|bytes| album.keep(&name, bytes));
+            Ok(kept.filter_map(Result::ok).collect::<Vec<_>>())
+        });
+        let pictures = pictures.await.unwrap_or_default();
         let mut lines = given;
         if !lines.is_empty() {
             lines.push(String::new());
@@ -52,7 +58,11 @@ impl<H: Host> Desk<'_, H> {
             content: shorten(&text, self.most_bytes),
             failed,
             note: None,
-            output: ToolOutput::Text(lines),
+            output: match pictures.first() {
+                Some(picture) if text.is_empty() => ToolOutput::Picture(picture.clone()),
+                _ => ToolOutput::Text(lines),
+            },
+            pictures,
         })
     }
 }

@@ -1,21 +1,39 @@
 const UNKNOWN: u32 = 16_000;
 const LARGEST: u32 = 200_000;
+const TIGHT: u32 = 16_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
     pub most: u32,
+    pub a_picture: Option<u32>,
 }
 
 impl Budget {
+    pub const fn of(most: u32) -> Self {
+        Self {
+            most,
+            a_picture: None,
+        }
+    }
+
     pub fn new(context_window: Option<u32>, tokens_per_minute: Option<u32>) -> Self {
         let most = match (context_window, tokens_per_minute) {
             (Some(window), Some(limit)) => window.min(limit),
             (Some(most), None) | (None, Some(most)) => most,
             (None, None) => UNKNOWN,
         };
+        Self::of(most.min(LARGEST))
+    }
+
+    pub fn with_a_picture_of(self, tokens: Option<u32>) -> Self {
         Self {
-            most: most.min(LARGEST),
+            a_picture: tokens,
+            ..self
         }
+    }
+
+    pub fn is_tight(self) -> bool {
+        self.most < TIGHT
     }
 
     pub fn used(self, tokens: u32) -> f32 {
@@ -23,16 +41,19 @@ impl Budget {
     }
 
     pub fn catalog_bytes(self) -> usize {
-        (self.most as usize / 4).clamp(600, 8000)
+        let share = if self.is_tight() { 8 } else { 4 };
+        (self.most as usize / share).clamp(600, 8000)
     }
 
     pub fn served_bytes(self) -> usize {
-        (self.most as usize / 2).clamp(600, 80_000)
+        let share = if self.is_tight() { 6 } else { 2 };
+        (self.most as usize / share).clamp(600, 80_000)
     }
 
-    pub(super) fn halved(self) -> Self {
+    pub(super) fn smaller(self) -> Self {
         Self {
-            most: self.most / 2,
+            most: self.most / 4 * 3,
+            ..self
         }
     }
 

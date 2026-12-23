@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::AgentModels;
+use crate::{AgentModels, Effort};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum PermissionMode {
@@ -11,10 +11,27 @@ pub enum PermissionMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HowToAnswer {
+pub struct Choice {
     pub model: String,
     pub mode: PermissionMode,
     pub thinking: bool,
+    pub effort: Option<Effort>,
+}
+
+impl Default for Choice {
+    fn default() -> Self {
+        Self {
+            model: String::new(),
+            mode: PermissionMode::default(),
+            thinking: true,
+            effort: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HowToAnswer {
+    pub choice: Choice,
     pub agents: AgentModels,
 }
 

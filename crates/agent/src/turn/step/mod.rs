@@ -1,12 +1,11 @@
 pub(super) mod card;
-mod change;
 mod command;
-mod look;
-mod plan;
+mod files;
 mod serve;
-mod talk;
+mod user;
 mod web;
 
+use common::Picture;
 use tokio::task::spawn_blocking;
 
 use crate::context::Budget;
@@ -19,6 +18,7 @@ pub struct Done {
     pub content: String,
     pub failed: bool,
     pub understood: bool,
+    pub pictures: Vec<Picture>,
 }
 
 impl Done {
@@ -27,6 +27,7 @@ impl Done {
             content: content.into(),
             failed: false,
             understood: true,
+            pictures: Vec::new(),
         }
     }
 
@@ -35,6 +36,7 @@ impl Done {
             content: content.into(),
             failed: true,
             understood: true,
+            pictures: Vec::new(),
         }
     }
 
@@ -43,6 +45,7 @@ impl Done {
             content: content.into(),
             failed: true,
             understood: false,
+            pictures: Vec::new(),
         }
     }
 }
@@ -66,7 +69,10 @@ pub async fn take(call: &Call, tools: Option<&Toolbox>, budget: Budget, host: &i
         Err(why) => Done::unclear(why),
         Ok(Action::Look(look)) => desk.look(look).await,
         Ok(Action::OpenPage(wanted)) => desk.open_page(&wanted).await,
+        Ok(Action::SearchWeb(wanted)) => desk.search_web(&wanted).await,
         Ok(Action::ShowPage(wanted)) => desk.show_page(&wanted).await,
+        Ok(Action::SeePage(wanted)) => desk.see_page(&wanted).await,
+        Ok(Action::UsePage(deed)) => desk.use_page(deed).await,
         Ok(Action::Change(change)) => desk.change(change).await,
         Ok(Action::Run(command)) => desk.run(command).await,
         Ok(Action::Check(check)) => desk.check(&check).await,

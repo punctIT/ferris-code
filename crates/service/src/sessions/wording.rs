@@ -1,16 +1,34 @@
 use std::time::Duration;
 
-use agent::files::Undone;
+use agent::project::files::Undone;
 use agent::provider::Failure;
-use agent::turn::Halt;
+use agent::turn::{Halt, MOST_STEPS};
 use common::{Notice, Remedy};
 
 pub const NOT_STARTED: &str = "The agent can't be started.";
+pub const NOT_SEEN: &str = "The page can't be seen now.";
 pub const NO_MODEL_FOR_AGENTS: &str = "The user chose another model for this kind of agent, but it can't be used right now. Tell the user to choose another one in Settings, and do this yourself only if it is small.";
 
 pub fn no_model_of_its_own(model: &str) -> String {
     format!(
         "The file of this agent asks for the model {model}, which can't be used right now. Tell the user to choose another one for it in Settings, and do this yourself only if it is small."
+    )
+}
+
+pub fn no_such_model(asked: &str, known: Option<&str>) -> String {
+    let known = known.map(|known| format!(" There are: {known}."));
+    format!(
+        "No model that can work as an agent fits \"{asked}\" right now.{} Tell the user, who can connect others in Settings > Providers. Don't send the agent with another model unless they agree.",
+        known.unwrap_or_default()
+    )
+}
+
+pub fn several_models(asked: &str, fitting: &[String]) -> String {
+    const SHOWN: usize = 20;
+    let names = fitting.iter().take(SHOWN).cloned().collect::<Vec<_>>();
+    format!(
+        "More than one model fits \"{asked}\". Send the agent again with the one the user means: {}",
+        names.join(", ")
     )
 }
 
@@ -28,6 +46,18 @@ pub fn no_model() -> Notice {
 
 pub fn other_model() -> Notice {
     let text = "This model isn't available right now. Choose another one and try again.";
+    notice(text, Remedy::TryAgain)
+}
+
+pub fn no_tools(model: &str) -> Notice {
+    let text = format!(
+        "{model} can't open files or use other tools, so it works only in chats. Choose another model for this project."
+    );
+    notice(text, None)
+}
+
+pub fn not_trusted() -> Notice {
+    let text = "You don't trust the folder of this session any more, so nothing was opened in it. Trust it again in Workspaces first.";
     notice(text, Remedy::TryAgain)
 }
 
@@ -66,7 +96,9 @@ pub fn halted(halt: Halt) -> Notice {
         ),
         Halt::SaidNothing => notice("The model stopped without an answer.", Remedy::TryAgain),
         Halt::TooManySteps => notice(
-            "I stopped after 50 steps. Tell me to go on, or ask for a smaller part.",
+            format!(
+                "I stopped after {MOST_STEPS} steps. Tell me to go on, or ask for a smaller part."
+            ),
             Remedy::TryAgain,
         ),
         Halt::Repeating => notice(
@@ -84,7 +116,12 @@ pub fn helper_halted(halt: Halt) -> Notice {
     let text = match halt {
         Halt::CutShort => "The report stops here because it reached the longest size allowed.",
         Halt::SaidNothing => "This agent stopped without a report.",
-        Halt::TooManySteps => "This agent stopped after 50 steps.",
+        Halt::TooManySteps => {
+            return notice(
+                format!("This agent stopped after {MOST_STEPS} steps."),
+                None,
+            );
+        }
         Halt::Repeating => "This agent kept doing the same thing, so it stopped.",
         Halt::Confused => "The model kept using its tools wrong, so this agent stopped.",
     };
@@ -98,7 +135,9 @@ pub fn explain(failure: &Failure, provider: &str) -> Notice {
             return notice(text, Remedy::CheckProviders);
         }
         Failure::TooLarge => {
-            let text = format!("This message is too long for your {provider} plan.");
+            let text = format!(
+                "Even shortened, this conversation is more than {provider} takes at once from you. Choose another model, or start a new session."
+            );
             return notice(text, None);
         }
         Failure::Unreachable => format!("{provider} can't be reached."),
@@ -117,6 +156,7 @@ pub fn explain(failure: &Failure, provider: &str) -> Notice {
             );
             return notice(text, None);
         }
+        Failure::NoTools => return no_tools("This model"),
         Failure::Busy => format!("{provider} has problems right now."),
         Failure::Refused(why) => format!("{provider} couldn't answer: {why}"),
     };

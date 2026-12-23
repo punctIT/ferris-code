@@ -4,8 +4,8 @@ members = [
     "crates/agent",
     "crates/common",
     "crates/service",
-    "crates/rust-code-gui",
-    "crates/rust-code-cui",
+    "crates/ferris-code-gui",
+    "crates/ferris-code-cui",
 ]
 
 [workspace.package]
@@ -24,6 +24,7 @@ serde_json = "1"
 base64 = "0.23"
 sha2 = "0.11"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+getrandom = "0.4"
 globset = "0.4"
 ignore = "0.4"
 interprocess = "2.4"
@@ -42,15 +43,17 @@ bytemuck = { version = "1", features = ["derive"] }
 syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+miniz_oxide = "0.9"
+roxmltree = { version = "0.21", default-features = false, features = ["std"] }
 tray-icon = "0.24"
 url = "2.5"
 win32job = "2.1"
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 embed-resource = "3"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [workspace.lints.rust]
 unsafe_code = "warn"

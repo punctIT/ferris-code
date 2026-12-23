@@ -12,7 +12,7 @@ mod tests;
 use std::future::Future;
 use std::time::Duration;
 
-use common::{AskAbout, AskReply, Limit, ToolCall};
+use common::{AskAbout, AskReply, Limit, PageSeen, PageWish, ToolCall};
 
 use crate::context::Window;
 use crate::provider::{Call, ChatMessage, Failure, Provider, Usage};
@@ -29,13 +29,14 @@ pub(crate) use crate::turn::step::Done;
 use crate::turn::summarize::summarize;
 pub use crate::turn::task::{Model, Task};
 
-const MOST_STEPS: usize = 50;
+pub const MOST_STEPS: usize = 150;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Progress {
     Thinking,
     Limits(Vec<Limit>),
     Used(Usage),
+    Thought(String),
     Text(String),
     StartedOver,
     Offline,
@@ -54,6 +55,7 @@ pub trait Host: Sync {
     fn ask(&self, about: AskAbout) -> impl Future<Output = AskReply> + Send;
     fn helper(&self, errand: &Errand) -> impl Future<Output = Result<Self::Helper, String>> + Send;
     fn words(&self) -> impl Future<Output = Option<Words>> + Send;
+    fn page(&self, wish: PageWish) -> impl Future<Output = Result<PageSeen, String>> + Send;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -91,6 +93,8 @@ pub async fn run<H: Host>(
     let mut guard = Guard::default();
     let mut outcome = Outcome::default();
     let mut may_summarize = true;
+    let mut may_ask_again = true;
+    let mut unproven = Vec::new();
     let mut steps = 0;
     while steps < MOST_STEPS {
         steps += 1;
@@ -105,17 +109,26 @@ pub async fn run<H: Host>(
         }
         if let Some(parting) = window.parting().filter(|_| may_summarize) {
             let done = summarize(provider, task, &mut patience, &mut window, parting, host).await;
-            may_summarize = done == Ok(true);
+            unproven = done.ok().flatten().unwrap_or_default();
+            may_summarize = !unproven.is_empty();
         }
         let answer = patience
             .ask(provider, task, &specs, &mut window, host)
             .await?;
+        for message in unproven.drain(..) {
+            host.report(Progress::Said(message));
+        }
         if let Some(usage) = answer.usage {
+            window.learn(usage.sent);
             outcome.context = Some(usage.total());
             host.report(Progress::Used(usage));
         }
         let silent = answer.content.trim().is_empty();
         let calls = answer.calls;
+        if silent && calls.is_empty() && !answer.cut_short && may_ask_again {
+            may_ask_again = false;
+            continue;
+        }
         if !silent {
             outcome.said.clone_from(&answer.content);
         }
@@ -160,6 +173,7 @@ pub async fn run<H: Host>(
                     call: call.id.clone(),
                     content: done.content,
                     failed: done.failed,
+                    pictures: done.pictures,
                 };
                 window.push(message.clone());
                 host.report(Progress::Said(message));
@@ -185,9 +199,13 @@ pub async fn compact<H: Host>(
     let mut patience = Patience::new(pace, task.model.tokens_per_minute);
     let all = window.all();
     let done = summarize(provider, task, &mut patience, &mut window, all, host).await?;
+    let is_done = done.is_some();
+    for message in done.into_iter().flatten() {
+        host.report(Progress::Said(message));
+    }
     Ok(Outcome {
-        context: done.then(|| window.tokens()),
-        halt: (!done).then_some(Halt::SaidNothing),
+        context: is_done.then(|| window.tokens()),
+        halt: (!is_done).then_some(Halt::SaidNothing),
         ..Outcome::default()
     })
 }

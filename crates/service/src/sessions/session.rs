@@ -4,8 +4,8 @@ use std::time::Instant;
 use agent::provider::ChatMessage;
 use agent::tools::Kit;
 use common::{
-    Activity, Ask, Block, ChangedBy, HowToAnswer, Message, MessageId, ProviderKind, Role,
-    SessionDetails, SessionId, SessionSummary, WaitingMessage,
+    Activity, Ask, Block, BusyFor, ChangedBy, HowToAnswer, Message, MessageId, PageSeen,
+    ProviderKind, Role, SessionDetails, SessionId, SessionSummary, WaitingMessage,
 };
 use tokio::sync::{Notify, oneshot};
 use tokio::task::AbortHandle;
@@ -14,6 +14,7 @@ use crate::sessions::archive::{Header, Talk};
 use crate::sessions::hub::Job;
 
 pub type Answered = oneshot::Sender<common::AskReply>;
+pub type Looked = oneshot::Sender<Result<PageSeen, String>>;
 
 pub struct Run {
     pub number: u64,
@@ -28,6 +29,7 @@ pub struct Run {
     pub settled: usize,
     pub tool: Option<usize>,
     pub asks: Vec<(Ask, Answered)>,
+    pub look: Option<Looked>,
     pub task: Option<AbortHandle>,
     pub stop: Arc<Notify>,
     pub began: Option<Instant>,
@@ -54,6 +56,8 @@ pub struct Session {
     pub waiting: Vec<Waiting>,
     pub kit: Kit,
     pub rest_at: Option<Instant>,
+    busy_since: Option<Instant>,
+    activity_since: Instant,
 }
 
 impl Session {
@@ -67,12 +71,30 @@ impl Session {
                 activity: Activity::Idle,
                 workspace: header.workspace,
                 parent: header.parent,
+                choice: header.choice,
             },
             talk,
             run: None,
             waiting: Vec::new(),
             kit: Kit::default(),
             rest_at: None,
+            busy_since: None,
+            activity_since: Instant::now(),
+        }
+    }
+
+    pub fn is_now(&mut self, activity: Activity) {
+        let now = Instant::now();
+        self.summary.activity = activity;
+        self.activity_since = now;
+        self.busy_since = activity.is_busy().then(|| self.busy_since.unwrap_or(now));
+    }
+
+    pub fn busy_for(&self) -> BusyFor {
+        let seconds = |since: Instant| since.elapsed().as_secs().try_into().unwrap_or(u32::MAX);
+        BusyFor {
+            seconds: self.busy_since.map_or(0, seconds),
+            in_this_activity: seconds(self.activity_since),
         }
     }
 
@@ -81,11 +103,15 @@ impl Session {
             kind,
             title,
             workspace,
+            pinned,
+            parent,
+            choice,
             ..
         } = self.summary.clone();
         let mut header = Header::new(kind, title, workspace);
-        header.pinned = self.summary.pinned;
-        header.parent = self.summary.parent;
+        header.pinned = pinned;
+        header.parent = parent;
+        header.choice = choice;
         header
     }
 
@@ -141,7 +167,8 @@ impl Session {
     pub fn typed(&self) -> Option<String> {
         let (message, history) = self.talk.as_ref()?.messages.last()?;
         let text = message.plain_text();
-        let untouched = matches!(&history[..], [ChatMessage::User { content }] if *content == text);
+        let untouched =
+            matches!(&history[..], [ChatMessage::User { content, .. }] if *content == text);
         (message.role == Role::User && untouched).then_some(text)
     }
 
@@ -180,7 +207,12 @@ impl Session {
         let mut after = history.split_off(steps + 1);
         after.retain(|m| matches!(m, ChatMessage::User { .. }));
         history.append(&mut after);
-        let words = |block: &Block| matches!(block, Block::Text(_) | Block::Notice(_));
+        let words = |block: &Block| {
+            matches!(
+                block,
+                Block::Text(_) | Block::Thoughts(_) | Block::Notice(_)
+            )
+        };
         while message.blocks.last().is_some_and(words) {
             message.blocks.pop();
         }
@@ -206,6 +238,7 @@ pub fn answer_every_call(history: &mut Vec<ChatMessage>) {
             call: call.id.clone(),
             content: "The user stopped this before it finished.".into(),
             failed: true,
+            pictures: Vec::new(),
         })
         .collect();
     let end = last + 1 + answered.len();
@@ -228,6 +261,7 @@ mod tests {
             call: id.into(),
             content: "found".into(),
             failed: false,
+            pictures: Vec::new(),
         };
         let step = |ids: &[&str]| ChatMessage::Assistant {
             content: String::new(),

@@ -2,6 +2,7 @@ use agent::provider::{ChatMessage, Failure};
 use agent::turn::Outcome;
 use common::{Activity, Block, Notice, Role, SessionId, SubagentState};
 
+use crate::log;
 use crate::sessions::archive::Record;
 use crate::sessions::hub::Hub;
 use crate::sessions::hub::answering::Job;
@@ -15,8 +16,10 @@ pub enum Ending {
 
 impl Hub {
     pub(in crate::sessions::hub) fn finished(&mut self, id: SessionId, ending: Ending) {
+        self.stop_thinking(id);
         let folder = self.folder_of(id);
         self.mcp.used(folder.as_deref());
+        self.learn_branch(id);
         let Some(run) = self.session_mut(id).and_then(|s| s.run.take()) else {
             return;
         };
@@ -59,6 +62,14 @@ impl Hub {
                     self.providers.key_rejected(kind);
                     self.publish_providers();
                 }
+                if failure == Failure::NoTools {
+                    self.providers.refuses_tools(kind, &run.model);
+                    self.publish_providers();
+                }
+                log::line(&format!(
+                    "the answer in session {} failed: {failure:?}",
+                    id.0
+                ));
                 let why = wording::explain(&failure, self.providers.name(kind));
                 self.close_answer(id, run, Some(said(why)));
                 self.helper_ended(id, began, SubagentState::Failed);
@@ -88,6 +99,7 @@ impl Hub {
         for helper in self.helpers_of(id) {
             self.interrupt(helper);
         }
+        self.stop_thinking(id);
         if let Some(run) = self.session_mut(id).and_then(|s| s.run.take()) {
             let began = run.began;
             self.close_answer(id, run, None);

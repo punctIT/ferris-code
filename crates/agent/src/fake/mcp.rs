@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::fake::Reply;
 
-pub const KIND: &str = "RUST_CODE_FAKE_MCP";
+pub const KIND: &str = "FERRIS_CODE_FAKE_MCP";
 
 const MODERN: &str = "2026-07-28";
 const LEGACY: &str = "2025-06-18";

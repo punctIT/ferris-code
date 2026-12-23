@@ -3,7 +3,7 @@ use std::sync::{Mutex, PoisonError};
 
 use common::Concern;
 
-use crate::workspace::{Place, may_hold_secrets};
+use crate::project::workspace::{Place, may_hold_secrets};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reach {

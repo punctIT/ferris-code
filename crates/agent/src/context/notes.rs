@@ -17,6 +17,8 @@ const BYTES_IN_A_TOKEN: usize = 3;
 const FEWEST_WORDS: u32 = 150;
 const MOST_WORDS: u32 = 900;
 const LONGEST_WORD: usize = 16;
+const NOT_A_WORD: usize = 300;
+const TOO_MANY: usize = 5;
 
 const WHO: &str = "\
 You write handover notes. A programming assistant works with a user and their conversation got too long to keep. The assistant goes on with your notes alone, so write down everything it needs and nothing else.
@@ -44,7 +46,7 @@ impl Clips {
 }
 
 pub fn request(old: &[ChatMessage], budget: Budget) -> [ChatMessage; 2] {
-    let words = (budget.most / 30).clamp(FEWEST_WORDS, MOST_WORDS);
+    let words = words_for(budget);
     let ask = format!("Now write the notes, with at most {words} words. {HOW}");
     let room = budget.room() as usize / 3 * 2 * BYTES_IN_A_TOKEN;
     let room = room.saturating_sub(WHO.len() + ask.len());
@@ -55,9 +57,16 @@ pub fn request(old: &[ChatMessage], budget: Budget) -> [ChatMessage; 2] {
 
 pub fn read(answer: &str, budget: Budget) -> Option<String> {
     let notes = answer.trim();
+    let wanted = words_for(budget) as usize * TOO_MANY;
+    let runs_wild = notes.split_whitespace().any(|word| word.len() > NOT_A_WORD)
+        || notes.split_whitespace().nth(wanted).is_some();
     let most = MOST_WORDS as usize * LONGEST_WORD;
     let most = most.min(budget.room() as usize / 3 * BYTES_IN_A_TOKEN);
-    (!notes.is_empty()).then(|| clip(notes, most))
+    (!notes.is_empty() && !runs_wild).then(|| clip(notes, most))
+}
+
+fn words_for(budget: Budget) -> u32 {
+    (budget.most / 30).clamp(FEWEST_WORDS, MOST_WORDS)
 }
 
 pub fn summary(notes: &str) -> ChatMessage {
@@ -89,8 +98,11 @@ fn tell_with(old: &[ChatMessage], clips: Clips) -> String {
             ChatMessage::Summary { .. } => {
                 let _ = writeln!(told, "[Earlier notes]\n{content}\n");
             }
-            ChatMessage::User { .. } => {
+            ChatMessage::User { pictures, .. } => {
                 let _ = writeln!(told, "[User]\n{}\n", clip(content, clips.words));
+                for picture in pictures {
+                    let _ = writeln!(told, "[The user showed a picture: {}]\n", picture.name);
+                }
             }
             ChatMessage::Assistant { calls, .. } => {
                 if !content.is_empty() {
@@ -121,7 +133,7 @@ fn tell_with(old: &[ChatMessage], clips: Clips) -> String {
     told
 }
 
-fn clip(text: &str, most: usize) -> String {
+pub(super) fn clip(text: &str, most: usize) -> String {
     if text.len() <= most {
         return text.to_owned();
     }
@@ -157,6 +169,7 @@ mod tests {
                 call: "a".into(),
                 content: format!("start{}end", "x".repeat(size)),
                 failed: false,
+                pictures: Vec::new(),
             },
         ]
     }
@@ -175,7 +188,7 @@ mod tests {
     #[test]
     fn the_request_always_fits() {
         for most in [4000, 8000, 200_000] {
-            let budget = Budget { most };
+            let budget = Budget::of(most);
             let mut old = talk(90_000);
             old.push(ChatMessage::user("ș".repeat(300_000)));
             let [who, ask] = request(&old, budget);
@@ -192,9 +205,12 @@ mod tests {
 
     #[test]
     fn notes_are_clipped_and_never_empty() {
-        let budget = Budget { most: 8000 };
+        let budget = Budget::of(8000);
         assert_eq!(read(" \n", budget), None);
         assert_eq!(read(" - a ", budget).as_deref(), Some("- a"));
-        assert!(read(&"x".repeat(90_000), budget).unwrap().len() < 6100);
+        let long = read(&"notes about it ".repeat(400), budget).unwrap();
+        assert!(long.len() < 6100);
+        assert_eq!(read(&"notes about it ".repeat(900), budget), None);
+        assert_eq!(read(&format!("- a\n{}", "0f".repeat(400)), budget), None);
     }
 }

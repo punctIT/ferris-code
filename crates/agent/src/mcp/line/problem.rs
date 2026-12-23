@@ -10,6 +10,7 @@ pub enum Problem {
     Closed(Vec<String>),
     Unreachable,
     NotAllowed { with_key: bool },
+    SignInNeeded,
     NewTalkNeeded,
     Status(u16),
     Other(String),
@@ -43,6 +44,9 @@ impl fmt::Display for Problem {
             }
             Self::NotAllowed { with_key: true } => f.write_str("It doesn't accept the key."),
             Self::NotAllowed { with_key: false } => f.write_str("It needs a key."),
+            Self::SignInNeeded => {
+                f.write_str("It needs the user to sign in, in Settings under MCP servers.")
+            }
             Self::NewTalkNeeded => f.write_str("It forgot the connection."),
             Self::Status(404) => f.write_str("There is no MCP server at this address."),
             Self::Status(status) => write!(f, "It answered with error {status}."),

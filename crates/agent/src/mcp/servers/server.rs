@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use reqwest::Url;
 use serde_json::Value;
 use tokio::select;
 use tokio::sync::watch;
@@ -10,6 +11,7 @@ use tokio::time::timeout;
 use crate::mcp::connection::{Connection, LONGEST_START};
 use crate::mcp::definition::{Definition, Place};
 use crate::mcp::line::Problem;
+use crate::mcp::login::Login;
 use crate::mcp::servers::{Allowance, Around};
 use crate::mcp::tool::{Answer, ServedTool};
 use crate::mcp::wire::OTHER_HEADERS;
@@ -21,6 +23,8 @@ pub enum State {
     Resting,
     Starting,
     Ready(Ready),
+    NeedsSignIn,
+    SigningIn,
     Failed { why: String, words: Vec<String> },
 }
 
@@ -106,18 +110,84 @@ impl Server {
         if self.allowance() != Allowance::Given {
             return;
         }
-        let begins = self.state.send_if_modified(|state| {
-            let idle = matches!(state, State::Resting | State::Failed { .. });
-            if idle {
-                *state = State::Starting;
-            }
-            idle
-        });
-        if begins {
-            (self.around.tell)();
+        if self.begin(State::Starting, |state| match state {
+            State::Resting | State::Failed { .. } => true,
+            State::NeedsSignIn => self.is_signed_in(),
+            _ => false,
+        }) {
             let keeper = self.around.runtime.spawn(self.clone().keep());
             self.keep_with(Some(keeper.abort_handle()));
         }
+    }
+
+    fn begin(&self, next: State, may: impl Fn(&State) -> bool) -> bool {
+        let begins = self.state.send_if_modified(|state| {
+            let begins = may(state);
+            if begins {
+                *state = next;
+            }
+            begins
+        });
+        if begins {
+            (self.around.tell)();
+        }
+        begins
+    }
+
+    fn login(&self) -> Option<Arc<Login>> {
+        let Place::Address { url, .. } = self.definition.ready() else {
+            return None;
+        };
+        let url = Url::parse(url.trim()).ok()?;
+        Some(self.around.logins.at(&url))
+    }
+
+    pub fn is_signed_in(&self) -> bool {
+        self.login().is_some_and(|login| login.is_in())
+    }
+
+    pub fn sign_in(self: &Arc<Self>, show: impl Fn(String) + Send + Sync + 'static) {
+        let Some(login) = self.login() else {
+            return;
+        };
+        let asked = |state: &State| matches!(state, State::NeedsSignIn);
+        if self.allowance() != Allowance::Given || !self.begin(State::SigningIn, asked) {
+            return;
+        }
+        let server = self.clone();
+        let keeper = self.around.runtime.spawn(async move {
+            match login.sign_in(&server.around.http, &show).await {
+                Ok(()) => {
+                    server.set(State::Starting);
+                    server.keep().await;
+                }
+                Err(why) => server.set(State::Failed {
+                    why,
+                    words: Vec::new(),
+                }),
+            }
+        });
+        self.keep_with(Some(keeper.abort_handle()));
+    }
+
+    pub fn give_up_signing_in(&self) {
+        if self.begin(State::NeedsSignIn, |state| {
+            matches!(state, State::SigningIn)
+        }) {
+            self.keep_with(None);
+        }
+    }
+
+    pub fn sign_out(self: &Arc<Self>) {
+        let Some(login) = self.login().filter(|login| login.is_in()) else {
+            return;
+        };
+        self.stop();
+        let server = self.clone();
+        self.around.runtime.spawn(async move {
+            login.sign_out(&server.around.http).await;
+            server.start();
+        });
     }
 
     pub fn stop(&self) {
@@ -139,6 +209,7 @@ impl Server {
         let opened = timeout(LONGEST_START, self.open()).await;
         let ready = match opened.unwrap_or(Err(Problem::NoAnswer(LONGEST_START))) {
             Ok(ready) => ready,
+            Err(Problem::SignInNeeded) => return self.set(State::NeedsSignIn),
             Err(problem) => {
                 self.set(State::Failed {
                     why: problem.to_string(),
@@ -168,7 +239,8 @@ impl Server {
     async fn open(&self) -> Result<Ready, Problem> {
         let place = self.definition.ready();
         let folder = self.around.folder.as_deref();
-        let connection = Connection::open(&place, folder, &self.around.http).await?;
+        let Around { http, logins, .. } = &self.around;
+        let connection = Connection::open(&place, folder, http, logins).await?;
         self.look_at(Arc::new(connection)).await
     }
 
@@ -209,6 +281,10 @@ impl Server {
             }
             answer => answer,
         };
+        if let Err(Problem::SignInNeeded) = answer {
+            self.keep_with(None);
+            self.set(State::NeedsSignIn);
+        }
         answer.map(|answer| Answer::read(&answer))
     }
 }

@@ -1,7 +1,8 @@
 use agent::provider::Key;
+use common::data::OLD_NAME;
 use keyring::{Entry, Error};
 
-const APP: &str = "rust-code";
+const APP: &str = "ferris-code";
 
 pub trait Keys: Send + Sync {
     fn read(&self, name: &str) -> Result<Option<Key>, String>;
@@ -15,11 +16,19 @@ fn entry(name: &str) -> Result<Entry, String> {
     Entry::new(APP, name).map_err(|err| err.to_string())
 }
 
+fn bring_from_old_name(name: &str) -> Option<Key> {
+    let old = Entry::new(OLD_NAME, name).ok()?;
+    let key = old.get_password().ok()?;
+    entry(name).ok()?.set_password(&key).ok()?;
+    let _ = old.delete_credential();
+    Some(Key::new(&key))
+}
+
 impl Keys for SystemKeys {
     fn read(&self, name: &str) -> Result<Option<Key>, String> {
         match entry(name)?.get_password() {
             Ok(key) => Ok(Some(Key::new(&key))),
-            Err(Error::NoEntry) => Ok(None),
+            Err(Error::NoEntry) => Ok(bring_from_old_name(name)),
             Err(Error::BadEncoding(_) | Error::BadDataFormat(..)) => {
                 Err("the saved key can't be read".into())
             }
@@ -33,6 +42,7 @@ impl Keys for SystemKeys {
     }
 
     fn forget(&self, name: &str) -> Result<(), String> {
+        let _ = Entry::new(OLD_NAME, name).and_then(|old| old.delete_credential());
         match entry(name)?.delete_credential() {
             Ok(()) | Err(Error::NoEntry) => Ok(()),
             Err(err) => Err(err.to_string()),

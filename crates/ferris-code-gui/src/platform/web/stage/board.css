@@ -1,0 +1,87 @@
+:root {
+  color-scheme: light dark;
+  --accent: #e8590c;
+  --paper: light-dark(#ddd5ca, #262422);
+  --dots: light-dark(#bdb3a6, #423e3a);
+  --name: light-dark(#6b6259, #a39b92);
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
+}
+
+html {
+  background: radial-gradient(circle, var(--dots) 1px, transparent 1.3px) var(--paper);
+}
+
+html.dragging, html.dragging * { cursor: grabbing !important; }
+
+#board {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+#board.moving { will-change: transform; }
+
+.page {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 0 calc(1px * var(--thin)) light-dark(#0002, #fff2), 0 calc(3px * var(--thin)) calc(14px * var(--thin)) #0003;
+}
+
+.page.focused { box-shadow: 0 0 0 calc(2px * var(--thin)) var(--accent); }
+
+.page > iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: #fff;
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+}
+
+.live > .still, .live > .cover { display: none; }
+
+.name {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 0 calc(6px * var(--thin));
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: calc(12.5px * var(--thin)) / 1.4 system-ui, sans-serif;
+  color: var(--name);
+  cursor: grab;
+}
+
+.focused > .name {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.box {
+  position: absolute;
+  display: none;
+  box-sizing: border-box;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+#near { border: 1px dashed var(--accent); }
+#mark { border: 2px solid var(--accent); }

@@ -1,5 +1,7 @@
+mod command_lock;
 mod folders;
 mod per_folder;
 
-pub use folders::Trust;
-pub use per_folder::{PerFolder, real_name};
+pub use command_lock::LockChoice;
+pub use folders::{Trust, TrustedFolders};
+pub use per_folder::{PerFolder, known_name, real_name};

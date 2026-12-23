@@ -1,0 +1,142 @@
+use std::sync::Arc;
+
+use common::{
+    AskId, AskReply, Effort, GitWork, McpDraft, McpSignIn, MessageId, PermissionMode, Picture,
+    ProcessId, ProviderKind, ProviderUpdate, SearchEngine, SearchUpdate, SessionId, SessionKind,
+    SubagentKind, WaitingId, Workspace,
+};
+use eframe::egui::ColorImage;
+
+use crate::platform::web::Move;
+use crate::state::composer::Pick;
+use crate::state::composer::suggestions::AppCommand;
+use crate::state::questions::dialog::Dialog;
+use crate::state::settings::{McpPage, SettingsPage};
+use crate::state::side_panels::panels::DetailsList;
+use crate::state::side_panels::preview::{PreviewKind, PreviewTab};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ToolKey {
+    pub session: SessionId,
+    pub message: MessageId,
+    pub block: usize,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    NewSession,
+    NewSessionIn(Option<Workspace>),
+    OpenSession(SessionId),
+    SetKind(SessionKind),
+    AskToRename(SessionId),
+    Rename {
+        session: SessionId,
+        title: String,
+    },
+    Pin {
+        session: SessionId,
+        pinned: bool,
+    },
+    AskToDelete(SessionId),
+    Ask(Dialog),
+    Delete(Vec<SessionId>),
+    ShowFolder(String),
+    History {
+        forward: bool,
+    },
+    ToggleSidebar,
+    ToggleDetails,
+    TogglePreview,
+    OpenPreview(PreviewKind),
+    ShowFile(String),
+    OpenBoard(Option<String>),
+    ToggleWholePanel,
+    ClosePreview(PreviewTab),
+    OpenLink(String),
+    OpenSite(String),
+    OpenOutside(String),
+    OpenAnywhere(String),
+    OpenInProgram(String),
+    ShowInFolder(String),
+    ToggleAsWritten(String),
+    OpenStudio,
+    OpenWorkspaces,
+    DistrustFolder(String),
+    RemoveWorkspace {
+        folder: String,
+        sessions: Vec<SessionId>,
+    },
+    ReadDesigns,
+    Write(String),
+    StepInSite(Move),
+    StopProcess(ProcessId),
+    StopAgent(SessionId),
+    SetAgentModel {
+        kind: SubagentKind,
+        model: Option<String>,
+    },
+    AskToUndo(MessageId),
+    Undo {
+        session: SessionId,
+        message: MessageId,
+    },
+    ToggleSearch,
+    OpenSettings(Option<SettingsPage>),
+    SetZoom(f32),
+    Quit,
+    SetMode(PermissionMode),
+    UpdateProvider(ProviderUpdate),
+    ForgetProviderKey(ProviderKind),
+    TestProvider(ProviderKind),
+    ShowMcp(McpPage),
+    SaveMcpServer(McpDraft),
+    RemoveMcpServer(String),
+    SwitchMcpServer {
+        name: String,
+        on: bool,
+    },
+    StartMcpServer(String),
+    SignInMcpServer {
+        name: String,
+        step: McpSignIn,
+    },
+    Send,
+    Run(AppCommand),
+    ReadPrompts,
+    ReadUsage,
+    LockCommands(bool),
+    UpdateSearch(SearchUpdate),
+    ForgetSearchKey(SearchEngine),
+    Compact(SessionId),
+    Interrupt,
+    SendWaiting(WaitingId),
+    EditWaiting(WaitingId),
+    DropWaiting(WaitingId),
+    Reply {
+        session: SessionId,
+        ask: AskId,
+        reply: AskReply,
+    },
+    SelectModel(String),
+    SetUsualModel(String),
+    SetUsualMode(PermissionMode),
+    SetThinking(bool),
+    SetEffort(Option<Effort>),
+    NotYet(&'static str),
+    CycleMode,
+    Browse(Pick),
+    PastePicture(Arc<ColorImage>),
+    ShowPicture(Picture),
+    OpenFolder(Workspace),
+    LeaveFolder,
+    TrustFolder(Workspace),
+    WorkInGit(String, GitWork),
+    RefreshBranches,
+    Detach(usize),
+    ToggleGroup(String),
+    ToggleList(DetailsList),
+    ToggleTool(ToolKey),
+    ToggleThinking,
+    Copy(String),
+    Retry,
+}

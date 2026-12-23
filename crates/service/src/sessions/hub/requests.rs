@@ -1,12 +1,21 @@
 use std::path::Path;
 
-use common::ClientRequest;
+use common::{ClientRequest, ServerEvent};
 
+use crate::project::board;
 use crate::server::ClientId;
 use crate::sessions::hub::Hub;
+use crate::sessions::hub::answering::Asked;
 use crate::sessions::hub::publishing::To;
 
 impl Hub {
+    fn search_changed(&self, app: ClientId, done: Result<(), String>) {
+        if let Err(problem) = done {
+            self.complain(To::Only(app), None, problem);
+        }
+        self.emit(To::Everyone, &ServerEvent::Search(self.search.info()));
+    }
+
     pub(super) fn answer_app(&mut self, app: ClientId, request: ClientRequest) {
         match request {
             ClientRequest::OpenSession(id) => self.open(app, id),
@@ -23,9 +32,18 @@ impl Hub {
                 workspace,
                 title,
             } => self.create(app, kind, workspace, title),
-            ClientRequest::SendPrompt { session, text, how } => {
-                self.prompt(app, session, &text, &how)
-            }
+            ClientRequest::SendPrompt {
+                session,
+                text,
+                pictures,
+                how,
+            } if pictures.is_empty() => self.prompt(app, session, Asked::new(&text), &how),
+            ClientRequest::SendPrompt {
+                session,
+                text,
+                pictures,
+                how,
+            } => self.keep_pictures(app, session, text, pictures, how),
             ClientRequest::SendWaiting { session, message } => self.send_now(session, message),
             ClientRequest::DropWaiting { session, message } => {
                 self.leave_line(session, message);
@@ -33,20 +51,41 @@ impl Hub {
             ClientRequest::Retry { session, how } => self.retry(app, session, &how),
             ClientRequest::Compact { session, how } => self.compact(app, session, &how),
             ClientRequest::Interrupt(id) => self.interrupt(id),
-            ClientRequest::SetMode { session, mode } => self.set_mode(session, mode),
+            ClientRequest::Choose { session, choice } => self.choose(app, session, choice),
             ClientRequest::UndoChanges { session, message } => {
                 self.undo_changes(app, session, message);
             }
             ClientRequest::StopProcess { session, process } => {
                 self.stop_process(session, process);
             }
+            ClientRequest::PageSeen { session, page } => self.page_seen(session, page),
             ClientRequest::ReadFolder(path) => self.read_folder(app, path),
             ClientRequest::TrustFolder(path) => {
                 self.trust.add(Path::new(&path));
                 self.read_folder(app, path);
             }
+            ClientRequest::DistrustFolder(path) => self.distrust(app, &path),
+            ClientRequest::ReadWorkspaces => self.read_workspaces(app),
+            ClientRequest::ReadGit(folder) => self.read_git(app, folder),
+            ClientRequest::WorkInGit { folder, work } => self.work_in_git(app, folder, work),
             ClientRequest::ReadPrompts(folder) => self.read_prompts(app, folder),
-            ClientRequest::ReadFile { session, path } => self.read_file(app, session, path),
+            ClientRequest::ReadFile {
+                session,
+                path,
+                anywhere,
+            } => self.read_file(app, session, path, anywhere),
+            ClientRequest::SavePage {
+                session,
+                path,
+                text,
+                version,
+            } => self.save_page(app, session, path, text, version),
+            ClientRequest::ReadDesigns(session) => self.read_designs(app, session),
+            ClientRequest::PlaceDesign { session, path, at } => {
+                if let Some(folder) = self.folder_of(session) {
+                    board::place(&folder, &path, at);
+                }
+            }
             ClientRequest::UpdateProvider(update) => {
                 match self.providers.update(update) {
                     Ok(check) => self.start(check.into_iter().collect()),
@@ -66,6 +105,18 @@ impl Hub {
                 self.start(check.into_iter().collect());
                 self.publish_providers();
             }
+            ClientRequest::UpdateSearch(update) => {
+                let done = self.search.update(update);
+                self.search_changed(app, done);
+            }
+            ClientRequest::ForgetSearchKey(engine) => {
+                let done = self.search.forget_key(engine);
+                self.search_changed(app, done);
+            }
+            ClientRequest::LockCommands(on) => {
+                self.lock.turn(on);
+                self.emit(To::Everyone, &ServerEvent::Lock(self.lock.info()));
+            }
             ClientRequest::ReadUsage => self.publish_usage(To::Only(app)),
             ClientRequest::ReadMcpServers(folder) => self.read_servers(folder.as_deref()),
             ClientRequest::SaveMcpServer { folder, draft } => {
@@ -77,6 +128,9 @@ impl Hub {
             }
             ClientRequest::StartMcpServer { folder, name } => {
                 self.start_server(folder.as_deref(), &name);
+            }
+            ClientRequest::SignInMcpServer { folder, name, step } => {
+                self.sign_in_server(app, folder.as_deref(), &name, step);
             }
         }
     }

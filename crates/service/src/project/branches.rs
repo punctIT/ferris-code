@@ -26,6 +26,11 @@ pub fn read(folder: &Path) -> Option<Repository> {
     })
 }
 
+pub fn current(folder: &Path) -> Option<String> {
+    let root = folder.ancestors().find(|f| f.join(".git").exists())?;
+    head(&git_dir(root)?)
+}
+
 fn git_dir(root: &Path) -> Option<PathBuf> {
     let git = root.join(".git");
     if git.is_dir() {
@@ -70,7 +75,7 @@ mod tests {
     impl Folder {
         fn new(name: &str) -> Self {
             let id = std::process::id();
-            let path = std::env::temp_dir().join(format!("rust-code-git-{id}-{name}"));
+            let path = std::env::temp_dir().join(format!("ferris-code-git-{id}-{name}"));
             fs::create_dir_all(&path).unwrap();
             Self(path)
         }
@@ -122,7 +127,7 @@ mod tests {
         let f = Folder::new("relative");
         f.write(".git/HEAD", "ref: refs/heads/main\n");
         assert!(read(&f.0).is_some());
-        assert_eq!(read(Path::new("projects/rust-code")), None);
+        assert_eq!(read(Path::new("projects/ferris-code")), None);
     }
 
     #[test]

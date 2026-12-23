@@ -1,27 +1,23 @@
-mod changing;
-mod helping;
-mod listening;
-mod opening;
-mod planning;
-mod providers;
-mod serving;
-mod summarizing;
+mod conversation;
+mod extensions;
+mod project;
+mod web;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use common::{Concern, LimitOf, TaskState, ToolKind, ToolStatus};
+use common::{Concern, LimitOf, Sight, TaskState, ToolKind, ToolOutput, ToolStatus};
 use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
 
 use super::*;
 use crate::context::Budget;
 use crate::fake::{FakeModel, Reply, TestFolder};
+use crate::project::workspace::Boundary;
+use crate::prompts::skills::Skills;
 use crate::provider::{Api, Endpoint, Key};
-use crate::skills::Skills;
 use crate::tools::Kit;
-use crate::workspace::Boundary;
-use helping::{Assistant, Crew};
+use extensions::helping::{Assistant, Crew};
 
 const FAST: Pace = Pace(Duration::from_millis(4));
 
@@ -31,6 +27,8 @@ struct Person {
     asked: Arc<Mutex<Vec<AskAbout>>>,
     replies: Arc<Mutex<VecDeque<AskReply>>>,
     says: Arc<Mutex<VecDeque<(usize, Words)>>>,
+    shows: Arc<Mutex<VecDeque<Result<PageSeen, String>>>>,
+    wishes: Arc<Mutex<Vec<PageWish>>>,
     crew: Arc<Crew>,
 }
 
@@ -61,6 +59,12 @@ impl Host for Person {
             .flatten()
             .map(|(_, words)| words)
     }
+
+    async fn page(&self, wish: PageWish) -> Result<PageSeen, String> {
+        self.wishes.lock().unwrap().push(wish);
+        let shown = self.shows.lock().unwrap().pop_front();
+        shown.unwrap_or_else(|| Err("No page is open in the panel.".into()))
+    }
 }
 
 impl Person {
@@ -87,6 +91,15 @@ impl Person {
         text
     }
 
+    fn thoughts(&self) -> String {
+        let seen = self.seen().into_iter();
+        let thoughts = seen.filter_map(|progress| match progress {
+            Progress::Thought(more) => Some(more),
+            _ => None,
+        });
+        thoughts.collect()
+    }
+
     fn tools(&self) -> Vec<(ToolKind, String, ToolStatus)> {
         let seen = self.seen().into_iter();
         let done = seen.filter_map(|progress| match progress {
@@ -109,20 +122,22 @@ fn task(api: Api, model: &FakeModel, history: Vec<ChatMessage>) -> Task {
             endpoint: Endpoint {
                 api,
                 base_url: match api {
-                    Api::ChatCompletions | Api::Groq | Api::Responses | Api::Gemini => model.url(),
                     Api::Claude => model.address(),
+                    _ => model.url(),
                 },
                 key: Some(Key::new("key_test")),
                 own_network: false,
             },
             name: "claude-opus-5-6".into(),
-            budget: Budget { most: 8000 },
+            budget: Budget::of(8000),
             tokens_per_minute: None,
             longest_answer: None,
             thought: None,
+            sight: Sight::Unknown,
         },
         history,
         tools: None,
+        album: Arc::default(),
     }
 }
 
@@ -350,7 +365,7 @@ fn it_finds_the_answer_by_itself() {
         sent[3]["content"]
             .as_str()
             .unwrap()
-            .contains("src/settings.rs:1:")
+            .contains("src/settings.rs\n1:")
     );
     assert_eq!(sent[5]["tool_call_id"], "read_file-0");
     assert!(
@@ -359,7 +374,7 @@ fn it_finds_the_answer_by_itself() {
             .unwrap()
             .contains("settings.toml")
     );
-    assert_eq!(last["tools"].as_array().unwrap().len(), 11);
+    assert_eq!(last["tools"].as_array().unwrap().len(), 13);
 }
 
 #[test]
@@ -441,6 +456,21 @@ fn it_stops_when_it_goes_in_circles() {
 }
 
 #[test]
+fn silence_is_asked_about_once_more() {
+    let folder = project("turn-silence");
+    let silent = || Reply::answer(&[]);
+    let replies = vec![silent(), Reply::answer(&["Here"]), silent()];
+    let (result, model) = work(&folder, replies, &Person::default());
+    let outcome = result.unwrap();
+    assert_eq!((outcome.said.as_str(), outcome.halt), ("Here", None));
+    assert_eq!(model.requests().len(), 2);
+
+    let (result, model) = work(&folder, vec![silent(), silent()], &Person::default());
+    assert_eq!(result.unwrap().halt, Some(Halt::SaidNothing));
+    assert_eq!(model.requests().len(), 2);
+}
+
+#[test]
 fn a_call_the_provider_could_not_read_is_asked_for_again() {
     let bad = r#"{"error":{"message":"Failed to call a function","code":"tool_use_failed"}}"#;
     let (result, person, _) = ask(vec![Reply::status(400, bad), Reply::answer(&["Better"])]);
@@ -462,6 +492,7 @@ fn a_skill_is_opened_when_the_model_asks_for_it() {
     let replies = vec![
         use_skill("release"),
         use_skill("gone"),
+        use_skill("studio"),
         Reply::answer(&["Ok"]),
     ];
     let model = FakeModel::start(replies);
@@ -476,7 +507,10 @@ fn a_skill_is_opened_when_the_model_asks_for_it() {
     let person = Person::default();
     assert_eq!(play(&task, &person).unwrap().halt, None);
     assert!(body(&model, 0)["tools"].to_string().contains("use_skill"));
-    let said = body(&model, 2)["messages"].to_string();
+    let said = body(&model, 3)["messages"].to_string();
     assert!(said.contains("Tag version 1.2."));
     assert!(said.contains("There is no skill named gone."));
+    assert!(
+        said.contains("You work in Ferris Studio now.") && said.contains("What to design: 1.2")
+    );
 }

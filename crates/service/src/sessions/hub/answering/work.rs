@@ -4,12 +4,12 @@ use std::sync::mpsc::Sender;
 use agent::provider::{Failure, Provider};
 use agent::subagent::{Errand, Helper};
 use agent::turn::{self, Host, Model, Outcome, Pace, Progress, Task, Words};
-use common::{AskAbout, AskReply, SessionId};
+use common::{AskAbout, AskReply, PageSeen, PageWish, SessionId};
 use tokio::sync::{Notify, oneshot};
 use tokio::task::spawn_blocking;
 
 use crate::sessions::hub::News;
-use crate::sessions::hub::answering::preparation::Preparation;
+use crate::sessions::hub::answering::starting::preparation::Preparation;
 use crate::sessions::hub::answering::{Ending, Job};
 use crate::sessions::wording;
 
@@ -54,6 +54,12 @@ impl Host for Desk {
         let (heard, words) = oneshot::channel();
         self.tell(|session, run| News::Listening(session, run, heard));
         words.await.ok()
+    }
+
+    async fn page(&self, wish: PageWish) -> Result<PageSeen, String> {
+        let (looked, page) = oneshot::channel();
+        self.tell(|session, run| News::PageWanted(session, run, wish, looked));
+        page.await.unwrap_or_else(|_| Err(wording::NOT_SEEN.into()))
     }
 }
 

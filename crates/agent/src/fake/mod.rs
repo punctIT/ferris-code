@@ -1,6 +1,8 @@
 mod folder;
 pub mod mcp;
+mod picture;
 mod reply;
+mod site;
 
 use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -11,7 +13,9 @@ use std::thread;
 use std::time::Duration;
 
 pub use folder::TestFolder;
+pub use picture::picture;
 pub use reply::Reply;
+pub use site::FakeSite;
 
 #[derive(Debug, Clone)]
 pub struct Asked {

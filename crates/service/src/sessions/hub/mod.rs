@@ -1,12 +1,10 @@
 mod answering;
-mod changing;
-mod lookups;
 mod managing;
+mod project;
 mod publishing;
 mod requests;
 mod saving;
 mod serving;
-mod spending;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -15,19 +13,24 @@ use std::time::{Duration, Instant};
 use agent::provider::{Failure, Provider, RemoteModel};
 use agent::subagent::Errand;
 use agent::turn::{Pace, Progress, Words};
-use common::{Activity, AskAbout, Process, ProviderKind, ServerEvent, SessionId};
+use common::{
+    Activity, AskAbout, HowToAnswer, PageWish, Process, ProviderKind, ServerEvent, SessionId,
+};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::oneshot;
 
-use crate::consent::{PerFolder, Trust};
+use crate::consent::{LockChoice, PerFolder, Trust};
 use crate::mcp::McpServers;
 use crate::providers::{Check, Providers, Usage};
+use crate::search::Search;
 use crate::server::{ClientId, Input};
 use crate::sessions::Setup;
 use crate::sessions::archive::Archive;
 use crate::sessions::hub::answering::{Ending, Hired};
 use crate::sessions::hub::publishing::To;
-use crate::sessions::session::{Answered, Session};
+use crate::sessions::session::{Answered, Looked, Session};
+
+use crate::sessions::hub::answering::Asked;
 
 pub use crate::sessions::hub::answering::Job;
 
@@ -38,6 +41,9 @@ pub enum News {
     Input(Input),
     Progress(SessionId, u64, Progress),
     Listening(SessionId, u64, oneshot::Sender<Words>),
+    PageWanted(SessionId, u64, PageWish, Looked),
+    PicturesKept(ClientId, SessionId, Asked, HowToAnswer),
+    NotAPicture(ClientId, SessionId, String),
     Asked(SessionId, u64, AskAbout, Answered),
     HelperWanted(SessionId, u64, Errand, oneshot::Sender<Hired>),
     HelperBegan(SessionId, u64),
@@ -45,6 +51,8 @@ pub enum News {
     ProcessChanged(SessionId, Process),
     Checked(ProviderKind, u64, Result<Vec<RemoteModel>, Failure>),
     ServersChanged(Option<String>),
+    SignInPage(ClientId, String),
+    GitWorked(String),
 }
 
 pub struct Hub {
@@ -54,10 +62,12 @@ pub struct Hub {
     archive: Archive,
     providers: Providers,
     trust: Trust,
+    lock: LockChoice,
     commands: PerFolder,
     tools: PerFolder,
     sites: PerFolder,
     mcp: McpServers,
+    search: Search,
     usage: Usage,
     home: Option<PathBuf>,
     sessions: Vec<Session>,
@@ -73,12 +83,13 @@ impl Hub {
         let folder = setup.folder.as_deref();
         let runtime = Builder::new_multi_thread()
             .worker_threads(2)
-            .thread_name("rust-code agents")
+            .thread_name("ferris-code agents")
             .enable_all()
             .build()
             .map_err(|err| err.to_string())?;
         let client = Provider::new().map_err(|err| err.to_string())?;
         let mut archive = Archive::new(folder);
+        archive.forget_pasted();
         let known = archive.list();
         let is_there = |id: SessionId| known.iter().any(|(known, _)| *known == id);
         let sessions = known
@@ -93,9 +104,11 @@ impl Hub {
             archive,
             providers: Providers::load(folder, setup.keys.clone()),
             trust: Trust::load(folder),
+            lock: LockChoice::load(folder),
             commands: PerFolder::allowed_commands(folder),
             tools: PerFolder::allowed_tools(folder),
             sites: PerFolder::allowed_sites(folder),
+            search: Search::load(folder, setup.keys.clone()),
             mcp: McpServers::load(folder, setup.keys),
             usage: Usage::load(folder),
             home: setup.home,
@@ -185,6 +198,15 @@ impl Hub {
                     self.listening(id, heard);
                 }
             }
+            News::PageWanted(id, number, wish, looked) => {
+                if self.is_current(id, number) {
+                    self.page_wanted(id, wish, looked);
+                }
+            }
+            News::PicturesKept(app, id, asked, how) => self.prompt(app, id, asked, &how),
+            News::NotAPicture(app, id, problem) => {
+                self.complain(To::Only(app), Some(id), problem);
+            }
             News::Asked(id, number, about, answered) => {
                 if self.is_current(id, number) {
                     self.asked(id, about, answered);
@@ -213,6 +235,10 @@ impl Hub {
                 }
             }
             News::ServersChanged(folder) => self.publish_servers(&folder),
+            News::SignInPage(app, page) => {
+                self.emit(To::Only(app), &ServerEvent::SignInPage(page));
+            }
+            News::GitWorked(folder) => self.learn_branches(&folder),
             News::Checked(kind, number, result) => {
                 if self.providers.checked(kind, number, result) {
                     self.publish_providers();
@@ -240,7 +266,7 @@ impl Hub {
         };
         session.rest_at = (activity == Activity::Done).then(|| Instant::now() + DONE_FOR);
         if session.summary.activity != activity {
-            session.summary.activity = activity;
+            session.is_now(activity);
             let changed = ServerEvent::ActivityChanged {
                 session: id,
                 activity,

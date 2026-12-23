@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#3b2d26"/>
+<stop offset="1" stop-color="#17110f"/>
+</linearGradient>
+<linearGradient id="shell" gradientUnits="userSpaceOnUse" x1="0" y1="380" x2="0" y2="800">
+<stop offset="0" stop-color="#ff9450"/>
+<stop offset="1" stop-color="#df4c1a"/>
+</linearGradient>
+<linearGradient id="claw" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="600">
+<stop offset="0" stop-color="#ffab6b"/>
+<stop offset="1" stop-color="#ef6a2b"/>
+</linearGradient>
+<radialGradient id="glow" cx="0.5" cy="0.58" r="0.55">
+<stop offset="0" stop-color="#ff7a33" stop-opacity="0.34"/>
+<stop offset="1" stop-color="#ff7a33" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect x="32" y="32" width="960" height="960" rx="224" fill="url(#night)"/>
+<rect x="32" y="32" width="960" height="960" rx="224" fill="url(#glow)"/>
+<rect x="38" y="38" width="948" height="948" rx="218" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="12"/>
+  <g stroke="#b93c12" stroke-linecap="round" fill="none">
+<path stroke-width="46" d="M340 742 L268 818 M440 788 L408 880 M684 742 L756 818 M584 788 L616 880"/>
+</g>
+  <g stroke="url(#claw)" stroke-width="92" stroke-linecap="round" stroke-linejoin="round" fill="none">
+<path d="M270 236 L140 384 L300 540"/>
+<path d="M754 236 L884 384 L724 540"/>
+</g>
+  <g stroke="#e85a22" stroke-width="44" stroke-linecap="round">
+<path d="M446 470 L434 400 M578 470 L590 400"/>
+</g>
+  <rect x="284" y="432" width="456" height="380" rx="172" fill="url(#shell)"/>
+  <g fill="#fff">
+<circle cx="430" cy="370" r="62"/>
+<circle cx="594" cy="370" r="62"/>
+</g>
+<g fill="#1c1310">
+<circle cx="440" cy="378" r="35"/>
+<circle cx="584" cy="378" r="35"/>
+</g>
+<g fill="#fff">
+<circle cx="452" cy="364" r="12"/>
+<circle cx="596" cy="364" r="12"/>
+</g>
+  <rect x="348" y="516" width="328" height="212" rx="62" fill="#1a1210"/>
+  <path d="M416 574 L466 622 L416 670" stroke="#ffb27a" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="500" y="652" width="108" height="36" rx="18" fill="#ffb27a"/>
+</svg>

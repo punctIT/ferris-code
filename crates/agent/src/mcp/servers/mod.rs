@@ -8,6 +8,7 @@ use reqwest::Client;
 use tokio::runtime::Handle;
 
 use crate::mcp::definition::Definition;
+use crate::mcp::login::Logins;
 use crate::mcp::tool::ServedTool;
 use crate::provider::Provider;
 pub use server::{Server, State};
@@ -31,6 +32,7 @@ pub struct Wanted {
 struct Around {
     folder: Option<PathBuf>,
     http: Client,
+    logins: Logins,
     runtime: Handle,
     tell: Tell,
 }
@@ -45,12 +47,14 @@ impl Servers {
     pub fn new(
         folder: Option<PathBuf>,
         provider: &Provider,
+        logins: Logins,
         runtime: Handle,
         tell: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         let around = Around {
             folder,
             http: provider.http().clone(),
+            logins,
             runtime,
             tell: Arc::new(tell),
         };

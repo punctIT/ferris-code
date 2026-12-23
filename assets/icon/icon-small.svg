@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2d26"/><stop offset="1" stop-color="#17110f"/></linearGradient>
+    <linearGradient id="shell" gradientUnits="userSpaceOnUse" x1="0" y1="200" x2="0" y2="900"><stop offset="0" stop-color="#ffa15f"/><stop offset="1" stop-color="#e85520"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="220" fill="url(#night)"/>
+  <g stroke="url(#shell)" stroke-width="124" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M236 196 L108 400 L300 600"/><path d="M788 196 L916 400 L724 600"/></g>
+  <rect x="212" y="424" width="600" height="488" rx="200" fill="url(#shell)"/>
+  <g fill="#fff"><circle cx="396" cy="330" r="98"/><circle cx="628" cy="330" r="98"/></g>
+  <g fill="#1c1310"><circle cx="412" cy="344" r="56"/><circle cx="612" cy="344" r="56"/></g>
+  <rect x="300" y="528" width="424" height="284" rx="84" fill="#1a1210"/>
+  <path d="M392 600 L464 670 L392 740" stroke="#ffc08c" stroke-width="64" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <rect x="512" y="706" width="140" height="64" rx="32" fill="#ffc08c"/>
+</svg>

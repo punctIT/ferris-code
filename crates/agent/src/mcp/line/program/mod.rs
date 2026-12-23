@@ -14,9 +14,9 @@ use serde_json::Value;
 use tokio::sync::{Notify, oneshot, watch};
 use tokio::time::timeout;
 
-use crate::commands::{Family, quietly};
 use crate::mcp::line::{Problem, Question};
 use crate::mcp::wire::{self, Heard, TOOLS_CHANGED};
+use crate::project::commands::{Family, quietly};
 use crate::provider::Key;
 
 const LONGEST_MESSAGE: u64 = 16 * 1024 * 1024;

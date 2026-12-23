@@ -33,7 +33,7 @@ pub fn read(draft: &McpDraft) -> Result<Written, String> {
     if text.contains('{') && text.contains("\":") {
         let pasted = in_text(text, Origin::Personal);
         let pasted = pasted.filter(|pasted| !pasted.is_empty());
-        let pasted = pasted.ok_or("This text has no MCP servers that rust-code can read.")?;
+        let pasted = pasted.ok_or("This text has no MCP servers that ferris-code can read.")?;
         return Ok(Written::Pasted(pasted));
     }
     let mut secrets = BTreeMap::new();

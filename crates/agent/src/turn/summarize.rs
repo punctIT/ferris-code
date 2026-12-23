@@ -1,7 +1,7 @@
-use common::{AskAbout, AskReply, ToolKind, ToolOutput, ToolStatus};
+use common::{AskAbout, AskReply, PageSeen, PageWish, ToolKind, ToolOutput, ToolStatus};
 
 use crate::context::{Parting, Window, notes};
-use crate::provider::{Failure, Provider};
+use crate::provider::{ChatMessage, Failure, Provider};
 use crate::subagent::Errand;
 use crate::turn::patience::Patience;
 use crate::turn::step::card::Card;
@@ -15,7 +15,11 @@ impl<H: Host> Host for Quietly<'_, H> {
     type Helper = H::Helper;
 
     fn report(&self, progress: Progress) {
-        if !matches!(progress, Progress::Text(_) | Progress::StartedOver) {
+        let own = matches!(
+            progress,
+            Progress::Thought(_) | Progress::Text(_) | Progress::StartedOver
+        );
+        if !own {
             self.0.report(progress);
         }
     }
@@ -31,6 +35,10 @@ impl<H: Host> Host for Quietly<'_, H> {
     async fn words(&self) -> Option<Words> {
         self.0.words().await
     }
+
+    async fn page(&self, wish: PageWish) -> Result<PageSeen, String> {
+        self.0.page(wish).await
+    }
 }
 
 pub(super) async fn summarize<H: Host>(
@@ -40,7 +48,7 @@ pub(super) async fn summarize<H: Host>(
     window: &mut Window,
     parting: Parting,
     host: &H,
-) -> Result<bool, Failure> {
+) -> Result<Option<Vec<ChatMessage>>, Failure> {
     let mut card = Card::new(ToolKind::Summary, WHAT.into(), host);
     card.show(ToolStatus::Running);
     let budget = task.model.budget;
@@ -57,11 +65,9 @@ pub(super) async fn summarize<H: Host>(
     });
     let Ok(Some(written)) = written else {
         card.give_up("Not done");
-        return written.map(|_| false);
+        return written.map(|_| None);
     };
-    for message in window.replace(parting, notes::summary(&written)) {
-        host.report(Progress::Said(message));
-    }
+    let fresh = window.replace(parting, notes::summary(&written));
     card.show_with(ToolStatus::Passed, ToolOutput::Markdown(written));
-    Ok(true)
+    Ok(Some(fresh))
 }

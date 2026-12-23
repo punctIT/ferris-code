@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{MessageId, Process, SessionId, SpentOn};
+use crate::{Choice, MessageId, Process, SessionId, SpentOn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum SessionKind {
@@ -56,6 +56,12 @@ impl Activity {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct BusyFor {
+    pub seconds: u32,
+    pub in_this_activity: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionSummary {
     pub id: SessionId,
@@ -65,6 +71,7 @@ pub struct SessionSummary {
     pub activity: Activity,
     pub workspace: Option<Workspace>,
     pub parent: Option<SessionId>,
+    pub choice: Option<Choice>,
 }
 
 impl SessionSummary {

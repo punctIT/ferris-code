@@ -3,6 +3,7 @@ mod log;
 mod mcp;
 mod project;
 mod providers;
+mod search;
 mod server;
 mod sessions;
 mod storage;
@@ -37,10 +38,10 @@ pub fn run(owner: Owner) -> ExitCode {
         }
     };
     let version = env!("CARGO_PKG_VERSION");
-    log::line(&format!("rust-code service {version} is running"));
+    log::line(&format!("ferris-code service {version} is running"));
     let (inputs, queue) = mpsc::channel();
     match owner {
-        Owner::Nobody => log::line("Keep it open while you use rust-code. Ctrl+C stops it."),
+        Owner::Nobody => log::line("Keep it open while you use ferris-code. Ctrl+C stops it."),
         Owner::App => {
             let inputs = inputs.clone();
             thread::spawn(move || stop_with_the_app(&inputs));
@@ -58,7 +59,7 @@ pub fn run(owner: Owner) -> ExitCode {
 
 fn stop_with_the_app(inputs: &Sender<Input>) {
     let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
-    log::line("rust-code was closed");
+    log::line("ferris-code was closed");
     let _ = inputs.send(Input::Quit);
 }
 

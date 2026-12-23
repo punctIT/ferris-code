@@ -1,6 +1,6 @@
 [package]
 name = "common"
-description = "Types shared by the apps and the service of rust-code, and the protocol between them."
+description = "Types shared by the apps and the service of ferris-code, and the protocol between them."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

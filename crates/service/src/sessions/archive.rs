@@ -3,8 +3,9 @@ use std::io::{self, BufRead, BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use agent::pictures::Album;
 use agent::provider::ChatMessage;
-use common::{Message, MessageId, SessionId, SessionKind, SpentOn, Workspace};
+use common::{Choice, Message, MessageId, SessionId, SessionKind, SpentOn, Workspace, data};
 use serde::{Deserialize, Serialize};
 
 use crate::log;
@@ -22,6 +23,8 @@ pub struct Header {
     pub pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<SessionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<Choice>,
 }
 
 impl Header {
@@ -33,6 +36,7 @@ impl Header {
             workspace,
             pinned: false,
             parent: None,
+            choice: None,
         }
     }
 }
@@ -75,6 +79,7 @@ impl Talk {
 pub struct Archive {
     folder: Option<PathBuf>,
     changes: Option<PathBuf>,
+    pictures: Option<PathBuf>,
     last: u64,
 }
 
@@ -83,11 +88,12 @@ impl Archive {
         Self {
             folder: data.map(|data| data.join("sessions")),
             changes: data.map(|data| data.join("changes")),
+            pictures: data.map(data::pictures_in),
             last: 0,
         }
     }
 
-    fn path(&self, id: SessionId) -> Option<PathBuf> {
+    pub fn path(&self, id: SessionId) -> Option<PathBuf> {
         let folder = self.folder.as_ref()?;
         Some(folder.join(format!("{}.{ENDING}", id.0)))
     }
@@ -96,9 +102,24 @@ impl Archive {
         Some(self.changes.as_ref()?.join(id.0.to_string()))
     }
 
-    fn forget_changes(&self, id: SessionId) -> io::Result<()> {
-        let removed = self.changes_of(id).map_or(Ok(()), fs::remove_dir_all);
-        unless_missing(removed)
+    pub fn pasted(&self) -> Option<PathBuf> {
+        Some(self.pictures.as_ref()?.join(data::PASTED))
+    }
+
+    pub fn forget_pasted(&self) {
+        let _ = self.pasted().map(fs::remove_dir_all);
+    }
+
+    pub fn album_of(&self, id: SessionId) -> Album {
+        Album::new(self.pictures.clone(), id.0)
+    }
+
+    fn forget_files(&self, id: SessionId) -> io::Result<()> {
+        let pictures = self.pictures.as_ref().map(|p| p.join(id.0.to_string()));
+        for folder in [self.changes_of(id), pictures].into_iter().flatten() {
+            unless_missing(fs::remove_dir_all(folder))?;
+        }
+        Ok(())
     }
 
     pub fn list(&mut self) -> Vec<(SessionId, Header)> {
@@ -131,7 +152,7 @@ impl Archive {
             };
             match start(&path, header) {
                 Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
-                result => return (id, result.and_then(|()| self.forget_changes(id))),
+                result => return (id, result.and_then(|()| self.forget_files(id))),
             }
         }
     }
@@ -157,7 +178,7 @@ impl Archive {
 
     pub fn delete(&self, id: SessionId) -> io::Result<()> {
         unless_missing(self.path(id).map_or(Ok(()), fs::remove_file))?;
-        self.forget_changes(id)
+        self.forget_files(id)
     }
 
     pub fn append(&self, id: SessionId, record: &Record) -> io::Result<()> {
@@ -246,9 +267,7 @@ mod tests {
     fn said(id: u64, text: &str) -> Record {
         Record::Message {
             message: Message::user(MessageId(id), text),
-            history: vec![ChatMessage::User {
-                content: text.into(),
-            }],
+            history: vec![ChatMessage::user(text)],
         }
     }
 

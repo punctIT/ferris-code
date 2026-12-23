@@ -27,6 +27,8 @@ pub fn shown(server: &Server) -> McpServer {
         (Allowance::Given, State::Resting) => McpStatus::Resting,
         (Allowance::Given, State::Starting) => McpStatus::Starting,
         (Allowance::Given, State::Ready(_)) => McpStatus::Ready,
+        (Allowance::Given, State::NeedsSignIn) => McpStatus::NeedsSignIn,
+        (Allowance::Given, State::SigningIn) => McpStatus::SigningIn,
         (Allowance::Given, State::Failed { why, words }) => McpStatus::Failed {
             why: why.clone(),
             words: words.clone(),
@@ -43,6 +45,7 @@ pub fn shown(server: &Server) -> McpServer {
         place,
         secrets,
         status,
+        signed_in: server.is_signed_in(),
         tools: tools.collect(),
     }
 }

@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use agent::workspace::plain;
+use agent::project::workspace::plain;
 use serde::{Deserialize, Serialize};
 
 use crate::storage::SavedFile;
@@ -66,11 +66,22 @@ impl PerFolder {
             self.file.write(&self.lists);
         }
     }
+
+    pub fn forget(&mut self, folder: &str) {
+        if self.lists.folders.remove(&known_name(folder)).is_some() {
+            self.file.write(&self.lists);
+        }
+    }
 }
 
 pub fn real_name(folder: &str) -> Option<String> {
     let folder = fs::canonicalize(folder).ok()?;
     Some(plain(&folder).display().to_string())
+}
+
+pub fn known_name(folder: &str) -> String {
+    let gone = || Path::new(folder).components().collect::<PathBuf>();
+    real_name(folder).unwrap_or_else(|| gone().display().to_string())
 }
 
 #[cfg(test)]
@@ -97,5 +108,15 @@ mod tests {
         allowed.remove(&folder("one"), command);
         let allowed = PerFolder::allowed_commands(Some(&data));
         assert!(allowed.of(&folder("one")).is_empty());
+
+        let mut allowed = allowed;
+        for command in ["a", "b"] {
+            allowed.add(&folder("one"), command);
+            allowed.add(&folder("two"), command);
+        }
+        allowed.forget(&folder("one"));
+        let allowed = PerFolder::allowed_commands(Some(&data));
+        assert!(allowed.of(&folder("one")).is_empty());
+        assert_eq!(allowed.of(&folder("two")).len(), 2);
     }
 }

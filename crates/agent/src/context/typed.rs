@@ -1,5 +1,5 @@
 use crate::permission::Grants;
-use crate::skills::Skills;
+use crate::prompts::skills::Skills;
 use crate::subagent::Crew;
 use crate::tools::most_bytes;
 
@@ -18,4 +18,8 @@ pub fn whole(
         }
         None => skill,
     }
+}
+
+pub fn at_the_start(typed: &str, inside: &str, today: &str) -> String {
+    format!("{typed}\n\n[Today is {today}. The project folder holds: {inside}.]")
 }

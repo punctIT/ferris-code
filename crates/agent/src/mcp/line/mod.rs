@@ -13,6 +13,7 @@ use tokio::sync::{Notify, watch};
 use crate::mcp::definition::Place;
 use crate::mcp::line::address::Address;
 use crate::mcp::line::program::Program;
+use crate::mcp::login::Logins;
 pub use address::encoded;
 pub use problem::Problem;
 
@@ -29,12 +30,19 @@ pub enum Line {
 }
 
 impl Line {
-    pub fn open(place: &Place, folder: Option<&Path>, http: &Client) -> Result<Self, Problem> {
+    pub fn open(
+        place: &Place,
+        folder: Option<&Path>,
+        http: &Client,
+        logins: &Logins,
+    ) -> Result<Self, Problem> {
         match place {
             Place::Program { command, args, env } => {
                 Program::start(command, args, env, folder).map(Self::Program)
             }
-            Place::Address { url, headers } => Address::new(url, headers, http).map(Self::Address),
+            Place::Address { url, headers } => {
+                Address::new(url, headers, http, logins).map(Self::Address)
+            }
             Place::Wrong(why) => Err(Problem::Other(why.clone())),
         }
     }

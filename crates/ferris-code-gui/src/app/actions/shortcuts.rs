@@ -1,0 +1,56 @@
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Popup};
+
+use crate::app::FerrisCodeApp;
+use crate::state::Action;
+
+impl FerrisCodeApp {
+    pub(in crate::app) fn shortcuts(&self, ctx: &egui::Context, actions: &mut Vec<Action>) {
+        let cmd = |key| KeyboardShortcut::new(Modifiers::COMMAND, key);
+        ctx.input_mut(|i| {
+            for (shortcut, action) in [
+                (cmd(Key::K), Action::ToggleSearch),
+                (cmd(Key::N), Action::NewSession),
+                (cmd(Key::B), Action::ToggleSidebar),
+                (cmd(Key::Comma), Action::OpenSettings(None)),
+                (
+                    KeyboardShortcut::new(Modifiers::SHIFT, Key::Tab),
+                    Action::CycleMode,
+                ),
+            ] {
+                if i.consume_shortcut(&shortcut) {
+                    actions.push(action);
+                }
+            }
+            if i.consume_shortcut(&cmd(Key::Q)) {
+                actions.push(Action::Quit);
+            }
+        });
+        if let Some(id) = self.open_view_session()
+            && self.state.dialog.is_none()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
+        {
+            actions.push(Action::AskToRename(id));
+        }
+        if self.state.preview.whole_window
+            && self.preview_shown()
+            && !self.state.settings.open
+            && !self.state.search.open
+            && self.state.dialog.is_none()
+            && !Popup::is_any_open(ctx)
+            && !ctx.text_edit_focused()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            actions.push(Action::ToggleWholePanel);
+        }
+        if self.busy()
+            && !self.state.settings.open
+            && !self.state.search.open
+            && !self.state.composer.suggestions.open
+            && self.state.dialog.is_none()
+            && !Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            actions.push(Action::Interrupt);
+        }
+    }
+}
