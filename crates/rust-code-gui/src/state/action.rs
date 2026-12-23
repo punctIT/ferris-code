@@ -3,6 +3,7 @@ use common::{
     SessionId, SessionKind, SubagentKind, WaitingId, Workspace,
 };
 
+use crate::platform::web::Move;
 use crate::state::composer::Pick;
 use crate::state::panels::DetailsList;
 use crate::state::preview::{PreviewKind, PreviewTab};
@@ -41,6 +42,10 @@ pub enum Action {
     TogglePreview,
     OpenPreview(PreviewKind),
     ClosePreview(PreviewTab),
+    OpenLink(String),
+    OpenSite(String),
+    OpenOutside(String),
+    StepInSite(Move),
     StopProcess(ProcessId),
     StopAgent(SessionId),
     SetAgentModel {

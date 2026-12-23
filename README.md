@@ -19,9 +19,11 @@ It is **open source** under the [MIT license](LICENSE), [everybody can help](CON
 - **Asks first**: you see every change, command and web page before you agree, and you can undo what it wrote.
 - **Plans**: in plan mode it looks around and shows you a plan before anything changes.
 - **Sends helper agents**: the built-in ones, or your own, each with the model you want.
+- **Opens web pages next to the conversation**: documentation, a video, or the site you are working on.
 - **Uses your tools**: skills, project rules and MCP servers, also those made for Claude Code.
 - **Runs on the model you choose**: Groq, Claude, OpenAI, Gemini, or your own computer with Ollama or Atomic Chat.
-- **Stays small**: about 100 MB in Task Manager while it works, [measured](docs/performance.md).
+- **Stays small**: about 100 MB in Task Manager while it works, [measured](docs/performance.md). A site you open needs more, only
+  while you see it.
 
 ## Start
 
@@ -45,7 +47,7 @@ through your first task.
 | [Working with the agent](docs/using-the-agent.md) | What it asks, modes, plans, undo, long conversations             |
 | [Agents](docs/agents.md)                          | Helper agents, and how to write your own                         |
 | [Skills and rules](docs/skills-and-rules.md)      | Commands with `/`, skills and `AGENTS.md`                        |
-| [Web pages](docs/web-pages.md)                    | How it reads the web, and what it can't read yet                 |
+| [Web pages](docs/web-pages.md)                    | Sites in the panel, and pages the agent reads                    |
 | [MCP servers](docs/mcp-servers.md)                | More tools for the model                                         |
 | [Your data](docs/your-data.md)                    | Where it is kept and what leaves your computer                   |
 | [What it uses](docs/performance.md)               | Memory and processor, measured                                   |

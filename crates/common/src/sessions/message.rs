@@ -91,6 +91,7 @@ pub enum ToolKind {
     Connect,
     Mcp,
     Web,
+    Show,
 }
 
 impl ToolKind {
@@ -110,6 +111,7 @@ impl ToolKind {
             Self::Connect => "Connect",
             Self::Mcp => "MCP",
             Self::Web => "Web",
+            Self::Show => "Show",
         }
     }
 }

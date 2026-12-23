@@ -363,7 +363,7 @@ fn an_agent_from_a_file_works_as_the_file_says() {
     let known = "There is no agent boss. There are: explore, general, reviewer.";
     assert_eq!(results[2], (known.into(), true));
 
-    let kinds = &body(&model, 0)["tools"][10]["function"]["parameters"]["properties"];
+    let kinds = &body(&model, 0)["tools"][11]["function"]["parameters"]["properties"];
     let kinds = &kinds["kind"]["enum"];
     assert_eq!(*kinds, json!(["explore", "general", "reviewer"]));
     assert_eq!(tools_in(&model, 1), ["search", "read_file"]);

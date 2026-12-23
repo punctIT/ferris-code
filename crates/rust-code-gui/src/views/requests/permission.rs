@@ -20,7 +20,7 @@ pub(super) fn ask(
         ToolKind::Command => Icon::Terminal,
         ToolKind::Edit | ToolKind::Write => Icon::Pencil,
         ToolKind::Connect | ToolKind::Mcp => Icon::Plug,
-        ToolKind::Web => Icon::Globe,
+        ToolKind::Web | ToolKind::Show => Icon::Globe,
         _ => Icon::Shield,
     };
     heading(ui, icon, color::yellow(), title(permission.kind));
@@ -32,7 +32,7 @@ pub(super) fn ask(
         .color(color::secondary());
     ui.add(Label::new(why).wrap());
     ui.add_space(14.0);
-    let (longer, reply) = longer_yes(permission.concern);
+    let (longer, reply) = longer_yes(permission);
     let options = ["Yes, this time", longer, "No"];
     let listens = listens(ui, cx);
     let own_words = "No, and say what to do instead";
@@ -120,15 +120,17 @@ fn title(kind: ToolKind) -> &'static str {
         ToolKind::Command => "Can I run this command?",
         ToolKind::Connect => "Can I start this MCP server?",
         ToolKind::Mcp => "Can I use this tool?",
-        ToolKind::Web => "Can I open this web page?",
+        ToolKind::Web => "Can I read this web page?",
+        ToolKind::Show => "Can I open this web page for you?",
         ToolKind::Check | ToolKind::Ask | ToolKind::Skill | ToolKind::Plan | ToolKind::Summary => {
             "Can I go on?"
         }
     }
 }
 
-fn longer_yes(concern: Concern) -> (&'static str, AskReply) {
-    match concern {
+fn longer_yes(permission: &Permission) -> (&'static str, AskReply) {
+    let shows = permission.kind == ToolKind::Show;
+    match permission.concern {
         Concern::OutsideFolder | Concern::MayHoldSecrets => (
             "Yes, and don't ask again in this session",
             AskReply::AllowInSession,
@@ -149,9 +151,17 @@ fn longer_yes(concern: Concern) -> (&'static str, AskReply) {
             "Yes, and always allow this tool in this project",
             AskReply::AllowAlways,
         ),
+        Concern::OpensSite if shows => (
+            "Yes, and always let me open and read this site in this project",
+            AskReply::AllowAlways,
+        ),
         Concern::OpensSite => (
             "Yes, and always allow this site in this project",
             AskReply::AllowAlways,
+        ),
+        Concern::OpensNearby if shows => (
+            "Yes, and let me open and read it in this session",
+            AskReply::AllowInSession,
         ),
         Concern::OpensNearby => (
             "Yes, and don't ask about it again in this session",
@@ -162,6 +172,7 @@ fn longer_yes(concern: Concern) -> (&'static str, AskReply) {
 
 fn reason(permission: &Permission) -> &'static str {
     let changes = matches!(permission.kind, ToolKind::Edit | ToolKind::Write);
+    let shows = permission.kind == ToolKind::Show;
     match permission.concern {
         Concern::OutsideFolder => "It is outside the folder of this session.",
         Concern::MayHoldSecrets if changes => "This file may hold passwords or keys.",
@@ -173,6 +184,12 @@ fn reason(permission: &Permission) -> &'static str {
             "This project brings it along to give the model more tools. Say yes only if you know what it is: a program runs with your rights, and a link gets what the model asks its tools."
         }
         Concern::UsesServer => "It belongs to an MCP server. What it does can't be undone here.",
+        Concern::OpensSite if shows => {
+            "It opens in the panel next to the conversation. Only you see what is on it."
+        }
+        Concern::OpensNearby if shows => {
+            "It is on this computer or in your network. Only you see what is on it."
+        }
         Concern::OpensSite => {
             "The site can see that you opened it. What is on the page is sent to the model you chose."
         }
@@ -189,9 +206,31 @@ fn reason(permission: &Permission) -> &'static str {
 mod tests {
     use super::*;
 
+    fn asked(kind: ToolKind, concern: Concern) -> Permission {
+        Permission {
+            kind,
+            target: String::new(),
+            concern,
+            preview: ToolOutput::None,
+        }
+    }
+
+    #[test]
+    fn a_page_for_the_user_is_not_said_to_reach_the_model() {
+        for concern in [Concern::OpensSite, Concern::OpensNearby] {
+            let read = asked(ToolKind::Web, concern);
+            let shown = asked(ToolKind::Show, concern);
+            assert!(reason(&read).contains("sent to the model"));
+            assert!(reason(&shown).contains("Only you see"));
+            assert!(longer_yes(&shown).0.contains("read"));
+            assert_eq!(longer_yes(&shown).1, longer_yes(&read).1);
+        }
+    }
+
     #[test]
     fn only_what_is_exactly_known_can_be_allowed_for_good() {
-        let always = |concern| longer_yes(concern).1 == AskReply::AllowAlways;
+        let always =
+            |concern| longer_yes(&asked(ToolKind::Web, concern)).1 == AskReply::AllowAlways;
         assert!(always(Concern::RunsCommand));
         assert!(always(Concern::StartsServer) && always(Concern::UsesServer));
         assert!(always(Concern::OpensSite) && !always(Concern::OpensNearby));
@@ -202,12 +241,7 @@ mod tests {
 
     #[test]
     fn a_command_says_what_it_could_do() {
-        let permission = Permission {
-            kind: ToolKind::Command,
-            target: "cargo test".into(),
-            concern: Concern::RunsCommand,
-            preview: ToolOutput::None,
-        };
+        let permission = asked(ToolKind::Command, Concern::RunsCommand);
         let why = reason(&permission);
         assert!(why.contains("your rights") && why.contains("can't be undone"));
     }

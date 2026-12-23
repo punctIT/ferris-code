@@ -3,9 +3,12 @@ mod open_session;
 use std::collections::HashMap;
 
 use common::{
-    Activity, FileView, FolderInfo, McpServer, ModelInfo, Prompts, ProviderInfo, ProviderKind,
-    ProviderUsage, ServerEvent, SessionId, SessionKind, SessionSummary,
+    Activity, AskAbout, Block, FileView, FolderInfo, McpServer, ModelInfo, Prompts, ProviderInfo,
+    ProviderKind, ProviderUsage, ServerEvent, SessionId, SessionKind, SessionSummary, ToolKind,
+    ToolStatus,
 };
+
+use crate::state::PlanId;
 
 pub use open_session::OpenSession;
 
@@ -62,10 +65,25 @@ pub enum Applied {
     SessionCreated(SessionId),
     AnswerReady(SessionId),
     AnswerNeeded(SessionId),
+    PlanProposed { session: SessionId, plan: PlanId },
+    PageShown { session: SessionId, address: String },
     SessionDeleted(SessionId),
     McpServerSaved(String),
     McpServerRefused(String),
     Refused,
+}
+
+fn shown_page(event: &ServerEvent) -> Option<String> {
+    let block = match event {
+        ServerEvent::BlockAdded { block, .. } | ServerEvent::BlockUpdated { block, .. } => block,
+        _ => return None,
+    };
+    match block {
+        Block::Tool(call) if call.kind == ToolKind::Show && call.status == ToolStatus::Passed => {
+            Some(call.target.clone())
+        }
+        _ => None,
+    }
 }
 
 impl Store {
@@ -193,6 +211,7 @@ impl Store {
                 asks,
                 waiting,
             } => {
+                let session = summary.id;
                 let place = match summary.parent {
                     Some(_) => &mut self.agent,
                     None => &mut self.open,
@@ -200,6 +219,7 @@ impl Store {
                 let mut opened = OpenSession::new(summary, messages, details, asks, now);
                 opened.waiting = waiting;
                 *place = Some(opened);
+                return self.plan_proposed(session);
             }
             ServerEvent::ActivityChanged { session, activity } => {
                 return self.activity_changed(session, activity, now);
@@ -238,12 +258,29 @@ impl Store {
             | ServerEvent::AskClosed { session, .. }
             | ServerEvent::WaitingChanged { session, .. }
             | ServerEvent::ProcessUpdated { session, .. } => {
+                let proposes = matches!(&ev, ServerEvent::AskOpened { ask, .. } if ask.about == AskAbout::Plan);
+                let page = shown_page(&ev);
                 if let Some(open) = self.open_mut(session) {
                     open.hear(ev, now);
+                }
+                if proposes {
+                    return self.plan_proposed(session);
+                }
+                let open = self.open.as_ref().map(|open| open.summary.id);
+                if let Some(address) = page.filter(|_| open == Some(session)) {
+                    return Applied::PageShown { session, address };
                 }
             }
         }
         Applied::Nothing
+    }
+
+    fn plan_proposed(&self, session: SessionId) -> Applied {
+        let open = self.open.as_ref().filter(|open| open.summary.id == session);
+        match open.and_then(OpenSession::plan_to_approve) {
+            Some(plan) => Applied::PlanProposed { session, plan },
+            None => Applied::Nothing,
+        }
     }
 
     fn activity_changed(&mut self, session: SessionId, activity: Activity, now: f64) -> Applied {
@@ -266,8 +303,9 @@ impl Store {
 mod tests {
     use super::*;
     use common::{
-        Ask, AskAbout, AskId, Block, FileChange, Message, MessageId, Process, ProcessId, Question,
-        Role, SessionDetails, Subagent, SubagentKind, SubagentState, WaitingId, WaitingMessage,
+        Ask, AskId, FileChange, Message, MessageId, Process, ProcessId, Question, Role,
+        SessionDetails, Subagent, SubagentKind, SubagentState, ToolCall, ToolOutput, WaitingId,
+        WaitingMessage,
     };
 
     fn summary(id: u64) -> SessionSummary {
@@ -553,6 +591,90 @@ mod tests {
         assert_eq!(store.open.as_ref().unwrap().asks, [ask(2)]);
         store.lose_service(1.0);
         assert!(store.open.as_ref().unwrap().asks.is_empty());
+    }
+
+    #[test]
+    fn a_plan_is_shown_when_it_asks_for_a_yes() {
+        let plan = |status| {
+            Block::Tool(ToolCall {
+                kind: ToolKind::Plan,
+                target: "Go back".into(),
+                status,
+                note: None,
+                output: ToolOutput::Markdown("# Go back".into()),
+            })
+        };
+        let messages = vec![Message {
+            id: MessageId(7),
+            role: Role::Assistant,
+            blocks: vec![
+                plan(ToolStatus::Denied),
+                Block::Text("Smaller, then.".into()),
+                plan(ToolStatus::Waiting),
+            ],
+        }];
+        let ask = Ask {
+            id: AskId(1),
+            about: AskAbout::Plan,
+            from: None,
+        };
+        let session = SessionId(1);
+        let shown = |applied: Applied| match applied {
+            Applied::PlanProposed { session: s, plan } if s == session => Some(plan),
+            _ => None,
+        };
+        let newest = PlanId {
+            message: MessageId(7),
+            block: 2,
+        };
+        let mut store = Store::default();
+        let mut open = |asks| {
+            let event = ServerEvent::SessionOpened {
+                summary: summary(1),
+                messages: messages.clone(),
+                details: SessionDetails::default(),
+                asks,
+                waiting: vec![],
+            };
+            shown(store.apply(event, 0.0))
+        };
+        assert_eq!(open(vec![ask.clone()]), Some(newest));
+        assert_eq!(open(vec![]), None);
+        let asked = ServerEvent::AskOpened { session, ask };
+        assert_eq!(shown(store.apply(asked, 0.0)), Some(newest));
+        let open = store.open.as_ref().unwrap();
+        let listed: Vec<usize> = open.plans().iter().map(|plan| plan.id.block).collect();
+        assert_eq!(listed, [2, 0]);
+        assert_eq!(open.plan(newest).unwrap().text, "# Go back");
+    }
+
+    #[test]
+    fn a_page_opens_when_the_agent_has_shown_it() {
+        let mut store = Store::default();
+        opened(&mut store, vec![]);
+        let mut tell = |session, kind, status| {
+            let event = ServerEvent::BlockAdded {
+                session: SessionId(session),
+                message: MessageId(1),
+                block: Block::Tool(ToolCall {
+                    kind,
+                    target: "https://example.com/".into(),
+                    status,
+                    note: None,
+                    output: ToolOutput::None,
+                }),
+            };
+            match store.apply(event, 0.0) {
+                Applied::PageShown { session, address } => Some((session.0, address)),
+                _ => None,
+            }
+        };
+        let shown = Some((1, "https://example.com/".to_owned()));
+        assert_eq!(tell(1, ToolKind::Show, ToolStatus::Passed), shown);
+        assert_eq!(tell(1, ToolKind::Show, ToolStatus::Waiting), None);
+        assert_eq!(tell(1, ToolKind::Show, ToolStatus::Denied), None);
+        assert_eq!(tell(1, ToolKind::Web, ToolStatus::Passed), None);
+        assert_eq!(tell(2, ToolKind::Show, ToolStatus::Passed), None);
     }
 
     #[test]

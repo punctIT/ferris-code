@@ -66,6 +66,7 @@ pub async fn take(call: &Call, tools: Option<&Toolbox>, budget: Budget, host: &i
         Err(why) => Done::unclear(why),
         Ok(Action::Look(look)) => desk.look(look).await,
         Ok(Action::OpenPage(wanted)) => desk.open_page(&wanted).await,
+        Ok(Action::ShowPage(wanted)) => desk.show_page(&wanted).await,
         Ok(Action::Change(change)) => desk.change(change).await,
         Ok(Action::Run(command)) => desk.run(command).await,
         Ok(Action::Check(check)) => desk.check(&check).await,

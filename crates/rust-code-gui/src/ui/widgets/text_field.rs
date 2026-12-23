@@ -17,6 +17,7 @@ pub struct TextField<'a> {
     password: bool,
     reserved: f32,
     longest: usize,
+    height: f32,
     select_all: bool,
 }
 
@@ -30,6 +31,7 @@ impl<'a> TextField<'a> {
             password: false,
             reserved: 0.0,
             longest: usize::MAX,
+            height: HEIGHT,
             select_all: false,
         }
     }
@@ -64,13 +66,19 @@ impl<'a> TextField<'a> {
         self
     }
 
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
+    }
+
     pub fn select_all(mut self, select: bool) -> Self {
         self.select_all = select;
         self
     }
 
     pub fn show(self, ui: &mut Ui, text: &mut String) -> Response {
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::hover());
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(ui.available_width(), self.height), Sense::hover());
         ui.painter().rect_filled(rect, 9, color::bg());
         let inner = Rect::from_min_max(
             pos2(rect.left() + PAD, rect.center().y - 10.0),

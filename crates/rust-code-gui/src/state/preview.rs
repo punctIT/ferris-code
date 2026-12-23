@@ -1,12 +1,24 @@
-use common::{ProcessId, SessionId};
+use std::collections::HashMap;
+
+use common::{MessageId, ProcessId, SessionId};
+
+use crate::state::site::Site;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlanId {
+    pub message: MessageId,
+    pub block: usize,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PreviewKind {
     Changes,
     File(String),
+    Plan(PlanId),
     Process(ProcessId),
     Agent(SessionId),
     Agents,
+    Site,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -15,11 +27,20 @@ pub struct PreviewTab {
     pub kind: PreviewKind,
 }
 
+impl PreviewTab {
+    fn gives_way_to(&self, new: &Self) -> bool {
+        let plans = (&self.kind, &new.kind);
+        let another_plan = matches!(plans, (PreviewKind::Plan(_), PreviewKind::Plan(_)));
+        self == new || (another_plan && self.session == new.session)
+    }
+}
+
 pub struct PreviewState {
     pub open: bool,
     pub tabs: Vec<PreviewTab>,
     pub active: Option<PreviewTab>,
     pub width: f32,
+    pub sites: HashMap<SessionId, Site>,
 }
 
 impl PreviewState {
@@ -42,8 +63,16 @@ impl PreviewState {
     }
 
     pub fn show(&mut self, tab: PreviewTab) {
-        if !self.tabs.contains(&tab) {
-            self.tabs.push(tab.clone());
+        if tab.kind == PreviewKind::Site {
+            let new = || Site {
+                choose_typed: true,
+                ..Site::default()
+            };
+            self.sites.entry(tab.session).or_insert_with(new);
+        }
+        match self.tabs.iter_mut().find(|known| known.gives_way_to(&tab)) {
+            Some(known) => *known = tab.clone(),
+            None => self.tabs.push(tab.clone()),
         }
         self.active = Some(tab);
         self.open = true;
@@ -52,6 +81,7 @@ impl PreviewState {
     pub fn forget(&mut self, session: SessionId) {
         self.tabs.retain(|tab| tab.session != session);
         self.active.take_if(|tab| tab.session == session);
+        self.sites.remove(&session);
     }
 
     pub fn close(&mut self, tab: &PreviewTab) {
@@ -59,6 +89,9 @@ impl PreviewState {
             return;
         };
         self.tabs.remove(pos);
+        if tab.kind == PreviewKind::Site {
+            self.sites.remove(&tab.session);
+        }
         if self.active.as_ref() == Some(tab) {
             let same: Vec<_> = self
                 .tabs

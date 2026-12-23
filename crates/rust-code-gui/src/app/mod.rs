@@ -1,4 +1,5 @@
 mod actions;
+mod browsing;
 mod commands;
 mod file_picker;
 pub mod launch;
@@ -18,6 +19,7 @@ use eframe::egui::{self, ViewportId};
 use common::connection::pipe;
 use common::{SessionId, SessionKind, Workspace, data};
 
+use crate::app::browsing::Browsing;
 use crate::app::file_picker::FilePicker;
 use crate::app::settings_file::SettingsFile;
 use crate::app::window::Cover;
@@ -47,6 +49,7 @@ pub struct RustCodeApp {
     desktop: DesktopFerris,
     notice_window: NoticeWindow,
     cover: Cover,
+    browsing: Browsing,
     hidden: bool,
     quitting: bool,
     woken: Arc<AtomicBool>,
@@ -104,6 +107,7 @@ impl RustCodeApp {
             desktop,
             notice_window,
             cover: Cover::default(),
+            browsing: Browsing::new(cc.embedded_views().clone()),
             hidden: false,
             quitting: false,
             woken,
@@ -180,6 +184,7 @@ impl RustCodeApp {
 
 impl eframe::App for RustCodeApp {
     fn on_exit(&mut self) {
+        self.browsing.close();
         self.connection.close();
     }
 
@@ -193,6 +198,11 @@ impl eframe::App for RustCodeApp {
         mascot::set_reduce_motion(ctx, self.state.reduce_motion);
         self.keep_settings(ctx);
         self.shell(ctx);
+        self.keep_browsing(ctx);
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        self.place_page(ctx, &output.platform_output.embedded_views);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

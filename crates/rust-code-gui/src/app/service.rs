@@ -6,7 +6,7 @@ use crate::app::RustCodeApp;
 use crate::connection::Update;
 use crate::state::notices::News;
 use crate::state::store::{Applied, Link};
-use crate::state::{Dialog, FolderAnswer, McpPage, PreviewKind, View};
+use crate::state::{Dialog, FolderAnswer, McpPage, PreviewKind, PreviewTab, View};
 
 impl RustCodeApp {
     pub(super) fn pump(&mut self, ctx: &egui::Context) {
@@ -22,6 +22,11 @@ impl RustCodeApp {
                     Applied::SessionCreated(id) => self.session_created(id),
                     Applied::AnswerReady(id) => self.announce(ctx, id, News::AnswerReady),
                     Applied::AnswerNeeded(id) => self.announce(ctx, id, News::AnswerNeeded),
+                    Applied::PlanProposed { session, plan } => {
+                        let kind = PreviewKind::Plan(plan);
+                        self.state.preview.show(PreviewTab { session, kind });
+                    }
+                    Applied::PageShown { session, address } => self.open_site(session, address),
                     Applied::SessionDeleted(id) => self.session_deleted(id),
                     Applied::McpServerSaved(name) => self.server_saved(name),
                     Applied::McpServerRefused(why) => self.server_refused(why),

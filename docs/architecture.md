@@ -302,7 +302,8 @@ Files that may hold secrets are asked for one by one, and `search` skips them an
 
 The mode is shared with the running turn, so a change counts from the next step.
 
-**Plans.** `propose_plan` shows the plan and asks through `Host::ask`, like any other permission. A yes carries the mode to
+**Plans.** `propose_plan` shows the plan and asks through `Host::ask`, like any other permission. In the app `Applied::PlanProposed`
+opens it in the preview; a newer plan takes the tab of the one before. A yes carries the mode to
 work in (`AskAbout::mode_after`), which the agent, the service and the app all take from the same place. The next step then
 has the tools that change things. A no with words goes back to the model, which changes the plan; a no without words makes it
 ask what should be different.
@@ -397,6 +398,10 @@ as `Answer::Moved` and is asked about. Going from `https` to `http`, or from a p
 as another site. `Guard` looks up the names: when a public one leads to a private address, the page isn't opened, so a site
 can't use the agent to reach your router. What is near is asked about as such, and only for the session.
 
+`show_page` opens a page for the user instead, and the model only hears that it is open. It asks with the same rules, and one yes for a site covers
+both. Helpers don't have it, because it changes what is on the screen. The app sees the finished call as `Applied::PageShown`, and only then does it open the panel; the row
+in the conversation is `page_card.rs`.
+
 `html/` is small and our own: `tokens.rs` cuts the page into tags and text, `writer.rs` writes it down as Markdown, and `mod.rs`
 leaves out menus, scripts and what is hidden, then keeps the main part when the page says which one that is. Broken HTML never
 fails, it only reads worse. Everything goes through once, so a page can't be made to take long. The model is told that the text comes from
@@ -449,6 +454,7 @@ src/
 | `settings_file.rs` | Reads and writes `settings.toml`; a file it can't understand is set aside |
 | `shortcuts.rs` | Global keyboard shortcuts                                           |
 | `window.rs`    | Show, hide to tray, quit, and resizing from the window's edges      |
+| `browsing.rs`  | The web page in the panel: starts it, puts it in its place, lets it rest and closes it |
 
 ### `state`
 
@@ -466,6 +472,7 @@ the window:
 | `reply.rs`     | The answer to a question of the agent, until it is sent              |
 | `notices.rs`   | The answers to announce                                             |
 | `preview.rs`, `panels.rs` | Open tabs; side panels and their sizes                    |
+| `site.rs`      | The site of a session: address, title, whether it loads; `address_of` turns what was typed into an address or a search |
 | `settings/`, `saved.rs` | Settings and preferences, `mcp.rs` is the form for a server; what is remembered between runs |
 
 A card for a permission or a question takes the keyboard, so `ReplyState` ignores keys for a moment after it opens:
@@ -480,7 +487,7 @@ an Enter meant for a message must not become a yes.
 | `session_menu.rs` | The menu of a session, from the list and from the title bar          |
 | `home/`         | New session screen: `backdrop.rs` and `beach.wgsl` paint the beach     |
 |                 | (it runs under the sidebar), `ferris.rs` is the crab                   |
-| `conversation/` | Messages, tool calls, task lists, notices; `plan_card.rs` is a plan, `agent_card.rs` shows the agents that were sent, `answer_text.rs` draws the Markdown of an answer, `busy_words.rs` has what is said next to Ferris while the agent works, `changed_files.rs` offers to undo its changes |
+| `conversation/` | Messages, tool calls, task lists, notices; `plan_card.rs`, `agent_card.rs` and `page_card.rs` are the rows that open a plan, an agent or a web page in the preview, drawn by `reference.rs`, `answer_text.rs` draws the Markdown of an answer, `busy_words.rs` has what is said next to Ferris while the agent works, `changed_files.rs` offers to undo its changes |
 | `composer/`     | The text box, the messages that wait above it (`waiting.rs`) and its menus: `attachments.rs`, `workspace_menu.rs` |
 |                 | (folder and branch), `mode_picker.rs`, `model_picker.rs`, `thinking.rs`, `suggestions.rs`; |
 |                 | `footer.rs` shares the row under the text between them, so a long name never covers its neighbour |
@@ -490,8 +497,9 @@ an Enter meant for a message must not become a yes.
 | `notices/`      | “Answer ready” and “Needs your answer”: `card.rs` is one card, `window.rs` shows them over     |
 |                 | other programs                                                         |
 | `details/`      | Panel with the environment, agents, MCP servers, processes and changed files; `section.rs` is a list with a name that hides and shows it, `entry.rs` a row of the first three, `more.rs` the *Show more* under them |
-| `preview/`      | Panel with changes, a file, a process, the conversation of an agent or the list of all agents; `tabs.rs` switches between them |
+| `preview/`      | Panel with changes, a file, a plan, a process, a web page, the conversation of an agent or the list of all agents; `tabs.rs` switches between them |
 | `agents.rs`     | How the state of an agent looks and reads, used by `conversation`, `details` and `preview` |
+| `plans.rs`      | The same for a plan, used by `conversation` and `preview`              |
 | `search/`       | Session search; `matching.rs` ranks the results                        |
 | `settings/`     | One file per page; `providers/` and `mcp/` have their own list and detail screens, `prompts/` has the pages of skills and agents, `models.rs` the buttons that choose a model |
 | `output.rs`     | Diffs and terminal text, used by `conversation` and `preview`          |
@@ -530,9 +538,19 @@ MascotState  ──▶  Act  ──▶  Pose  ──▶  Scene  ──▶  pixel
 
 ### `platform`
 
-`mod.rs` is the interface the rest of the app calls. `windows.rs` implements it and is the only file
-with `unsafe` code; `unsupported.rs` is the fallback for other systems. `tray.rs`,
+`mod.rs` is the interface the rest of the app calls. `windows.rs` implements it, and `unsupported.rs` is the fallback for other systems. Only
+`windows.rs` and `web/edge/` have `unsafe` code. `tray.rs`,
 `single_instance.rs`, `service_process.rs`, `overlay.rs` and `app_icon.rs` do what their names say.
+
+**The web page in the panel.** `web/` is a browser that other parts of the app can use without knowing which one it is: `Browser` starts, goes to an address,
+shows itself in a `Place`, and tells its `News`. On Windows it is `web/edge/`, with WebView2, the engine of Microsoft Edge: `engine.rs` starts and tunes it,
+`events.rs` listens to it and refuses what a site may not do, `pane.rs` is the small window it is drawn in. On other systems `web/missing.rs` answers that there is none.
+
+The page is drawn by the engine, not by egui. The view only keeps a place for it, an `egui::EmbeddedView` that the page lies above. After each frame egui says where that place is
+and what the app painted over it, so `place_page` in `app/browsing.rs` moves the window there and cuts out the menus and hints; when something covers it all, such as Settings, the page is hidden.
+
+There is one engine at most, started when a page is first seen. Out of sight, whatever the reason, it goes through `STAGES`: less memory, standing still, closed. A page that is heard
+stays awake. The `Site` of the session remembers the address, so a closed page loads again when it is back on the screen. To add another system, write a `Browser` next to `edge/`.
 
 ---
 

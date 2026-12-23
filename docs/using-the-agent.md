@@ -10,7 +10,7 @@ It asks you first when it wants to:
 - **change a file**: you see the difference before you agree;
 - **run a command**: you see all of it, every time;
 - open something **outside** the folder;
-- open a **[web page](web-pages.md)**: you see its whole address;
+- read a **[web page](web-pages.md)**, or open it for you in the panel: you see its whole address;
 - start an **[MCP server](mcp-servers.md)** that the project brings, or use a tool of one;
 - open a file that may hold **secrets**, such as `.env` or a private key, even inside the folder.
 
@@ -35,8 +35,8 @@ The agent never writes inside `.git` with its file tools.
 
 ## Plan mode
 
-The agent looks around, asks what it needs to know and shows you a plan. Nothing changes until you agree. You
-can say yes and be asked before each edit, yes and accept every edit, no, or write what should be different. After a yes it
+The agent looks around, asks what it needs to know and shows you a plan. The plan opens in the panel on the right, where it
+is easy to read; the conversation keeps a row with its name, which opens it again. Nothing changes until you agree. You can say yes and be asked before each edit, yes and accept every edit, no, or write what should be different. After a yes it
 starts working in the mode you picked.
 
 ## Thinking

@@ -20,12 +20,15 @@ two-face.workspace = true
 image.workspace = true
 tray-icon.workspace = true
 rfd.workspace = true
+url.workspace = true
 
 [build-dependencies]
 embed-resource.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+webview2-com.workspace = true
 win32job.workspace = true
+windows.workspace = true
 windows-sys.workspace = true
 
 [lints]

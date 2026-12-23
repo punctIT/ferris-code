@@ -123,7 +123,7 @@ fn what_can_not_be_read_says_why() {
         "doesn't exist (404)",
         "problems right now (503)",
         "image/png",
-        "may need a browser",
+        "open it for the user with show_page",
         "not a web page",
         "from one address to another",
     ]) {
@@ -133,6 +133,41 @@ fn what_can_not_be_read_says_why() {
     let gone = Bench::new("web-gone", &[AskReply::AllowOnce]);
     let said = gone.work(&[open(&format!("http://127.0.0.1:{port}/"))]);
     assert_eq!(said[0], ("The site can't be reached.".into(), true));
+}
+
+#[test]
+fn a_page_is_shown_to_the_user_and_not_read() {
+    let no = AskReply::Deny { why: None };
+    let bench = Bench::new("web-shown", &[AskReply::AllowInSession, no]);
+    bench.kit.permissions.set_mode(common::PermissionMode::Plan);
+    let site = FakeModel::start(vec![Reply::page(HTML, GUIDE)]);
+    let show = |address: &str| ("show_page", json!({ "address": address }));
+    let here = format!("{}/guide", site.address());
+    let calls = [
+        show(&here),
+        show(&here),
+        show("example.com"),
+        show("file:///C:/a.txt"),
+    ];
+    let said = bench.work(&calls);
+    assert!(
+        said[..2]
+            .iter()
+            .all(|(text, failed)| !failed && text.contains("You don't see"))
+    );
+    assert!(said[2].1 && said[2].0.contains("didn't allow"));
+    assert!(said[3].1 && said[3].0.contains("not the whole address"));
+    assert!(visits(&site).is_empty());
+    let asked = bench.asked();
+    let asked: Vec<_> = asked
+        .iter()
+        .map(|ask| (ask.kind, ask.target.as_str()))
+        .collect();
+    let expected = [
+        (ToolKind::Show, here.as_str()),
+        (ToolKind::Show, "https://example.com/"),
+    ];
+    assert_eq!(asked, expected);
 }
 
 #[test]

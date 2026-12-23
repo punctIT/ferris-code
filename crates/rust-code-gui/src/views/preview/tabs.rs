@@ -3,6 +3,7 @@ use eframe::egui::{
     pos2,
 };
 
+use crate::state::site::Site;
 use crate::state::store::OpenSession;
 use crate::state::{Action, PreviewKind, PreviewTab};
 use crate::ui::icons::{self, Icon};
@@ -45,12 +46,17 @@ pub(super) fn tabs(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     );
 }
 
-fn tab_label(open: &OpenSession, kind: &PreviewKind) -> (Icon, String) {
+fn tab_label(open: &OpenSession, site: Option<&Site>, kind: &PreviewKind) -> (Icon, String) {
     match kind {
         PreviewKind::Changes => (Icon::Diff, "Changes".to_owned()),
         PreviewKind::File(path) => (
             Icon::FileCode,
             path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
+        ),
+        PreviewKind::Plan(id) => (
+            Icon::List,
+            open.plan(*id)
+                .map_or_else(|| "Plan".to_owned(), |plan| plan.call.target.clone()),
         ),
         PreviewKind::Process(id) => (
             Icon::Terminal,
@@ -63,6 +69,7 @@ fn tab_label(open: &OpenSession, kind: &PreviewKind) -> (Icon, String) {
                 .map_or_else(|| "Agent".to_owned(), |agent| agent.title.clone()),
         ),
         PreviewKind::Agents => (Icon::List, "All agents".to_owned()),
+        PreviewKind::Site => (Icon::Globe, site.map(Site::name).unwrap_or_default()),
     }
 }
 
@@ -74,11 +81,16 @@ fn preview_tab(
     active: bool,
     max_w: f32,
 ) {
-    let (icon, label) = tab_label(open, &tab.kind);
+    let site = cx.state.preview.sites.get(&tab.session);
+    let (icon, label) = tab_label(open, site, &tab.kind);
     let running = match tab.kind {
         PreviewKind::Process(id) => open.process(id).is_some_and(|p| p.status.is_running()),
         PreviewKind::Agent(id) => open.agent(id).is_some_and(|agent| !agent.state.is_over()),
-        PreviewKind::Changes | PreviewKind::File(_) | PreviewKind::Agents => false,
+        PreviewKind::Site => site.is_some_and(|site| site.busy),
+        PreviewKind::Changes
+        | PreviewKind::File(_)
+        | PreviewKind::Plan(_)
+        | PreviewKind::Agents => false,
     };
     let text_max = max_w - 10.0 - 14.0 - 7.0 - 22.0;
     let galley = widgets::truncated(
@@ -147,6 +159,10 @@ fn preview_tab(
 
 fn add_menu(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let d = &open.details;
+    if widgets::menu_item(ui, "Web page", None).clicked() {
+        cx.act(Action::OpenPreview(PreviewKind::Site));
+    }
+    widgets::menu_divider(ui);
     if widgets::menu_item(ui, "All changes", Some(&files_note(d.changes.len()))).clicked() {
         cx.act(Action::OpenPreview(PreviewKind::Changes));
     }
@@ -156,6 +172,15 @@ fn add_menu(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
             let note = format!("+{}", change.added);
             if widgets::menu_item(ui, &change.path, Some(&note)).clicked() {
                 cx.act(Action::OpenPreview(PreviewKind::File(change.path.clone())));
+            }
+        }
+    }
+    let plans = open.plans();
+    if !plans.is_empty() {
+        widgets::menu_divider(ui);
+        for plan in plans {
+            if widgets::menu_item(ui, &plan.call.target, Some("plan")).clicked() {
+                cx.act(Action::OpenPreview(PreviewKind::Plan(plan.id)));
             }
         }
     }

@@ -359,7 +359,7 @@ fn it_finds_the_answer_by_itself() {
             .unwrap()
             .contains("settings.toml")
     );
-    assert_eq!(last["tools"].as_array().unwrap().len(), 10);
+    assert_eq!(last["tools"].as_array().unwrap().len(), 11);
 }
 
 #[test]

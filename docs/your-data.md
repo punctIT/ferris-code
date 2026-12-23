@@ -17,15 +17,21 @@
 | What you used                | `usage.toml`, the last 7 days                                     |
 | Theme, preferences, panels   | `settings.toml`                                                   |
 | What the service did last    | `service.log`, without your messages or keys                      |
+| Cookies, sign-ins and saved files of the [sites in the panel](web-pages.md) | `browser/`, in a place of its own, see below |
 
 The files are in `%APPDATA%\rust-code` on Windows, `~/.config/rust-code` on Linux and
 `~/Library/Application Support/rust-code` on macOS.
+
+The sites in the panel keep theirs in `%LOCALAPPDATA%\rust-code\browser`, apart from your own browser; pages kept for later take 100 MB at most.
+To forget them all, quit rust-code and delete the folder.
 
 ## What leaves your computer
 
 - What you write in a conversation, and what the agent reads to answer it, goes to the provider you chose. With Ollama or Atomic
   Chat it stays in your network, as long as the model you pick runs there.
-- When the agent opens a [web page](web-pages.md), the site sees the visit. You are asked first.
+- When the agent reads or opens a [web page](web-pages.md), the site sees the visit. You are asked first.
+- When you open a site in the panel, it sees the visit, as in any browser. Words you write instead of an address go to DuckDuckGo. The engine is
+  the one of Microsoft Edge, and its SmartScreen may check addresses and files with Microsoft.
 - What the agent asks an [MCP server](mcp-servers.md) goes to that server. You are asked first here too.
 
 rust-code itself sends nothing else: it has no account and collects nothing about you.

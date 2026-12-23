@@ -4,6 +4,7 @@ mod overlay;
 pub mod service_process;
 pub mod single_instance;
 pub mod tray;
+pub mod web;
 
 #[cfg(not(windows))]
 mod unsupported;

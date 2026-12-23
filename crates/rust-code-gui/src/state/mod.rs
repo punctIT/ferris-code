@@ -8,10 +8,11 @@ mod preview;
 mod reply;
 mod saved;
 mod settings;
+pub mod site;
 pub mod store;
 pub mod suggestions;
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use common::{SessionId, SessionKind};
 
@@ -24,7 +25,7 @@ pub use composer::{ComposerState, FolderAnswer, Pick};
 pub use dialog::Dialog;
 pub use notices::SharedNotices;
 pub use panels::{DetailsList, SidePanel};
-pub use preview::{PreviewKind, PreviewState, PreviewTab};
+pub use preview::{PlanId, PreviewKind, PreviewState, PreviewTab};
 pub use reply::ReplyState;
 pub use saved::Saved;
 pub use settings::{McpForm, McpPage, McpRow, Prefs, SettingsPage, SettingsState, ThemeChoice};
@@ -93,6 +94,7 @@ impl Default for UiState {
                 tabs: Vec::new(),
                 active: None,
                 width: panels::PREVIEW.usual,
+                sites: HashMap::new(),
             },
             last_input: 0.0,
             notices: SharedNotices::default(),
@@ -179,6 +181,8 @@ impl UiState {
 
 #[cfg(test)]
 mod tests {
+    use common::MessageId;
+
     use super::*;
 
     #[test]
@@ -246,6 +250,49 @@ mod tests {
         preview.show(tab(PreviewKind::Agent(SessionId(2))));
         preview.open = false;
         assert_eq!(preview.agent_of(lead), None);
+    }
+
+    #[test]
+    fn a_new_plan_takes_the_place_of_the_last_one() {
+        let mut preview = UiState::default().preview;
+        let tab = |session, kind| PreviewTab {
+            session: SessionId(session),
+            kind,
+        };
+        let plan = |session, block| {
+            let message = MessageId(4);
+            tab(session, PreviewKind::Plan(PlanId { message, block }))
+        };
+        preview.show(plan(2, 0));
+        preview.show(plan(1, 0));
+        preview.show(tab(1, PreviewKind::Changes));
+        preview.show(plan(1, 3));
+        let tabs: Vec<_> = preview.tabs_of(SessionId(1)).cloned().collect();
+        assert_eq!(tabs, [plan(1, 3), tab(1, PreviewKind::Changes)]);
+        assert_eq!(preview.active_of(SessionId(1)), Some(&plan(1, 3)));
+        assert_eq!(preview.tabs_of(SessionId(2)).count(), 1);
+    }
+
+    #[test]
+    fn a_site_lives_as_long_as_its_tab() {
+        let mut preview = UiState::default().preview;
+        let tab = |session| PreviewTab {
+            session: SessionId(session),
+            kind: PreviewKind::Site,
+        };
+        preview.show(tab(1));
+        preview.show(tab(2));
+        let site = preview.sites.get_mut(&SessionId(1)).unwrap();
+        assert!(std::mem::take(&mut site.choose_typed));
+        site.go_to("https://example.com/".into());
+        preview.show(tab(1));
+        assert_eq!(preview.tabs_of(SessionId(1)).count(), 1);
+        let site = &preview.sites[&SessionId(1)];
+        assert!(site.address == "https://example.com/" && !site.choose_typed);
+        preview.close(&tab(1));
+        assert!(!preview.sites.contains_key(&SessionId(1)));
+        preview.forget(SessionId(2));
+        assert!(preview.sites.is_empty());
     }
 
     #[test]

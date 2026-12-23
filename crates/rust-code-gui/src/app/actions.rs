@@ -1,4 +1,4 @@
-use eframe::egui;
+use eframe::egui::{self, OpenUrl};
 
 use common::{AskId, AskReply, ClientRequest, PermissionMode, SessionId, SessionKind, WaitingId};
 
@@ -114,6 +114,14 @@ impl RustCodeApp {
                     self.state.preview.show(PreviewTab { session, kind });
                 }
                 Action::ClosePreview(tab) => self.state.preview.close(&tab),
+                Action::OpenLink(address) => self.open_link(ctx, address),
+                Action::OpenSite(address) => {
+                    if let Some(session) = self.code_session() {
+                        self.open_site(session, address);
+                    }
+                }
+                Action::OpenOutside(address) => ctx.open_url(OpenUrl::new_tab(address)),
+                Action::StepInSite(step) => self.step_in_site(step),
                 Action::StopProcess(process) => {
                     if let Some(session) = self.code_session() {
                         self.request(ClientRequest::StopProcess { session, process });

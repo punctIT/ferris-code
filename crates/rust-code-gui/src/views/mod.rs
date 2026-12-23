@@ -7,6 +7,7 @@ pub mod dialogs;
 pub mod home;
 pub mod notices;
 mod output;
+mod plans;
 pub mod preview;
 pub mod requests;
 pub mod search;

@@ -226,7 +226,7 @@ fn the_tools_leave_room_for_the_talk() {
         .iter()
         .map(|t| t.name.len() + t.description.len() + t.parameters.to_string().len())
         .sum();
-    assert!(size < 4000, "{size} bytes");
+    assert!(size < 4200, "{size} bytes");
     assert_eq!(most_bytes(8000), 4000);
     assert_eq!(most_bytes(200_000), MOST);
 }
@@ -301,16 +301,17 @@ fn plan_mode_has_only_tools_that_look() {
         "search",
         "read_file",
         "read_web_page",
+        "show_page",
         "update_tasks",
         "ask_user",
     ];
-    assert_eq!(names()[..6], looking);
+    assert_eq!(names()[..7], looking);
     let changing = ["edit_file", "write_file", "run_command", "check_command"];
-    assert_eq!(names()[6..10], changing);
-    assert_eq!(names()[10..], ["spawn_agent"]);
+    assert_eq!(names()[7..11], changing);
+    assert_eq!(names()[11..], ["spawn_agent"]);
     p.kit.permissions.set_mode(common::PermissionMode::Plan);
-    assert_eq!(names()[..6], looking);
-    assert_eq!(names()[6..], ["propose_plan", "spawn_agent"]);
-    let kinds = toolbox.specs()[7].parameters["properties"]["kind"]["enum"].clone();
+    assert_eq!(names()[..7], looking);
+    assert_eq!(names()[7..], ["propose_plan", "spawn_agent"]);
+    let kinds = toolbox.specs()[8].parameters["properties"]["kind"]["enum"].clone();
     assert_eq!(kinds, json!(["explore"]));
 }

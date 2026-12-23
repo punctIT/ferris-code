@@ -4,8 +4,8 @@ use crate::ui::text::markdown::Alignment;
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::text_selection::LabelSelectionState;
 use eframe::egui::{
-    self, Align, CursorIcon, Frame, Label, Layout, Margin, OpenUrl, Rect, ScrollArea, Sense,
-    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, pos2, vec2,
+    self, Align, CursorIcon, Frame, Label, Layout, Margin, Rect, ScrollArea, Sense, Stroke,
+    StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::state::Action;
@@ -36,18 +36,18 @@ pub fn answer_text(ui: &mut Ui, cx: &mut ViewContext<'_>, text: &str) {
 fn pieces(ui: &mut Ui, cx: &mut ViewContext<'_>, list: &[Piece]) {
     for (i, piece) in list.iter().enumerate() {
         ui.push_id(i, |ui| match piece {
-            Piece::Paragraph(line) => written(ui, line, SIZE, LINE, false),
-            Piece::Heading(level, line) => heading(ui, *level, line, i == 0),
+            Piece::Paragraph(line) => written(ui, cx, line, Look::BODY),
+            Piece::Heading(level, line) => heading(ui, cx, *level, line, i == 0),
             Piece::Code { lang, code } => code_block(ui, cx, lang, code),
             Piece::Quote(inside) => quote(ui, cx, inside),
             Piece::List { first, items } => bullets(ui, cx, *first, items),
-            Piece::Table(rows) => table(ui, rows),
+            Piece::Table(rows) => table(ui, cx, rows),
             Piece::Rule => widgets::divider(ui, 6.0),
         });
     }
 }
 
-fn heading(ui: &mut Ui, level: u8, line: &Line, first: bool) {
+fn heading(ui: &mut Ui, cx: &mut ViewContext<'_>, level: u8, line: &Line, first: bool) {
     let size = match level {
         1 => 20.0,
         2 => 18.0,
@@ -57,10 +57,43 @@ fn heading(ui: &mut Ui, level: u8, line: &Line, first: bool) {
     if !first {
         ui.add_space(6.0);
     }
-    written(ui, line, size, 1.4, true);
+    let look = Look {
+        size,
+        line_height: 1.4,
+        bold: true,
+    };
+    written(ui, cx, line, look);
 }
 
-fn job(line: &Line, size: f32, line_height: f32, bold: bool) -> (LayoutJob, Vec<Range<usize>>) {
+#[derive(Clone, Copy)]
+struct Look {
+    size: f32,
+    line_height: f32,
+    bold: bool,
+}
+
+impl Look {
+    const BODY: Self = Self {
+        size: SIZE,
+        line_height: LINE,
+        bold: false,
+    };
+
+    fn cell(is_header: bool) -> Self {
+        Self {
+            size: 14.0,
+            line_height: 1.5,
+            bold: is_header,
+        }
+    }
+}
+
+fn job(line: &Line, look: Look) -> (LayoutJob, Vec<Range<usize>>) {
+    let Look {
+        size,
+        line_height,
+        bold,
+    } = look;
     let mut job = LayoutJob::default();
     let mut places = Vec::new();
     for span in line {
@@ -104,8 +137,8 @@ fn job(line: &Line, size: f32, line_height: f32, bold: bool) -> (LayoutJob, Vec<
     (job, places)
 }
 
-fn written(ui: &mut Ui, line: &Line, size: f32, line_height: f32, bold: bool) {
-    let (job, places) = job(line, size, line_height, bold);
+fn written(ui: &mut Ui, cx: &mut ViewContext<'_>, line: &Line, look: Look) {
+    let (job, places) = job(line, look);
     if line.iter().all(|span| span.look.link.is_none()) {
         ui.add(Label::new(WidgetText::from(job)).selectable(true));
         return;
@@ -121,7 +154,7 @@ fn written(ui: &mut Ui, line: &Line, size: f32, line_height: f32, bold: bool) {
     });
     if let Some(address) = pointed {
         if resp.clicked() {
-            ui.ctx().open_url(OpenUrl::new_tab(&address));
+            cx.act(Action::OpenLink(address.clone()));
         }
         resp = resp
             .on_hover_text_at_pointer(&address)
@@ -196,7 +229,7 @@ fn marker(ui: &Ui, item: Rect, number: Option<u64>, done: Option<bool>) {
     }
 }
 
-fn table(ui: &mut Ui, table: &Table) {
+fn table(ui: &mut Ui, cx: &mut ViewContext<'_>, table: &Table) {
     let columns = table.columns.len();
     if columns == 0 {
         return;
@@ -204,7 +237,7 @@ fn table(ui: &mut Ui, table: &Table) {
     let mut wanted = vec![0.0_f32; columns];
     for (r, row) in table.rows.iter().enumerate() {
         for (cell, wanted) in row.iter().zip(&mut wanted) {
-            let (job, _) = job(cell, 14.0, 1.5, r == 0);
+            let (job, _) = job(cell, Look::cell(r == 0));
             let width = ui.painter().layout_job(job).size().x + 1.0;
             *wanted = wanted.max(width.ceil() + CELL.x * 2.0);
         }
@@ -212,10 +245,10 @@ fn table(ui: &mut Ui, table: &Table) {
     let widths = shared(&wanted, ui.available_width());
     ScrollArea::horizontal()
         .auto_shrink([true, true])
-        .show(ui, |ui| rows(ui, table, &widths));
+        .show(ui, |ui| rows(ui, cx, table, &widths));
 }
 
-fn rows(ui: &mut Ui, table: &Table, widths: &[f32]) {
+fn rows(ui: &mut Ui, cx: &mut ViewContext<'_>, table: &Table, widths: &[f32]) {
     ui.spacing_mut().item_spacing = Vec2::ZERO;
     let total: f32 = widths.iter().sum();
     let start = ui.cursor().min;
@@ -243,7 +276,7 @@ fn rows(ui: &mut Ui, table: &Table, widths: &[f32]) {
                 .layout(Layout::top_down(align));
             let mut inside = ui.new_child(builder);
             inside.add_space(CELL.y);
-            written(&mut inside, cell, 14.0, 1.5, r == 0);
+            written(&mut inside, cx, cell, Look::cell(r == 0));
             bottom = bottom.max(inside.min_rect().bottom() + CELL.y);
         }
         ui.allocate_rect(

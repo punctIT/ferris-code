@@ -4,12 +4,13 @@ use eframe::egui::{Color32, Frame, Galley, Id, Margin, Painter, Rect, Stroke, Ui
 
 use common::{FileView, ToolCall, ToolKind, ToolOutput, ToolStatus};
 
-use crate::state::{Action, ToolKey};
+use crate::state::{Action, PlanId, ToolKey};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::conversation::answer_text::answer_text;
+use crate::views::conversation::page_card::page_card;
 use crate::views::conversation::plan_card::plan_card;
 use crate::views::output::{diff_box, terminal_box, text_box};
 
@@ -17,8 +18,16 @@ const SHORT_DIFF: usize = 14;
 const INSET: i8 = 26;
 
 pub(super) fn tool_call(ui: &mut Ui, cx: &mut ViewContext<'_>, key: ToolKey, call: &ToolCall) {
-    if let (ToolKind::Plan, ToolOutput::Markdown(plan)) = (call.kind, &call.output) {
-        ui.push_id(key, |ui| plan_card(ui, cx, call, plan));
+    if call.kind == ToolKind::Plan {
+        let id = PlanId {
+            message: key.message,
+            block: key.block,
+        };
+        plan_card(ui, cx, id, call);
+        return;
+    }
+    if call.kind == ToolKind::Show {
+        page_card(ui, cx, call);
         return;
     }
     let (has_body, default_open) = match &call.output {

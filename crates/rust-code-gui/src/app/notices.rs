@@ -76,7 +76,8 @@ impl RustCodeApp {
         !self.hidden
             && ctx.input(|i| {
                 let window = i.viewport();
-                window.minimized != Some(true) && window.focused.unwrap_or(i.focused)
+                let has_focus = window.focused.unwrap_or(i.focused);
+                window.minimized != Some(true) && (has_focus || self.browsing.has_focus())
             })
     }
 }

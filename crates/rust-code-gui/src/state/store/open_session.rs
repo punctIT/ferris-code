@@ -1,9 +1,18 @@
 use std::collections::HashMap;
 
 use common::{
-    Activity, Ask, Block, Message, MessageId, Process, ProcessId, Role, ServerEvent,
-    SessionDetails, SessionId, SessionSummary, Subagent, WaitingId, WaitingMessage,
+    Activity, Ask, AskAbout, Block, Message, MessageId, Process, ProcessId, Role, ServerEvent,
+    SessionDetails, SessionId, SessionSummary, Subagent, ToolCall, ToolKind, ToolOutput,
+    ToolStatus, WaitingId, WaitingMessage,
 };
+
+use crate::state::PlanId;
+
+pub struct Plan<'a> {
+    pub id: PlanId,
+    pub call: &'a ToolCall,
+    pub text: &'a str,
+}
 
 pub struct OpenSession {
     pub summary: SessionSummary,
@@ -72,6 +81,34 @@ impl OpenSession {
 
     pub fn agent(&self, id: SessionId) -> Option<&Subagent> {
         self.agents().into_iter().find(|agent| agent.session == id)
+    }
+
+    pub fn plans(&self) -> Vec<Plan<'_>> {
+        let mut plans = Vec::new();
+        for message in self.messages.iter().rev() {
+            for (block, content) in message.blocks.iter().enumerate().rev() {
+                if let Block::Tool(call) = content
+                    && call.kind == ToolKind::Plan
+                    && let ToolOutput::Markdown(text) = &call.output
+                {
+                    let message = message.id;
+                    let id = PlanId { message, block };
+                    plans.push(Plan { id, call, text });
+                }
+            }
+        }
+        plans
+    }
+
+    pub fn plan(&self, id: PlanId) -> Option<Plan<'_>> {
+        self.plans().into_iter().find(|plan| plan.id == id)
+    }
+
+    pub(super) fn plan_to_approve(&self) -> Option<PlanId> {
+        let asked = self.asks.iter().any(|ask| ask.about == AskAbout::Plan);
+        let mut plans = self.plans().into_iter().filter(|_| asked);
+        let waiting = plans.find(|plan| plan.call.status == ToolStatus::Waiting);
+        waiting.map(|plan| plan.id)
     }
 
     pub fn seconds_to_wait(&self, now: f64) -> Option<u32> {

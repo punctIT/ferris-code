@@ -7,8 +7,8 @@ try on a system nobody has tried yet. You don't have to ask before a small fix. 
 ## Where to begin
 
 - **Try it on Linux or macOS.** It is developed on Windows, and the other two have not been tested yet.
-- **Pick something that isn't there yet**: searching the web, signing in to MCP servers with a browser, keeping commands inside
-  the project, the terminal app, another provider.
+- **Pick something that isn't there yet**: searching the web, signing in to MCP servers with a browser, web pages in the panel on
+  Linux and macOS, keeping commands inside the project, the terminal app, another provider.
 - **Fix what bothers you.** If you noticed it, somebody else did too.
 
 [Architecture](docs/architecture.md) explains how the parts work together, and [How to…](docs/development.md#how-to) shows where to

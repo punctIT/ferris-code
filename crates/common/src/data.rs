@@ -13,3 +13,12 @@ pub fn folder() -> Option<PathBuf> {
     };
     Some(base?.join("rust-code"))
 }
+
+pub fn local_folder() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let local = std::env::var_os("LOCALAPPDATA")?;
+        Some(PathBuf::from(local).join("rust-code"))
+    } else {
+        folder()
+    }
+}

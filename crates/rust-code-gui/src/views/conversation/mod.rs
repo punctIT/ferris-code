@@ -3,7 +3,9 @@ mod answer_text;
 mod busy_words;
 mod changed_files;
 mod message;
+mod page_card;
 mod plan_card;
+mod reference;
 mod task_list;
 mod tool_call;
 
@@ -27,6 +29,8 @@ use crate::ui::widgets::{self, IconButton, Shimmer};
 use crate::views::conversation::busy_words::{THINKING, busy_words};
 use crate::views::conversation::changed_files::changed_files;
 use crate::views::{ViewContext, composer, requests};
+
+pub(super) use answer_text::answer_text;
 
 pub const COLUMN: f32 = 760.0;
 

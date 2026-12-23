@@ -13,6 +13,7 @@ mod read_web_page;
 mod role;
 mod run_command;
 mod search;
+mod show_page;
 mod spawn_agent;
 mod update_tasks;
 mod use_mcp_tool;
@@ -49,6 +50,7 @@ pub use propose_plan::{NAME as PROPOSE_PLAN, title as plan_title};
 pub use read_web_page::ReadWebPage;
 pub use role::Role;
 pub use run_command::{RunCommand, in_one_line};
+pub use show_page::ShowPage;
 pub use spawn_agent::{Errand, NAME as SPAWN_AGENT, SpawnAgent};
 pub use use_skill::UseSkill;
 
@@ -153,7 +155,7 @@ impl Toolbox {
             read_web_page::spec(),
         ];
         if talks {
-            specs.extend([update_tasks::spec(), ask_user::spec()]);
+            specs.extend([show_page::spec(), update_tasks::spec(), ask_user::spec()]);
         }
         if only_plans && talks {
             specs.push(propose_plan::spec());
@@ -215,6 +217,7 @@ impl Toolbox {
 pub enum Action {
     Look(Look),
     OpenPage(ReadWebPage),
+    ShowPage(ShowPage),
     Change(Change),
     Run(RunCommand),
     Check(CheckCommand),
@@ -240,6 +243,7 @@ impl Action {
             search::NAME => Ok(Self::Look(Look::Search(input(call)?))),
             read_file::NAME => Ok(Self::Look(Look::Read(input(call)?))),
             read_web_page::NAME => input(call).map(Self::OpenPage),
+            show_page::NAME => input(call).map(Self::ShowPage),
             edit_file::NAME => Ok(Self::Change(Change::Edit(input(call)?))),
             write_file::NAME => Ok(Self::Change(Change::Write(input(call)?))),
             run_command::NAME => input::<RunCommand>(call)?.checked().map(Self::Run),

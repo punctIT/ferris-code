@@ -2,7 +2,9 @@ mod agent;
 mod agents;
 mod changes;
 mod file;
+mod plan;
 mod process;
+mod site;
 mod tabs;
 
 use eframe::egui::{Align2, Color32, Rect, Sense, Ui, Vec2, pos2, vec2};
@@ -17,8 +19,12 @@ use crate::views::preview::agent::agent;
 use crate::views::preview::agents::agents;
 use crate::views::preview::changes::changes;
 use crate::views::preview::file::file;
+use crate::views::preview::plan::plan;
 use crate::views::preview::process::process;
+use crate::views::preview::site::site;
 use crate::views::preview::tabs::tabs;
+
+pub use crate::views::preview::site::{ROUNDING as SITE_ROUNDING, view_id as site_view};
 
 pub(super) const ROW: f32 = 20.0;
 const HEADER: f32 = 44.0;
@@ -33,12 +39,14 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     match &tab.kind {
         PreviewKind::Changes => changes(ui, cx, open),
         PreviewKind::File(path) => file(ui, cx, open, path),
+        PreviewKind::Plan(id) => plan(ui, cx, open, *id),
         PreviewKind::Process(id) => match open.process(*id) {
             Some(p) => process(ui, cx, open, p),
             None => note(ui, "This command is no longer listed."),
         },
         PreviewKind::Agent(id) => agent(ui, cx, open, *id),
         PreviewKind::Agents => agents(ui, cx, open),
+        PreviewKind::Site => site(ui, cx, open),
     }
 }
 

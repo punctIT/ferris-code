@@ -75,7 +75,8 @@ act to `Act`, `length`, `at` and `for_state` in `acts/mod.rs`. Each state has ex
 `mascot/model/props/catalog.rs` (or `festive.rs`, for the announcements), and connect it in `props/mod.rs`.
 
 **Support another system.** Write a file next to `platform/windows.rs` with the same functions, and
-select it in `platform/mod.rs`.
+select it in `platform/mod.rs`. The web page in the panel is apart: write a `Browser` like the one in `platform/web/edge/` and select it in
+`platform/web/mod.rs`.
 
 ## Conventions
 
