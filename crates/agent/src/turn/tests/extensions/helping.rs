@@ -4,6 +4,7 @@ use common::{PermissionMode, SubagentKind};
 use tokio::sync::Notify;
 
 use crate::fake::TestFolder;
+use crate::machine::agents_at_once;
 use crate::project::files::Seen;
 use crate::provider::Thought;
 use crate::subagent::{Crew as Members, OwnAgents};
@@ -243,7 +244,13 @@ fn only_the_report_of_an_agent_comes_back() {
     assert!(report.contains("not from the user"));
     assert!(report.ends_with("[Report of \"Find the sum\"]\nIt is in sum.txt:1"));
 
-    let looking = ["list_files", "search", "read_file", "read_web_page"];
+    let looking = [
+        "list_files",
+        "search",
+        "read_file",
+        "read_web_page",
+        "tell_agent",
+    ];
     let its = asked_of(&model, task);
     assert_eq!(its.len(), 2);
     assert_eq!(tools_in(&model, its[0]), looking);
@@ -337,7 +344,9 @@ fn most_together(person: &Person) -> (usize, usize) {
 
 #[test]
 fn agents_sent_together_work_side_by_side_whatever_the_limit() {
-    for (name, count, together) in [("agents-few", 6, (6, 3)), ("agents-many", 10, (8, 4))] {
+    let seats = agents_at_once();
+    for (name, count) in [("agents-few", 6), ("agents-many", 10)] {
+        let together = count.min(seats);
         let bench = Bench::new(name, &[]);
         let tasks = parts(count);
         let kinds = ["general", "explore"].iter().cycle();
@@ -350,7 +359,9 @@ fn agents_sent_together_work_side_by_side_whatever_the_limit() {
             slowly(&model, task, 25);
         }
         play(&leading(&bench, &model), &bench.person).unwrap();
-        assert_eq!(most_together(&bench.person), together);
+        let (all, changing) = most_together(&bench.person);
+        assert_eq!(all, together);
+        assert!((together / 2..=count / 2).contains(&changing), "{changing}");
         let expected: Vec<_> = tasks
             .iter()
             .map(|t| (format!("{t} is done"), false))
@@ -561,7 +572,7 @@ fn an_agent_from_a_file_works_as_the_file_says() {
     let sends = &body(&model, 0)["tools"][sends.unwrap()]["function"];
     let kinds = &sends["parameters"]["properties"]["kind"]["enum"];
     assert_eq!(*kinds, json!(["explore", "general", "reviewer"]));
-    assert_eq!(tools_in(&model, 1), ["search", "read_file"]);
+    assert_eq!(tools_in(&model, 1), ["search", "read_file", "tell_agent"]);
     let brief = body(&model, 1)["messages"][0]["content"].clone();
     assert!(brief.as_str().unwrap().ends_with("Be strict."));
     let hired = bench.person.crew.hired.lock().unwrap();

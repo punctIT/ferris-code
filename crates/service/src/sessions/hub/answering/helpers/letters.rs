@@ -1,10 +1,55 @@
-use common::{Correspondent, Letter, ServerEvent, SessionId};
+use common::{Correspondent, HowToAnswer, Letter, ServerEvent, SessionId};
 
+use crate::server::ClientId;
 use crate::sessions::archive::Record;
 use crate::sessions::hub::Hub;
+use crate::sessions::hub::answering::Asked;
 use crate::sessions::hub::publishing::To;
 
 impl Hub {
+    pub(in crate::sessions::hub) fn tell_team(
+        &mut self,
+        app: ClientId,
+        lead: SessionId,
+        to: Option<SessionId>,
+        text: &str,
+        how: &HowToAnswer,
+    ) {
+        let asked = Asked::new(text);
+        if asked.is_empty() || self.is_helper(lead) || !self.load(app, lead) {
+            return;
+        }
+        let mut readers = self.helpers_of(lead);
+        readers.retain(|helper| match to {
+            Some(to) => *helper == to,
+            None => self.session(*helper).is_some_and(|s| s.run.is_some()),
+        });
+        let to = match (to, &readers[..]) {
+            (_, []) => Correspondent::Main,
+            (Some(helper), _) => Correspondent::Agent(self.title_of(helper)),
+            (None, _) => Correspondent::Everyone,
+        };
+        let letter = Letter {
+            from: Correspondent::User,
+            to,
+            text: asked.text.clone(),
+        };
+        self.letter_written(lead, letter);
+        if readers.is_empty() {
+            self.prompt(app, lead, asked, how);
+            return;
+        }
+        for helper in readers {
+            self.wait_in_line(helper, Asked::new(text), how, true);
+            self.call_helper(helper);
+        }
+    }
+
+    fn title_of(&self, helper: SessionId) -> String {
+        let title = self.session(helper).map(|s| s.summary.title.clone());
+        title.unwrap_or_default()
+    }
+
     pub(in crate::sessions::hub::answering) fn letter_written(
         &mut self,
         by: SessionId,
@@ -31,12 +76,12 @@ impl Hub {
         if !self.is_helper(helper) {
             return;
         }
-        let to = self.session(helper).map(|s| s.summary.title.clone());
+        let to = self.title_of(helper);
         self.letter_written(
             helper,
             Letter {
                 from: Correspondent::User,
-                to: Correspondent::Agent(to.unwrap_or_default()),
+                to: Correspondent::Agent(to),
                 text: text.to_owned(),
             },
         );

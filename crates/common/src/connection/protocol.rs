@@ -5,8 +5,8 @@ use crate::{
     FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft, McpServer, McpSignIn,
     Message, MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts,
     ProviderDraft, ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine,
-    SearchInfo, SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary, WaitingId,
-    WaitingMessage, Workspace, WorkspaceInfo,
+    SearchInfo, SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary, TeamChange,
+    TeamSoFar, WaitingId, WaitingMessage, Workspace, WorkspaceInfo,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -30,6 +30,12 @@ pub enum ClientRequest {
         session: SessionId,
         text: String,
         pictures: Vec<String>,
+        how: HowToAnswer,
+    },
+    TellTeam {
+        session: SessionId,
+        to: Option<SessionId>,
+        text: String,
         how: HowToAnswer,
     },
     SendWaiting {
@@ -168,7 +174,7 @@ pub enum ServerEvent {
         summary: SessionSummary,
         messages: Vec<Message>,
         details: SessionDetails,
-        letters: Vec<Letter>,
+        team: Box<TeamSoFar>,
         asks: Vec<Ask>,
         waiting: Vec<WaitingMessage>,
         busy: BusyFor,
@@ -208,6 +214,10 @@ pub enum ServerEvent {
     LetterWritten {
         session: SessionId,
         letter: Letter,
+    },
+    TeamTasksChanged {
+        session: SessionId,
+        change: TeamChange,
     },
     AskOpened {
         session: SessionId,

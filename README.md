@@ -21,7 +21,8 @@ It is **open source** under the [MIT license](LICENSE), [everybody can help](CON
 - **Asks first**: you see every change, command and web page before you agree, and you can undo what it wrote. Its
   commands can't write outside the project. Or turn on [full auto](docs/using/using-the-agent.md#full-auto), and it works to the end without a question.
 - **Plans**: in plan mode it looks around and shows you a plan before anything changes.
-- **Works as a team**: it sends helper agents, the built-in ones or your own, each with the model you want, all at work at the same time.
+- **Works as a team**: it sends helper agents, the built-in ones or your own, each with the model you want, up to 64 at work at the same time.
+  They take the next task from a [shared list](docs/using/extending/agents.md#a-shared-list-of-tasks) by themselves.
   They [write to each other](docs/using/extending/agents.md#they-work-as-a-team) when one finds what another has to know, and you can talk to each of them.
 - **Listens while it works**: tell it more at any moment and it goes on with both, or ask on the side with
   [`/btw`](docs/using/using-the-agent.md#asking-on-the-side), in a small chat that knows the work and leaves it alone.

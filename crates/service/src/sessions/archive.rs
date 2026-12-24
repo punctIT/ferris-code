@@ -7,7 +7,7 @@ use agent::pictures::Album;
 use agent::provider::ChatMessage;
 use common::{
     Block, Choice, Letter, Message, MessageId, SessionId, SessionKind, SpentOn, SubagentState,
-    Workspace, data,
+    TeamChange, TeamTask, Workspace, data,
 };
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +61,7 @@ pub enum Record {
     Context(f32),
     Spent(Vec<SpentOn>),
     Letter(Letter),
+    TeamTasks(TeamChange),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -69,6 +70,7 @@ pub struct Talk {
     pub context_used: f32,
     pub spent: Vec<SpentOn>,
     pub letters: Vec<Letter>,
+    pub team_tasks: Vec<TeamTask>,
 }
 
 impl Talk {
@@ -86,6 +88,7 @@ impl Talk {
             Record::Context(used) => self.context_used = used,
             Record::Spent(spent) => self.spent = spent,
             Record::Letter(letter) => self.keep(letter),
+            Record::TeamTasks(change) => change.apply(&mut self.team_tasks),
         }
     }
 
@@ -108,8 +111,11 @@ impl Talk {
             agent.doing = None;
             any = true;
         }
+        for task in &mut self.team_tasks {
+            any |= task.put_down();
+        }
         if let Some((_, history)) = self.messages.last_mut().filter(|_| any) {
-            history.push(ChatMessage::report(wording::AGENTS_STOPPED));
+            history.push(wording::agents_stopped(&self.team_tasks));
         }
     }
 }

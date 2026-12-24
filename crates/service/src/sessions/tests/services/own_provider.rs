@@ -83,3 +83,36 @@ fn you_can_talk_with_a_provider_of_your_own() {
     app.until_offered("own-studio/big", false);
     app.quit();
 }
+
+#[test]
+fn a_local_model_loaded_with_more_room_is_noticed_at_once() {
+    let folder = TestFolder::new("own-provider-window");
+    let keys = MemoryKeys::default();
+    let model = FakeModel::start(vec![Reply::answer(&["Hello"]), Reply::answer(&["Again"])]);
+    let loaded_with = |tokens: u32| {
+        let list = format!(r#"{{"data":[{{"id":"small","context_length":{tokens}}}]}}"#);
+        model.set_models(Reply::status(200, &list));
+    };
+    let known = || std::fs::read_to_string(folder.path().join("providers.toml")).unwrap();
+    loaded_with(4096);
+    let app = App::start(folder.path().into(), &keys);
+    let draft = ProviderDraft {
+        api_key: None,
+        ..draft("Studio", &model.address())
+    };
+    app.save_own(draft).unwrap();
+    app.until_offered("own-studio/small", true);
+    let session = app.new_session();
+    app.say_to(session, "own-studio/small", "Hi");
+    app.wait_until(Activity::Done);
+    assert!(known().contains("4096"));
+    let before = app.details(session).context_used;
+
+    loaded_with(13_568);
+    app.say_to(session, "own-studio/small", "Hi again");
+    app.wait_until(Activity::Done);
+    let known = known();
+    assert!(known.contains("13568") && !known.contains("4096"));
+    assert!(app.details(session).context_used < before / 2.0);
+    app.quit();
+}

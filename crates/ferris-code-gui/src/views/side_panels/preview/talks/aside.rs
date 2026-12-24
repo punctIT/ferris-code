@@ -60,6 +60,7 @@ fn input(id: SessionId, talk: Option<&OpenSession>) -> Input {
             true => "Answer the main question first…",
             false => "Ask something on the side…",
         },
+        sends: Action::SendInSide(id),
         can_stop: talk.is_some_and(OpenSession::is_busy),
         is_shown: talk.is_some(),
         takes_focus: talk.is_some_and(|talk| talk.messages.is_empty()),

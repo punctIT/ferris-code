@@ -12,7 +12,7 @@ use crate::provider::Call;
 use crate::tools::action::report::Report;
 use crate::tools::action::scene::Scene;
 use crate::tools::commands::check_command::CheckCommand;
-use crate::tools::commands::run_command::RunCommand;
+use crate::tools::commands::run_command::{RunCommand, in_one_line};
 use crate::tools::commands::{check_command, run_command};
 use crate::tools::extensions::find_mcp_tools::FindMcpTools;
 use crate::tools::extensions::tell_agent::TellAgent;
@@ -132,6 +132,41 @@ impl Look {
 
 pub fn may_repeat(call: &Call) -> bool {
     call.name == check_command::NAME
+}
+
+pub fn changed_file(call: &Call) -> Option<String> {
+    let changes = [edit_file::NAME, write_file::NAME].contains(&call.name.as_str());
+    changes.then(|| path_in(call)).flatten()
+}
+
+pub fn read_again(earlier: &Call, later: &Call) -> bool {
+    let both_read = [earlier, later].iter().all(|c| c.name == read_file::NAME);
+    let (Some(earlier), Some(later)) = (earlier.input(), later.input()) else {
+        return false;
+    };
+    let is_whole = later.as_object().is_some_and(|input| input.len() == 1);
+    both_read && earlier["path"] == later["path"] && (is_whole || earlier == later)
+}
+
+fn path_in(call: &Call) -> Option<String> {
+    Some(call.input()?["path"].as_str()?.to_owned())
+}
+
+pub fn checks(call: &Call) -> Option<String> {
+    let command = (call.name == run_command::NAME).then(|| call.input())??;
+    Some(in_one_line(command["command"].as_str()?))
+}
+
+pub fn touches(call: &Call, paths: &[String]) -> bool {
+    let looks = [read_file::NAME, search::NAME, check_command::NAME].contains(&&*call.name);
+    let named = path_in(call).is_some_and(|path| paths.contains(&path));
+    gives_a_page(call) || call.name == check_command::NAME || (looks && named)
+}
+
+pub fn steps_in(call: &Call) -> Option<String> {
+    let steps = (call.name == update_tasks::NAME).then(|| input(call));
+    let steps = update_tasks::read(steps?.ok()?).ok()?;
+    Some(update_tasks::in_words(&steps))
 }
 
 pub fn gives_a_page(call: &Call) -> bool {

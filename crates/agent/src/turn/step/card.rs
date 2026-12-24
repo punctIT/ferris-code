@@ -95,10 +95,14 @@ impl<'a, H: Host> Card<'a, H> {
     fn denied(&mut self, why: Option<String>) -> Done {
         let why = why.map(|why| why.trim().to_owned());
         self.show(ToolStatus::Denied);
-        Done::badly(match why.filter(|why| !why.is_empty()) {
+        let done = Done::badly(match why.filter(|why| !why.is_empty()) {
             Some(why) => format!("The user didn't allow this and said: {why}"),
             None => "The user didn't allow this. Don't try to get it another way.".into(),
-        })
+        });
+        Done {
+            refused: true,
+            ..done
+        }
     }
 
     pub fn finish(mut self, report: Report) -> Done {
@@ -113,6 +117,7 @@ impl<'a, H: Host> Card<'a, H> {
             content: report.content,
             failed: report.failed,
             understood: true,
+            refused: false,
             pictures: report.pictures,
         }
     }

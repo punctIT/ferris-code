@@ -1,4 +1,5 @@
 pub mod context;
+mod machine;
 pub mod mcp;
 pub mod permission;
 pub mod pictures;

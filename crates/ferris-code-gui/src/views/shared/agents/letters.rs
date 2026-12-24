@@ -78,7 +78,7 @@ fn session_of(cx: &ViewContext<'_>, who: &Correspondent) -> Option<SessionId> {
     agents.find(|a| a.title == *name).map(|a| a.session)
 }
 
-fn shown(who: &Correspondent) -> String {
+pub(in crate::views) fn shown(who: &Correspondent) -> String {
     let name = who.name();
     let first = name.chars().next().map(char::to_uppercase);
     let rest = name.chars().skip(1);

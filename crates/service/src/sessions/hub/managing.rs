@@ -73,7 +73,7 @@ impl Hub {
                 summary: session.summary.clone(),
                 messages: session.messages(),
                 details: session.details(self.providers.connected()),
-                letters: session.letters().to_vec(),
+                team: session.team().into(),
                 asks: self.asks_of(id),
                 waiting: session.waiting(),
                 busy: session.busy_for(),

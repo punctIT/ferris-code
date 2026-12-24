@@ -14,6 +14,12 @@ const MODEL_OF_THE_CONVERSATION: &str = "inherit";
 const PLAN: &str = "plan";
 const ABOUT_THE_FOLDER: &str = "readme";
 
+pub fn describes_an_agent(file: &Path) -> bool {
+    let folder = file.parent().unwrap_or(file);
+    let is_page = file.extension().is_some_and(|end| end == "md");
+    is_page && FOLDERS.iter().any(|known| folder.ends_with(known))
+}
+
 pub fn on(shelf: Shelf<'_>) -> Vec<OwnAgent> {
     let paths = FOLDERS.map(|folder| shelf.pages(folder, DEEPEST, MOST));
     let pages = paths.iter().flatten().filter_map(|path| shelf.read(path));

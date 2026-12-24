@@ -65,7 +65,7 @@ impl FerrisCodeApp {
         }
         home::install(cc);
         let ctx = cc.egui_ctx.clone();
-        let wake = move || ctx.request_repaint_of(ViewportId::ROOT);
+        let wake = move |within| ctx.request_repaint_after_for(within, ViewportId::ROOT);
         let connection = Connection::open(
             pipe::service(),
             ServiceProcess::of_this_app(),

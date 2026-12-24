@@ -5,6 +5,7 @@ mod message;
 mod transport;
 
 use std::borrow::Cow;
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Effort, Limit, Sight, Thinking};
@@ -22,6 +23,7 @@ pub(crate) use message::without_calls;
 pub use message::{Call, ChatMessage, Original};
 pub(crate) use transport::endpoint::is_safe;
 pub use transport::endpoint::{Api, Endpoint, Key, is_near};
+use transport::line::{Line, Lines};
 
 const CONNECT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(300);
@@ -151,6 +153,7 @@ pub struct Answer {
 #[derive(Clone)]
 pub struct Provider {
     http: Client,
+    lines: Lines,
 }
 
 impl Provider {
@@ -161,7 +164,14 @@ impl Provider {
             .read_timeout(SILENCE)
             .redirect(Policy::none())
             .build()?;
-        Ok(Self { http })
+        Ok(Self {
+            http,
+            lines: Lines::default(),
+        })
+    }
+
+    pub(crate) fn line(&self, endpoint: &Endpoint, model: &str) -> Arc<Line> {
+        self.lines.to(endpoint.address(), model)
     }
 
     pub(crate) fn http(&self) -> &Client {

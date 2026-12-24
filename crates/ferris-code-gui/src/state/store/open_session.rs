@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use common::{
-    Activity, Ask, AskAbout, Block, BusyFor, Letter, Message, MessageId, Process, ProcessId, Role,
-    ServerEvent, SessionDetails, SessionId, SessionSummary, Subagent, ToolCall, ToolKind,
-    ToolOutput, ToolStatus, WaitingId, WaitingMessage,
+    Activity, Ask, AskAbout, Block, BusyFor, Message, MessageId, Process, ProcessId, Role,
+    ServerEvent, SessionDetails, SessionId, SessionSummary, Subagent, TeamSoFar, ToolCall,
+    ToolKind, ToolOutput, ToolStatus, WaitingId, WaitingMessage,
 };
 
 use crate::state::PlanId;
@@ -20,7 +20,7 @@ pub struct OpenSession {
     pub details: SessionDetails,
     pub asks: Vec<Ask>,
     pub waiting: Vec<WaitingMessage>,
-    pub letters: Vec<Letter>,
+    pub team: Box<TeamSoFar>,
     pub busy_since: Option<f64>,
     pub activity_since: f64,
     process_seen: HashMap<ProcessId, f64>,
@@ -45,7 +45,7 @@ impl OpenSession {
             details,
             asks,
             waiting: Vec::new(),
-            letters: Vec::new(),
+            team: Box::default(),
             activity_since: now - f64::from(busy.in_this_activity),
             process_seen: HashMap::new(),
         };
@@ -216,7 +216,8 @@ impl OpenSession {
             ServerEvent::AskOpened { ask, .. } => self.asks.push(ask),
             ServerEvent::AskClosed { ask, .. } => self.asks.retain(|known| known.id != ask),
             ServerEvent::WaitingChanged { waiting, .. } => self.waiting = waiting,
-            ServerEvent::LetterWritten { letter, .. } => self.letters.push(letter),
+            ServerEvent::LetterWritten { letter, .. } => self.team.letters.push(letter),
+            ServerEvent::TeamTasksChanged { change, .. } => change.apply(&mut self.team.tasks),
             ServerEvent::ProcessUpdated { process, .. } => {
                 self.process_seen.insert(process.id, now);
                 let list = &mut self.details.processes;

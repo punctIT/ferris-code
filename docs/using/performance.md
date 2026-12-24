@@ -47,6 +47,19 @@ The share of the graphics card, measured on 24 December 2026 in a test build, on
 for each row. An empty place was not measured. The card slows itself down when it has little to do, and then the same work is a larger share: that is why a row without Ferris can be higher
 than the one with him.
 
+## 64 agents at once
+
+160 small tasks on a [shared list](extending/agents.md#a-shared-list-of-tasks), done by 64 agents in 36 seconds:
+
+| Part of the app             | More memory than with nothing to do | Of one logical processor |
+| --------------------------- | ----------------------------------: | -----------------------: |
+| The service, with 64 agents |                               10 MB |                      24% |
+| The window                  |                               16 MB |                      22% |
+| The window, with `/team`    |                               18 MB |                      29% |
+
+Measured on 24 December 2026 in a test build, with a pretend model that writes four words a second for each agent, so it says what the app costs and not how fast a real model
+is. The commands that agents run, such as a build, use much more than the agents: only as many run at once as there are cores.
+
 ## Long conversations
 
 A long conversation costs little more than a short one, because messages far from the screen are not drawn. This is how much of one logical processor

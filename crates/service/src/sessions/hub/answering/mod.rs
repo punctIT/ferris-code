@@ -54,7 +54,7 @@ impl Hub {
         self.now_answers(app, id, how);
         let others_wait = self.session(id).is_some_and(|s| !s.waiting.is_empty());
         if self.is_running(id) || others_wait {
-            self.wait_in_line(id, asked, how);
+            self.wait_in_line(id, asked, how, false);
         } else {
             self.answer(id, asked, how);
         }
@@ -208,6 +208,7 @@ impl Hub {
             },
             is_aside,
             former: self.names_of_helpers(session.summary.parent.unwrap_or(id)),
+            team_tasks: session.team_tasks().to_vec(),
             servers,
             engine: self.search.engine(),
             models: folder
@@ -267,6 +268,20 @@ impl Hub {
             settled: begun.settled,
             task: Some(self.runtime.spawn(work).abort_handle()),
             ..run
+        }
+    }
+
+    pub(super) fn window_seen(&mut self, id: SessionId, tokens: u32) {
+        let run = self.session(id).and_then(|s| s.run.as_ref());
+        let Some(run) = run else {
+            return;
+        };
+        let (kind, model, how) = (run.provider, run.model.clone(), run.how.clone());
+        self.providers.learn_window(kind, &model, tokens);
+        let chosen = self.providers.choose(&how.choice.model, &how.choice);
+        let run = self.session_mut(id).and_then(|s| s.run.as_mut());
+        if let (Some(chosen), Some(run)) = (chosen, run) {
+            run.most_tokens = chosen.model.budget.most;
         }
     }
 

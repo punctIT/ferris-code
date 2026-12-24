@@ -95,6 +95,7 @@ impl<H: Host> Desk<'_, H> {
             let why = "Too many commands are running in the background. Stop one first.";
             return card.finish(Report::failed(why));
         }
+        let _seat = kit.commands.seat().await;
         card.show(ToolStatus::Running);
         let folder = plain(self.tools.boundary.root());
         if locked && !lock_is_ready(&folder) {

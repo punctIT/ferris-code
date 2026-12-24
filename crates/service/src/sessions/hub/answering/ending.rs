@@ -25,6 +25,7 @@ impl Hub {
         };
         let (kind, most, job) = (run.provider, run.most_tokens.max(1), run.job);
         let (began, helper) = (run.began, self.is_helper(id));
+        self.put_down_tasks(id);
         let said = |mut notice: Notice| {
             if job == Job::Summarize || helper {
                 notice.remedy = None;
@@ -111,8 +112,10 @@ impl Hub {
         if let Some(run) = self.session_mut(id).and_then(|s| s.run.take()) {
             let began = run.began;
             self.close_answer(id, run, None);
+            self.put_down_tasks(id);
             if !helpers.is_empty() {
-                self.remember(id, ChatMessage::report(wording::AGENTS_STOPPED));
+                let tasks = self.session(id).map_or(&[][..], |s| s.team_tasks());
+                self.remember(id, wording::agents_stopped(tasks));
             }
             self.helper_ended(id, began, SubagentState::Stopped);
             self.set_activity(id, Activity::Idle);

@@ -18,7 +18,9 @@ use crate::subagent::{Crew, Mailbox};
 use crate::tools::action::{Action, input, no_tool};
 use crate::tools::commands::{check_command, run_command};
 use crate::tools::extensions::use_mcp_tool::UseMcpTool;
-use crate::tools::extensions::{find_mcp_tools, spawn_agent, tell_agent, use_mcp_tool, use_skill};
+use crate::tools::extensions::{
+    find_mcp_tools, share_tasks, spawn_agent, tell_agent, use_mcp_tool, use_skill,
+};
 use crate::tools::files::changing::{edit_file, write_file};
 use crate::tools::files::looking::{list_files, read_file, search};
 use crate::tools::toolbox::allowed::Allowed;
@@ -56,7 +58,7 @@ impl Toolbox {
             turn: Arc::new(AtomicU64::new(turn)),
             servers: Arc::default(),
             role: Role::Alone,
-            mail: Mailbox::of_main(&[]),
+            mail: Mailbox::of_main(&[], Vec::new()),
             budget: Budget::new(None, None),
             only_looks: false,
         }
@@ -78,7 +80,7 @@ impl Toolbox {
     }
 
     pub fn leading(mut self, crew: Crew) -> Self {
-        self.mail = Mailbox::of_main(crew.former());
+        self.mail = Mailbox::of_main(crew.former(), crew.tasks().to_vec());
         self.role = Role::Lead(Arc::new(crew));
         self
     }
@@ -122,7 +124,8 @@ impl Toolbox {
     }
 
     fn tells(&self) -> bool {
-        let always = self.crew().is_some() && !self.budget.is_tight();
+        let leads = self.crew().is_some();
+        let always = leads && !self.budget.is_tight();
         always || self.mail.may_write()
     }
 
@@ -199,7 +202,11 @@ impl Toolbox {
             specs.push(use_skill::spec());
         }
         if let Some(crew) = self.crew() {
-            specs.push(spawn_agent::spec(&crew.names(only_plans), crew.models()));
+            let kinds = crew.names(only_plans);
+            specs.push(spawn_agent::spec(&kinds, crew.models(), only_plans));
+            if !only_plans && (!is_tight || self.mail.expects_a_team()) {
+                specs.push(share_tasks::spec(&kinds));
+            }
         }
         specs.retain(|spec| self.role.may_use(&spec.name));
         if self.tells() {

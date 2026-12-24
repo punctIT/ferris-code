@@ -9,6 +9,8 @@ use crate::views::ViewContext;
 use crate::views::session::conversation::cards::reference::{Reference, between, card, state};
 use crate::views::shared::agents::{about, words};
 
+const MOST: usize = 6;
+
 pub(in crate::views::session::conversation) fn agent_cards(
     ui: &mut Ui,
     cx: &mut ViewContext<'_>,
@@ -18,14 +20,38 @@ pub(in crate::views::session::conversation) fn agent_cards(
         Block::Agent(agent) => Some(agent),
         _ => None,
     });
+    let agents: Vec<&Subagent> = agents.collect();
+    let shown = match agents.len() {
+        all @ ..=MOST => all,
+        _ => MOST - 1,
+    };
     card(ui, |ui| {
-        for (i, agent) in agents.enumerate() {
+        for (i, agent) in agents[..shown].iter().enumerate() {
             if i > 0 {
                 between(ui);
             }
             row(ui, cx, agent);
         }
+        if shown < agents.len() {
+            between(ui);
+            the_rest(ui, cx, &agents[shown..]);
+        }
     });
+}
+
+fn the_rest(ui: &mut Ui, cx: &mut ViewContext<'_>, agents: &[&Subagent]) {
+    let over = agents.iter().filter(|agent| agent.state.is_over()).count();
+    let at_work = agents.len() - over;
+    let title = format!("{} more agents", agents.len());
+    let row = Reference {
+        icon: None,
+        title: &title,
+        about: &format!("{at_work} at work · {over} finished"),
+        label: title.clone(),
+    };
+    if row.show(ui, |_, end| end.x) {
+        cx.act(Action::OpenPreview(PreviewKind::Agents));
+    }
 }
 
 fn row(ui: &mut Ui, cx: &mut ViewContext<'_>, agent: &Subagent) {

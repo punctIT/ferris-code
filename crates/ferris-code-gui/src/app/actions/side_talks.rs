@@ -17,20 +17,40 @@ impl FerrisCodeApp {
             return;
         };
         let is_new = talk.summary.aside && talk.messages.is_empty();
-        let Some(draft) = self.state.preview.drafts.get_mut(&to) else {
+        let Some(text) = self.written_in_side(to) else {
             return;
         };
-        let text = draft.text.trim().to_owned();
-        if text.is_empty() {
-            return;
-        }
-        draft.text.clear();
         if is_new {
             let title = title_from(&text);
             self.request(ClientRequest::RenameSession { session: to, title });
         }
         let pictures = Vec::new();
         self.send_prompt(to, Written { text, pictures });
+    }
+
+    pub(super) fn send_to_team(&mut self, session: SessionId) {
+        let open = self.store.opened(session).filter(|_| self.store.online());
+        let Some(open) = open else {
+            return;
+        };
+        let drafts = &self.state.preview.drafts;
+        let chosen = drafts.get(&session).and_then(|draft| draft.reader);
+        let to = open.reader(chosen).session(session);
+        if let Some(text) = self.written_in_side(session) {
+            self.request(ClientRequest::TellTeam {
+                session,
+                to,
+                text,
+                how: self.state.how_to_answer(&self.store),
+            });
+        }
+    }
+
+    fn written_in_side(&mut self, whose: SessionId) -> Option<String> {
+        let draft = self.state.preview.drafts.get_mut(&whose)?;
+        let text = draft.text.trim().to_owned();
+        draft.text.clear();
+        (!text.is_empty()).then_some(text)
     }
 
     pub(super) fn edit_waiting(

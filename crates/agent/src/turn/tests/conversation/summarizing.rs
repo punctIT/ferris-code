@@ -125,8 +125,13 @@ fn the_user_can_ask_for_notes_at_any_time() {
     };
     let person = Person::default();
     let outcome = compact(vec![Reply::answer(&[NOTES])], &person).unwrap();
-    assert!(outcome.halt.is_none() && outcome.context.unwrap() < 100);
-    assert!(matches!(said(&person)[..], [ChatMessage::Summary { .. }]));
+    assert!(outcome.halt.is_none() && outcome.context.unwrap() < 1000);
+    let [ChatMessage::Summary { content }] = &said(&person)[..] else {
+        panic!("only the summary is said");
+    };
+    for kept in ["> Old question", "> Old answer", "> And now?", NOTES] {
+        assert!(content.contains(kept), "{kept}");
+    }
     assert_eq!(person.heard(), "");
 
     let person = Person::default();

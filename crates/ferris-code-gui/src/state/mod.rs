@@ -29,6 +29,7 @@ pub use settings::{
 pub use side_panels::git::GitDesk;
 pub use side_panels::panels::{DetailsList, SidePanel};
 pub use side_panels::preview::{PlanId, PreviewKind, PreviewState, PreviewTab};
+pub use side_panels::team_view::{TeamLook, TeamView};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
@@ -64,7 +65,7 @@ pub struct UiState {
     pub unfolded: HashMap<String, usize>,
     pub hidden_lists: BTreeSet<DetailsList>,
     pub tool_toggles: HashSet<ToolKey>,
-    pub shows_thinking: bool,
+    pub shown_thinking: HashSet<SessionId>,
     pub reduce_motion: bool,
     pub tray: bool,
     pub preview: PreviewState,
@@ -94,7 +95,7 @@ impl Default for UiState {
             unfolded: HashMap::new(),
             hidden_lists: BTreeSet::new(),
             tool_toggles: HashSet::new(),
-            shows_thinking: false,
+            shown_thinking: HashSet::new(),
             reduce_motion: false,
             tray: false,
             preview: PreviewState {

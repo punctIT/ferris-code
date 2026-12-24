@@ -13,12 +13,31 @@ Type `@` in a message to ask for one yourself. You can also [write your own](#wr
 
 They use the model of the conversation unless you pick others in **Settings → Agents**, one for each kind. That model
 can be from another provider: Claude can lead while Gemini or a local model does the searching. They all work at the
-same time, up to eight of them, next to the main agent, which can start another one while the first is still busy. Each one gets files of its own to change, and
-what it reports reaches the main agent as soon as it is ready. On a free plan they share a small limit, so they may take turns waiting for it.
+same time, next to the main agent, which can start another one while the first is still busy. Each one gets files of its own to change, and
+what it reports reaches the main agent as soon as it is ready.
 
-You can also say it in the message: "send an agent on Groq to look for the tests" or "ask Gemini to review this". The main agent
+**How many at once** depends on the memory that is free when the conversation starts: one agent for every 128 MB, at least 8 and at most 64. The others wait for a seat. On a free
+plan they share a small limit, so many agents aren't faster there: after the first "too many requests" they ask one by one.
+
+Plain words are enough: "start two agents, one writes the code and one tests it". When a message asks for agents, the app reminds the model that only its own
+tool starts them. A file about agents that it wants to write before any of them is at work is sent back once, without asking you, because models sometimes write a script that plays the
+agents instead of starting them.
+
+You can also name a model: "send an agent on Groq to look for the tests" or "ask Gemini to review this". The main agent
 knows which models you have connected and starts the one you named, whatever the settings say. The name of a provider is enough:
 then it takes the usual model of that provider. When several models fit, or none, no agent starts with another model behind your back.
+
+## A shared list of tasks
+
+For work with many pieces, the main agent writes a list, and the agents take the next task by themselves until none is left. Ask for it in plain words:
+"make a list with everything that has to be done and let 6 agents work on it".
+
+- A task can wait for others: the tests start after the code they test, and get what came out of it.
+- A task can be for one certain agent, by name.
+- What an agent can't finish goes to another one. If two of them give up on it, the task is marked as failed, and the main agent hears why.
+- The list is saved with the conversation. After a stop or a restart, say "go on with the list".
+
+You can say how many agents you want. If you don't, there are as many as there are tasks, up to 8. `/team` shows the list, who works on what, and what came out of each task.
 
 ## Talk to one
 
@@ -36,8 +55,16 @@ Agents of the same conversation can write to each other. One writes the code, an
 first, which reads that before its next step and repairs it. If the first was already done, it goes on from where it was. The main agent
 can write to them too, instead of sending a new one that has to read everything again.
 
-Type `/team` to follow it: a tab opens on the right with who wrote to whom, and what. Click a name to see that agent. The same messages are
-in the conversations of the agents, at the place where they were read.
+Every agent knows from the start who works next to it, so it writes to the others directly and doesn't leave notes in files. When one asks another
+something, the answer always comes back: if the one asked forgets to write, its last words are sent. They don't have to start together: what is written to
+an agent that isn't there yet waits for it.
+
+Type `/team` to follow it: a tab opens on the right with the [shared list](#a-shared-list-of-tasks), if there is one, and with who wrote to whom, and what. It starts with **All**: everything
+the agents, the main agent and you wrote. Pick a name there to see only what that one wrote or got. Click a task to read all of it and what came out, or a name to see that agent. The same
+messages are in the conversations of the agents, at the place where they were read.
+
+It is a chat for you too. Write in the box at the bottom, and choose right above it who reads it: everyone at work, the main agent, or one of them. The
+helpers answer in the same place, the main agent in the conversation itself. When nobody is at work, your message goes to the main agent.
 
 - Each conversation has its own team. Its agents never see, and never reach, those of another one.
 - It costs little: a message goes along with the next step of the one it is for, so nothing is asked just to read it. They write only what changes

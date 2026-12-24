@@ -39,7 +39,7 @@ impl App {
     fn letters(&self, session: SessionId) -> Vec<Letter> {
         self.ask(ClientRequest::OpenSession(session));
         self.wait_for(|event| match event {
-            ServerEvent::SessionOpened { letters, .. } => Some(letters),
+            ServerEvent::SessionOpened { team, .. } => Some(team.letters),
             _ => None,
         })
     }
@@ -107,9 +107,68 @@ fn words_for_an_agent_at_work_reach_it_and_stop_nothing() {
     let talk = work.app.messages(helper);
     assert_eq!(talk[2..], [user("Make it blue"), assistant("Blue")]);
     let sent = letter(Correspondent::User, agent(WRITE), "Make it blue");
-    assert_eq!(work.app.letters(work.session), [sent]);
+    let answer = letter(agent(WRITE), Correspondent::User, "Blue");
+    assert_eq!(work.app.letters(work.session), [sent, answer]);
     let main = work.app.messages(work.session);
     assert!(!format!("{main:?}").contains("Make it blue"));
+    work.app.quit();
+}
+
+#[test]
+fn the_user_talks_with_the_team_in_one_place() {
+    let work = Work::new(
+        "team-chat",
+        vec![
+            Reply::calls(
+                &[],
+                &[errand(WRITE, "Write in ink"), errand(TEST, "Test in ink")],
+            ),
+            Reply::answer(&["Ok"]),
+            Reply::answer(&["Blue it is"]),
+        ],
+    );
+    for (words, said) in [("Write in ink", "Blue"), ("Test in ink", "Seen")] {
+        let looks = Reply::calls(&["Look"; 40], &[("read_file", json!({ "path": "a.txt" }))]);
+        let slow = looks.slowly(Duration::from_millis(12));
+        work.model.reply_to(&task(words), slow);
+        work.model.reply_to(&task(words), Reply::answer(&[said]));
+    }
+    work.say(PermissionMode::AskBeforeEdits);
+    work.until_asked_about(&task("Write in ink"), 1);
+    work.until_asked_about(&task("Test in ink"), 1);
+    let tell = |to: Option<SessionId>, text: &str| {
+        work.app.ask(ClientRequest::TellTeam {
+            session: work.session,
+            to,
+            text: text.into(),
+            how: how(PermissionMode::AskBeforeEdits),
+        });
+    };
+    tell(None, "Which colour?");
+    work.is_now(work.session, Activity::Done);
+    for words in ["Write in ink", "Test in ink"] {
+        let asked = work.asked_about(&task(words));
+        assert!(asked.len() == 2 && asked[1].contains("Which colour?"));
+    }
+    tell(None, "Take it");
+    work.is_now(work.session, Activity::Done);
+    let letters = work.app.letters(work.session);
+    let asked = letter(
+        Correspondent::User,
+        Correspondent::Everyone,
+        "Which colour?",
+    );
+    assert_eq!(letters[0], asked);
+    for (who, said) in [(WRITE, "Blue"), (TEST, "Seen")] {
+        assert!(letters[1..3].contains(&letter(agent(who), Correspondent::User, said)));
+    }
+    let last = letter(Correspondent::User, Correspondent::Main, "Take it");
+    assert_eq!(letters[3..], [last]);
+    let talk = work.app.messages(work.session);
+    assert_eq!(
+        talk[talk.len() - 2..],
+        [user("Take it"), assistant("Blue it is")]
+    );
     work.app.quit();
 }
 
@@ -147,7 +206,7 @@ fn an_agent_that_is_done_goes_on_and_only_it_is_asked() {
     assert_eq!((card.state, &card.doing), (SubagentState::Done, &None));
 
     let work = work.start_again();
-    assert_eq!(work.app.letters(work.session).len(), 2);
+    assert_eq!(work.app.letters(work.session).len(), 4);
     work.model.reply(Reply::answer(&["It is red"]));
     work.app.say(work.session, "Which color?");
     work.is_now(work.session, Activity::Done);

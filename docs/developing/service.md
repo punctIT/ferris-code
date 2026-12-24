@@ -109,6 +109,9 @@ so it goes on with the same one, also after a restart.
 **Letters.** What the agents write to each other, and what the user writes to one, is a `Letter`: from whom, to whom, and the text. The session of the lead keeps the last 300, as `Record::Letter` in its file.
 An app gets them with `SessionOpened` and then one by one with `LetterWritten`. The one who reads a letter has it in its own conversation too, as a `Block::Letter`.
 
+**The shared list.** The agent crate says which tasks changed, as a `TeamChange`; the service keeps the list in the session of the lead, saves the change as `Record::TeamTasks` and sends it on as
+`TeamTasksChanged`. `SessionOpened` has the whole list. When an answer ends or is stopped, tasks that somebody had taken are free again, and the next answer starts with the list as it was left.
+
 **Side chats are sessions too.** `StartAside` makes one with `parent` set to the session it asks about and `aside` in its header. Before each of its answers, `Session::work_so_far`
 gives the conversation of the parent up to that moment, with an answer for every call that is still open, and the agent puts the words of the side chat after it. Only those words are saved with it, and
 nothing goes the other way. It runs next to the parent and doesn't count as a helper: `helpers_of` leaves it out, so stopping one doesn't stop the other. What it used counts for the

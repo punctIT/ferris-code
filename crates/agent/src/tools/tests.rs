@@ -269,15 +269,17 @@ fn the_tools_leave_room_for_the_talk() {
     let whole = size(&toolbox);
     let toolbox = toolbox.within(Budget::of(8000));
     let tight = size(&toolbox);
-    assert!(whole < 5700 && tight < 4500, "{whole}, {tight} bytes");
+    assert!(whole < 7100 && tight < 4900, "{whole}, {tight} bytes");
     let names = || {
         let specs = toolbox.specs().into_iter();
         specs.map(|t| t.name.into_owned()).collect::<Vec<_>>()
     };
     assert!(!names().contains(&"use_page".to_owned()));
     assert!(!names().contains(&"tell_agent".to_owned()));
-    toolbox.mail().post().join("Test it", true);
+    assert!(!names().contains(&"share_tasks".to_owned()));
+    toolbox.mail().post().join("Test it", true, false);
     assert!(names().contains(&"tell_agent".to_owned()));
+    assert!(names().contains(&"share_tasks".to_owned()));
     let address = Address::read("http://localhost:3000/").unwrap();
     toolbox.kit.panel.saw(&address, &[]);
     assert!(names().contains(&"use_page".to_owned()));
@@ -413,7 +415,7 @@ fn plan_mode_has_only_tools_that_look() {
         "check_command",
     ];
     assert_eq!(names()[8..13], changing);
-    assert_eq!(names()[13..], ["spawn_agent", "tell_agent"]);
+    assert_eq!(names()[13..], ["spawn_agent", "share_tasks", "tell_agent"]);
     p.kit.permissions.set_mode(common::PermissionMode::Plan);
     assert_eq!(names()[..8], looking);
     assert_eq!(names()[8..], ["propose_plan", "spawn_agent", "tell_agent"]);

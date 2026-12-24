@@ -1,7 +1,6 @@
 use std::pin::Pin;
 
 use tokio::select;
-use tokio::sync::Semaphore;
 
 use crate::provider::{Call, ChatMessage, Failure, Provider};
 use crate::subagent::crew::Member;
@@ -9,9 +8,7 @@ use crate::subagent::post::Leaves;
 use crate::subagent::report::report;
 use crate::subagent::{Crew, Errand, Former, Helper, Mailbox};
 use crate::tools::{SpawnAgent, Toolbox, most_bytes};
-use crate::turn::{Done, Host, Outcome, Pace, Task, run};
-
-const MOST_AT_ONCE: usize = 8;
+use crate::turn::{Done, Host, Outcome, Pace, Progress, Task, run};
 
 const STOPPED: &str =
     "The user stopped this agent. Go on without it, and don't start it again unless they ask.";
@@ -24,7 +21,6 @@ pub(crate) struct Dispatch<'a, H> {
     crew: &'a Crew,
     pace: Pace,
     host: &'a H,
-    seats: Semaphore,
 }
 
 pub(super) struct Hand<T> {
@@ -63,7 +59,6 @@ impl<'a, H: Host> Dispatch<'a, H> {
             crew: tools.crew()?,
             pace,
             host,
-            seats: Semaphore::new(MOST_AT_ONCE),
         })
     }
 
@@ -71,9 +66,31 @@ impl<'a, H: Host> Dispatch<'a, H> {
         self.tools.mail()
     }
 
-    pub(super) async fn hire(&self, call: &Call) -> Result<Hand<H::Helper>, Done> {
+    pub fn only_plans(&self) -> bool {
+        self.tools.kit.permissions.only_plans()
+    }
+
+    pub fn has_kind(&self, name: &str) -> bool {
+        self.crew.member(name).is_some()
+    }
+
+    pub fn tell_changes(&self) {
+        let host = self.host;
+        let post = self.mail().post();
+        post.tell_changes(|change| host.report(Progress::Shared(change)));
+    }
+
+    pub(super) async fn sent(&self, call: &Call) -> Result<Hand<H::Helper>, Done> {
         let asked = SpawnAgent::read(call).map_err(Done::unclear)?;
-        let only_plans = self.tools.kit.permissions.only_plans();
+        self.hire(asked, false).await
+    }
+
+    pub(super) async fn hire(
+        &self,
+        asked: SpawnAgent,
+        on_list: bool,
+    ) -> Result<Hand<H::Helper>, Done> {
+        let only_plans = self.only_plans();
         let member = self.crew.member(&asked.kind).ok_or_else(|| {
             let known = self.crew.names(only_plans).join(", ");
             Done::unclear(format!(
@@ -93,7 +110,7 @@ impl<'a, H: Host> Dispatch<'a, H> {
         let helper = self.host.helper(&errand).await.map_err(Done::badly)?;
         let works = !member.allowed.only_looks();
         Ok(Hand {
-            mail: self.mail().post().join(&errand.title, works),
+            mail: self.mail().post().join(&errand.title, works, on_list),
             title: errand.title,
             was_here: false,
             helper,
@@ -112,7 +129,8 @@ impl<'a, H: Host> Dispatch<'a, H> {
             history,
         } = former;
         let member = self.crew.member(kind.name()).ok_or(GONE);
-        match member.and_then(Member::again) {
+        let only_plans = self.only_plans();
+        match member.and_then(|member| member.again(only_plans)) {
             Ok(member) => Ok(Hand {
                 mail: post.comes_back(who, !member.allowed.only_looks()),
                 title,
@@ -142,7 +160,7 @@ impl<'a, H: Host> Dispatch<'a, H> {
 
     async fn carry_out(&self, hand: &Hand<H::Helper>) -> Result<Outcome, Failure> {
         let (helper, allowed) = (&hand.helper, &hand.member.allowed);
-        let _seat = self.seats.acquire().await;
+        hand.mail.sit_down().await;
         helper.begins();
         let model = helper.model().unwrap_or(&self.task.model).clone();
         let budget = model.budget;

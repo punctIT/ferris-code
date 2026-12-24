@@ -1,7 +1,13 @@
+use common::SessionId;
+
+use crate::state::TeamView;
+
 #[derive(Debug, Default)]
 pub struct SideDraft {
     pub text: String,
     pub was_shown: bool,
+    pub reader: Option<SessionId>,
+    pub team: TeamView,
 }
 
 impl SideDraft {

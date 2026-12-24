@@ -100,13 +100,114 @@ fn a_message_to_someone_at_work_costs_no_request() {
     let last = messages(&model, asked_of(&model, WRITE)[1]);
     let letter = last.last().unwrap()["content"].as_str().unwrap();
     assert!(letter.ends_with("not from the user]\nThe tests want tabs"));
-    let team = "[Beside you in the team: \\\"Write the sum\\\". tell_agent writes to them.]";
+    let team = "[Beside you in the team: \\\"Write the sum\\\". Write to them with tell_agent, never through a file. What they write comes to you by itself.]";
     let first = asked_of(&model, TEST)[0];
     assert!(model.requests()[first].body.contains(team));
 }
 
 #[test]
-fn only_a_team_gets_the_tool_to_write() {
+fn agents_that_start_one_after_the_other_still_talk() {
+    let bench = Bench::new("team-one-by-one", &[]);
+    let model = FakeModel::start(vec![
+        Reply::calls(&[], &[errand("general", WRITE)]),
+        soon(
+            Reply::calls(&["And", " now"], &[errand("general", TEST)]),
+            60,
+        ),
+        Reply::answer(&["Both are at work"]),
+        Reply::answer(&["They talked"]),
+    ]);
+    let asks = json!({ "to": "test-the sum", "text": "Say blue", "needs_answer": true });
+    model.reply_to(&asked_to(WRITE), Reply::calls(&[], &[("tell_agent", asks)]));
+    model.reply_to(&asked_to(WRITE), Reply::answer(&["I wait"]));
+    model.reply_to(&asked_to(WRITE), Reply::answer(&["It said blue"]));
+    model.reply_to(&asked_to(TEST), Reply::answer(&["Blue"]));
+    let outcome = play(&leading(&bench, &model), &bench.person).unwrap();
+    assert_eq!(outcome.said, "They talked");
+    let letter = |from: &str, to: &str, text: &str| Letter {
+        from: Correspondent::Agent(from.into()),
+        to: Correspondent::Agent(to.into()),
+        text: text.into(),
+    };
+    let asked = letter(WRITE, TEST, "Say blue");
+    assert_eq!(read_by(&hired(&bench.person, TEST)), [asked]);
+    let answer = letter(TEST, WRITE, "Blue");
+    assert_eq!(read_by(&hired(&bench.person, WRITE)), [answer]);
+    assert!(reports(&bench.person).concat().contains("It said blue"));
+}
+
+#[test]
+fn a_message_for_nobody_reaches_someone() {
+    let bench = Bench::new("team-nobody", &[]);
+    let model = FakeModel::start(vec![
+        Reply::calls(&[], &[errand("general", WRITE)]),
+        Reply::answer(&["It writes"]),
+        Reply::answer(&["I read it"]),
+        Reply::answer(&["I read it"]),
+    ]);
+    let lost = tell("Receiver", "Say blue");
+    model.reply_to(&asked_to(WRITE), Reply::calls(&[], &[lost]));
+    model.reply_to(&asked_to(WRITE), Reply::answer(&["Sent"]));
+    play(&leading(&bench, &model), &bench.person).unwrap();
+    let read = |p: &&Progress| matches!(p, Progress::Read(letter) if letter.text == "For \"Receiver\", who isn't there: Say blue");
+    assert_eq!(bench.person.seen().iter().filter(read).count(), 1);
+
+    let model = FakeModel::start(vec![
+        Reply::calls(&[], &[errand("general", WRITE), errand("general", TEST)]),
+        Reply::answer(&["Ok"]),
+        Reply::answer(&["Ok"]),
+    ]);
+    let person = Person::default();
+    let lost = tell("Receiver", "Say blue");
+    model.reply_to(&asked_to(WRITE), Reply::calls(&[], &[lost]));
+    model.reply_to(&asked_to(WRITE), Reply::answer(&["Sent"]));
+    model.reply_to(&asked_to(TEST), Reply::answer(&["I wait"]));
+    model.reply_to(&asked_to(TEST), Reply::answer(&["Blue"]));
+    play(&leading(&bench, &model), &person).unwrap();
+    let read = read_by(&hired(&person, TEST));
+    assert!(read.len() == 1 && read[0].text == "Say blue");
+}
+
+#[test]
+fn agents_that_the_user_asks_for_are_started() {
+    let bench = Bench::new("team-asked", &[]);
+    let asked = "hai sa incercam , ponreste 2 subagetni care sa comunice intre ei";
+    let whole = crate::context::typed::whole(
+        asked,
+        &Skills::default(),
+        Some(&crate::subagent::Crew::default()),
+        8000,
+        &bench.kit.permissions,
+    );
+    let script = json!({ "path": ".agents/agents/sender.md", "content": "Says hi\n" });
+    let model = FakeModel::start(vec![
+        Reply::calls(&[], &[("write_file", script.clone())]),
+        Reply::calls(&[], &[("write_file", script)]),
+        Reply::answer(&["The agents are ready"]),
+        Reply::calls(&[], &[errand("general", WRITE)]),
+        Reply::answer(&["Ok"]),
+        Reply::answer(&["It wrote"]),
+    ]);
+    model.reply_to(&asked_to(WRITE), Reply::answer(&["Written"]));
+    let mut task = leading(&bench, &model);
+    task.history = vec![ChatMessage::user(whole.unwrap())];
+    bench
+        .kit
+        .permissions
+        .set_mode(common::PermissionMode::AutoAcceptEdits);
+    play(&task, &bench.person).unwrap();
+    let first = body(&model, 0);
+    let first = first["messages"].to_string();
+    assert!(first.contains(asked) && first.contains("start them now, also for a small test"));
+    let after = |request: usize| messages(&model, request).pop().unwrap().to_string();
+    assert!(after(1).contains("Start them first"), "{}", after(1));
+    assert!(after(2).contains("It starts nothing"), "{}", after(2));
+    assert!(after(3).contains("you started none"), "{}", after(3));
+    assert_eq!(bench.person.crew.hired.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn every_agent_has_the_tool_to_write() {
     let bench = Bench::new("team-tools", &[]);
     let model = FakeModel::start(vec![
         Reply::calls(&[], &[errand("explore", "One"), errand("explore", "Two")]),
@@ -121,8 +222,8 @@ fn only_a_team_gets_the_tool_to_write() {
     let has_it = |model: &FakeModel, task: &str| {
         tools_in(model, asked_of(model, task)[0]).contains(&"tell_agent".into())
     };
-    assert!(["One", "Two"].iter().all(|task| !has_it(&model, task)));
-    assert!(!has_it(&model, WRITE));
+    assert!(["One", "Two"].iter().all(|task| has_it(&model, task)));
+    assert!(has_it(&model, WRITE));
     let alone = messages(&model, asked_of(&model, WRITE)[0]);
     assert_eq!(alone.len(), 2);
 
@@ -134,6 +235,33 @@ fn only_a_team_gets_the_tool_to_write() {
     slowly(&model, WRITE, 5);
     play(&leading(&bench, &model), &bench.person).unwrap();
     assert!([LOOK, WRITE].iter().all(|task| has_it(&model, task)));
+}
+
+#[test]
+fn a_question_is_answered_by_the_words_an_agent_ends_with() {
+    let bench = Bench::new("team-question", &[]);
+    let model = FakeModel::start(vec![
+        Reply::calls(&[], &[errand("explore", LOOK), errand("general", WRITE)]),
+        Reply::answer(&["Ok"]),
+    ]);
+    let asks = json!({ "to": WRITE, "text": "Which file?", "needs_answer": true });
+    model.reply_to(&asked_to(LOOK), Reply::calls(&[], &[("tell_agent", asks)]));
+    model.reply_to(&asked_to(LOOK), Reply::answer(&["I wait"]));
+    model.reply_to(&asked_to(LOOK), Reply::answer(&["It is in sum.txt"]));
+    let looks = Reply::calls(&["Reading"], &[read("sum.txt")]);
+    model.reply_to(&asked_to(WRITE), soon(looks, 80));
+    model.reply_to(&asked_to(WRITE), Reply::answer(&["sum.txt has it"]));
+    play(&leading(&bench, &model), &bench.person).unwrap();
+    let last = messages(&model, asked_of(&model, WRITE)[1]);
+    let letter = last.last().unwrap()["content"].as_str().unwrap();
+    assert!(letter.contains("Which file?") && letter.contains("An answer is awaited"));
+    let answer = Letter {
+        from: Correspondent::Agent(WRITE.into()),
+        to: Correspondent::Agent(LOOK.into()),
+        text: "sum.txt has it".into(),
+    };
+    assert_eq!(read_by(&hired(&bench.person, LOOK)), [answer]);
+    assert_eq!(asked_of(&model, LOOK).len(), 3);
 }
 
 #[test]

@@ -160,6 +160,15 @@ impl Providers {
         }
     }
 
+    pub fn learn_window(&mut self, kind: ProviderKind, model: &str, tokens: u32) {
+        let models = self.get_mut(kind).map(|p| &mut p.saved.models);
+        let known = models.and_then(|models| models.iter_mut().find(|m| m.id == model));
+        if let Some(model) = known.filter(|m| m.context_window != Some(tokens)) {
+            model.context_window = Some(tokens);
+            self.save();
+        }
+    }
+
     pub fn refuses_tools(&mut self, kind: ProviderKind, model: &str) {
         let models = self.get_mut(kind).map(|p| &mut p.saved.models);
         let known = models.and_then(|models| models.iter_mut().find(|m| m.id == model));

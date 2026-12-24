@@ -75,7 +75,7 @@ pub(in crate::turn::tests) fn edit(path: &str, old: &str, new: &str) -> (&'stati
     ("edit_file", input)
 }
 
-pub(super) fn write(path: &str, content: &str) -> (&'static str, Value) {
+pub(in crate::turn::tests) fn write(path: &str, content: &str) -> (&'static str, Value) {
     ("write_file", json!({ "path": path, "content": content }))
 }
 

@@ -56,6 +56,18 @@ pub fn spec() -> ToolSpec {
     }
 }
 
+pub fn in_words(steps: &[Task]) -> String {
+    let steps = steps.iter().map(|step| {
+        let state = match step.state {
+            TaskState::Pending => "pending",
+            TaskState::Active => "active",
+            TaskState::Done => "done",
+        };
+        format!("{state}: {}", step.label)
+    });
+    steps.collect::<Vec<_>>().join("\n")
+}
+
 pub fn read(input: Input) -> Result<Vec<Task>, String> {
     let steps = input.tasks.into_iter().map(|step| Task {
         label: clip(step.label.trim(), LONGEST),

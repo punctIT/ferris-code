@@ -44,6 +44,12 @@ impl Hub {
                 pictures,
                 how,
             } => self.keep_pictures(app, session, text, pictures, how),
+            ClientRequest::TellTeam {
+                session,
+                to,
+                text,
+                how,
+            } => self.tell_team(app, session, to, &text, &how),
             ClientRequest::SendWaiting { session, message } => self.send_now(session, message),
             ClientRequest::DropWaiting { session, message } => {
                 self.leave_line(session, message);

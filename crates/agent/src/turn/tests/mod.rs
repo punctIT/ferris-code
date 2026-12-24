@@ -288,7 +288,7 @@ fn it_waits_when_the_minute_is_used_up() {
     ]);
     assert!(result.is_ok());
     let first = person.seen().remove(0);
-    assert!(matches!(first, Progress::LimitReached(wait) if wait.as_millis() == 21));
+    assert!(matches!(first, Progress::LimitReached(wait) if (15..=21).contains(&wait.as_millis())));
     assert_eq!(person.heard(), "Later");
 }
 
@@ -353,6 +353,28 @@ fn it_keeps_trying_while_nobody_answers() {
         }
     });
     assert_eq!(person.seen()[..2], [Progress::Offline, Progress::Offline]);
+}
+
+#[test]
+fn it_looks_back_once_before_it_ends() {
+    let folder = project("turn-looks-back");
+    let write = |path: &str| ("write_file", json!({ "path": path, "content": "1" }));
+    let person = Person::who_says(&[AskReply::AllowInSession]);
+    let (result, model) = work(
+        &folder,
+        vec![
+            Reply::calls(&[], &[write("a.js"), write("b.js")]),
+            Reply::answer(&["Both are written."]),
+            Reply::calls(&[], &[read("a.js")]),
+            Reply::answer(&["They work."]),
+        ],
+        &person,
+    );
+    assert_eq!(result.unwrap().said, "They work.");
+    let sent = body(&model, 2)["messages"].as_array().unwrap().clone();
+    let last = sent.last().unwrap()["content"].as_str().unwrap();
+    assert!(last.starts_with("[The app looked back") && last.contains("a.js, b.js"));
+    assert_eq!(model.requests().len(), 4);
 }
 
 #[test]

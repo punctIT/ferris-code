@@ -143,6 +143,8 @@ The window is redrawn only when something asks for it. Animations ask through `u
   Frames in between only copy it.
 - `wgpu` reserves memory in small blocks (`MemoryHints::MemoryUsage`) and prefers the power-saving graphics card.
   `WGPU_POWER_PREF=high` picks the other one.
+- What the service says while agents work, such as every word they write, is drawn together, 30 times a second at most (`Update::is_seen_within` in `connection.rs`). Answers to
+  a click are drawn at once.
 - Ferris on the desktop moves 30 times a second, and 60 only while he is dragged, falls, celebrates or has news.
 - The service has no timers of its own: it sleeps until an app, a model or a due moment wakes it.
 

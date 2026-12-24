@@ -1,17 +1,23 @@
 use std::time::Duration;
 
 use agent::project::files::Undone;
-use agent::provider::Failure;
+use agent::provider::{ChatMessage, Failure};
+use agent::subagent::left_over;
 use agent::turn::{Halt, MOST_STEPS};
-use common::{Notice, Remedy};
+use common::{Notice, Remedy, TeamTask};
 
 pub const NOT_STARTED: &str = "The agent can't be started.";
 pub const STOPPED: &str = "The user stopped this before it finished.";
 pub const STILL_GOING: &str = "This is still going on.";
-pub const AGENTS_STOPPED: &str = "[This comes from the app: the work was stopped here, together with the agents that were still at work. They won't report.]";
+const AGENTS_STOPPED: &str = "[This comes from the app: the work was stopped here, together with the agents that were still at work. They won't report.]";
 pub const GONE: &str = "This agent is no longer there.";
 pub const NOT_SEEN: &str = "The page can't be seen now.";
 pub const NO_MODEL_FOR_AGENTS: &str = "The user chose another model for this kind of agent, but it can't be used right now. Tell the user to choose another one in Settings, and do this yourself only if it is small.";
+
+pub fn agents_stopped(tasks: &[TeamTask]) -> ChatMessage {
+    let left = left_over(tasks).map(|left| format!("\n[The shared list. {left}]"));
+    ChatMessage::report(format!("{AGENTS_STOPPED}{}", left.unwrap_or_default()))
+}
 
 pub fn no_model_of_its_own(model: &str) -> String {
     format!(

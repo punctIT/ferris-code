@@ -12,8 +12,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use common::{Process, ProcessId};
+use tokio::sync::{Semaphore, SemaphorePermit};
 use tokio::time::sleep;
 
+use crate::machine::commands_at_once;
 pub(crate) use family::Family;
 pub use lock::{POSSIBLE as LOCK_POSSIBLE, is_ready as lock_is_ready};
 pub use running::{Reach, Running};
@@ -63,6 +65,7 @@ impl Kept {
 pub struct Commands {
     kept: Mutex<Vec<Kept>>,
     tell: Tell,
+    seats: Semaphore,
 }
 
 impl Commands {
@@ -70,7 +73,12 @@ impl Commands {
         Self {
             kept: Mutex::default(),
             tell: Arc::new(tell),
+            seats: Semaphore::new(commands_at_once()),
         }
+    }
+
+    pub async fn seat(&self) -> Option<SemaphorePermit<'_>> {
+        self.seats.acquire().await.ok()
     }
 
     fn kept(&self) -> MutexGuard<'_, Vec<Kept>> {

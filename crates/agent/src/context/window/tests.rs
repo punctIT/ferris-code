@@ -1,6 +1,6 @@
 use super::*;
-use crate::context::window::forgetting::{OLD_PAGE, OLD_REPORT};
-use crate::provider::Call;
+use crate::context::window::forgetting::{CUT, OLD_LOOK, OLD_PAGE, WRITTEN};
+use crate::provider::{Call, Original};
 
 fn fit(most: u32, talk: &[ChatMessage]) -> Vec<ChatMessage> {
     let window = Window::new(talk.to_vec(), Budget::of(most), &[]);
@@ -18,7 +18,7 @@ fn step(id: &str, size: usize) -> [ChatMessage; 2] {
             calls: vec![Call {
                 id: id.into(),
                 name: "read_file".into(),
-                arguments: "{}".into(),
+                arguments: format!(r#"{{"path":"{id}"}}"#),
             }],
             original: None,
         },
@@ -88,10 +88,66 @@ fn old_results_go_before_what_was_asked() {
     }
     let sent = fit(6000, &talk);
     assert_eq!(sent.len(), talk.len());
-    assert_eq!(sent[3].content(), REMOVED);
-    assert_eq!(sent[5].content(), REMOVED);
+    for (place, id) in [(3, "a"), (5, "b")] {
+        let content = sent[place].content();
+        assert!(content.starts_with(id) && content.ends_with(CUT) && content.len() < 700);
+    }
     assert_eq!(sent[7], talk[7]);
     assert!(calls_have_results(&sent));
+    let sent = fit(4500, &talk);
+    assert_eq!([sent[3].content(), sent[5].content()], [REMOVED, REMOVED]);
+    assert!(sent[7].content().len() > 5000);
+}
+
+#[test]
+fn what_was_written_long_ago_is_named_but_not_sent_again() {
+    let write = |id: &str, thoughts: bool| {
+        let [mut asks, found] = step(id, 20);
+        if let ChatMessage::Assistant {
+            calls, original, ..
+        } = &mut asks
+        {
+            calls[0].name = "write_file".into();
+            let content = "let a = 1;\n".repeat(700);
+            let input = serde_json::json!({ "path": id, "content": content });
+            calls[0].arguments = input.to_string();
+            *original = thoughts.then(|| Original::of_words("m", "Hm".into()));
+        }
+        [asks, found]
+    };
+    let mut talk = vec![system(), ChatMessage::user("Write them")];
+    for (id, thoughts) in [("a", false), ("b", true), ("c", false), ("d", false)] {
+        talk.extend(write(id, thoughts));
+    }
+    let sent = fit(12_000, &talk);
+    let input = sent[2].calls()[0].input().unwrap();
+    assert_eq!(input["path"], "a");
+    let content = input["content"].as_str().unwrap();
+    assert!(content.starts_with("let a") && content.ends_with(WRITTEN));
+    assert_eq!(sent[3..], [&talk[3..6], &sent[6..7], &talk[7..]].concat());
+    assert!(sent[6].calls()[0].arguments.len() < 700);
+    assert_eq!(fit(100_000, &talk), talk);
+}
+
+#[test]
+fn a_look_that_was_repeated_goes_before_the_others() {
+    let look = |id: &str, input: &str| {
+        let [mut asks, found] = step(id, 4000);
+        if let ChatMessage::Assistant { calls, .. } = &mut asks {
+            calls[0].arguments = input.into();
+        }
+        [asks, found]
+    };
+    let mut talk = vec![system(), ChatMessage::user("Look around")];
+    talk.extend(look("1", r#"{"path":"a","from":1}"#));
+    talk.extend(look("2", r#"{"path":"b"}"#));
+    talk.extend(look("3", r#"{"path":"a","from":90}"#));
+    talk.extend(look("4", r#"{"path":"b"}"#));
+    let sent = fit(6000, &talk);
+    assert_eq!(sent[5].content(), OLD_LOOK);
+    assert!(sent[3].content().ends_with(CUT));
+    assert_eq!([&sent[7], &sent[9]], [&talk[7], &talk[9]]);
+    assert_eq!(fit(100_000, &talk), talk);
 }
 
 #[test]
@@ -264,18 +320,57 @@ fn older_turns_are_parted_from_the_newest_question() {
 }
 
 #[test]
-fn a_long_turn_keeps_its_question_and_its_last_step() {
+fn a_long_turn_keeps_its_question_and_its_last_steps() {
     let mut talk = vec![system(), ChatMessage::user("Look around")];
     for i in 0..60 {
         talk.extend(step(&i.to_string(), 90));
     }
     let mut window = Window::new(talk.clone(), Budget::of(1200), &[]);
     let parting = window.parting().unwrap();
-    assert_eq!(parting.old, talk[1..talk.len() - 2]);
+    let end = parting.old.len() + 1;
+    let share: u32 = talk[end..].iter().map(|m| window.tokens_in(m)).sum();
+    assert!((200..=300).contains(&share), "{share}");
+    assert_eq!(parting.old, talk[1..end]);
     let fresh = window.replace(parting, summary());
-    let kept = [&[summary(), talk[1].clone()], &talk[talk.len() - 2..]].concat();
-    assert_eq!(fresh, kept);
+    assert_eq!(
+        fresh,
+        [&[summary(), talk[1].clone()], &talk[end..]].concat()
+    );
+    assert_eq!(window.messages()[1..], fresh);
     assert!(calls_have_results(window.messages()));
+}
+
+#[test]
+fn the_end_of_the_last_turn_is_kept_for_the_next_question() {
+    let long = "x".repeat(3000);
+    let mut talk = vec![system()];
+    for _ in 0..3 {
+        talk.extend([ChatMessage::user("why"), ChatMessage::assistant(&long)]);
+    }
+    talk.push(ChatMessage::user("Blue or red?"));
+    talk.extend(step("a", 200));
+    talk.push(ChatMessage::assistant("Blue"));
+    talk.push(ChatMessage::user("Do it"));
+    let mut window = Window::new(talk.clone(), Budget::of(3000), &[]);
+    let parting = window.parting().unwrap();
+    assert_eq!(parting.old, talk[1..7]);
+    let fresh = window.replace(parting, summary());
+    assert_eq!(fresh, [&[summary()], &talk[7..]].concat());
+    assert_eq!(window.messages()[1..], fresh);
+}
+
+#[test]
+fn an_old_summary_alone_is_not_worth_another() {
+    let notes = ChatMessage::Summary {
+        content: "- note ".repeat(900),
+    };
+    let mut talk = vec![system(), notes, ChatMessage::user("Go on")];
+    for i in 0..12 {
+        talk.extend(step(&i.to_string(), 90));
+    }
+    let window = Window::new(talk, Budget::of(3000), &[]);
+    assert!(window.sent.len() < window.talk.len());
+    assert!(window.parting().is_none());
 }
 
 #[test]
@@ -306,7 +401,7 @@ fn a_report_is_not_a_question_and_goes_before_one() {
     talk.extend(step("b", 5000));
     let sent = fit(4000, &talk);
     assert_eq!(sent[1], talk[1]);
-    assert!(sent.contains(&ChatMessage::report(OLD_REPORT)));
+    assert!(sent[4].content().ends_with(CUT) && sent[4].content().len() < 700);
     talk.truncate(5);
     let sent = fit(1000, &talk);
     assert_eq!(sent.len(), talk.len());

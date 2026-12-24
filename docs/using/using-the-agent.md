@@ -80,6 +80,9 @@ The agent looks around, asks what it needs to know and shows you a plan. The pla
 is easy to read; the conversation keeps a row with its name, which opens it again. Nothing changes until you agree. You can say yes and be asked before each edit, yes and accept every edit, no, or write what should be different. After a yes it
 starts working in the mode you picked.
 
+This is true for its [helpers](extending/agents.md) too. Until you say yes, they can only look something up for the plan, and the agents that do the work start after it. If you ask for
+agents in plan mode, the plan says who will do what.
+
 ## Pictures
 
 Press `Ctrl+V` with a picture you copied, such as a screenshot, drop a file on the window, or choose **+ → Images…**. The
@@ -125,14 +128,14 @@ effort goes to the closest level the new one has. A model without levels has a s
 change it, the bulb stays lit.
 
 **To see what it does behind**, click the words next to the crab while it works, such as *Thinking…*. A small menu opens with its thoughts and its steps so
-far, and stays open for the next answers until you click again. When the answer is ready, one row says how long it thought, and a click opens
+far, and stays open for the next answers until you click again. Each conversation remembers its own choice, so opening it for a helper changes nothing in the main one. When the answer is ready, one row says how long it thought, and a click opens
 the thoughts again. The conversation of a helper agent has the same menu.
 
 Not every model tells its thoughts: [Providers](providers.md#who-shows-the-thoughts) says which ones do. For the others the menu shows only the steps.
 
 ## Telling it something while it works
 
-You don't have to stop the agent to tell it something. Write and send as usual: the message waits above the text box, and the agent
+You don't have to stop the agent to tell it something. Write and send as usual (`Enter` sends, `Shift+Enter` starts a new line): the message waits above the text box, and the agent
 reads it before its next step. Nothing it does is stopped: the message is added to the conversation, and the agent does that too and finishes what it
 had begun.
 
@@ -141,6 +144,19 @@ You can also [write to a helper](extending/agents.md#talk-to-one), in its own co
 *Send now* puts a message before the others and doesn't wait for a long command either: the command goes on in the background, and the agent reads what you wrote.
 
 Until it is read you can also edit it or take it away. When you stop the agent, the messages that wait stay there, and you decide what to do with them.
+
+## It looks back before it ends
+
+Before the agent says that it is done, the app checks what it did. If something is missing, the agent goes on once more by itself:
+
+- steps of its list that it never began;
+- a command that failed after it changed something, such as a test;
+- several changes in the code with nothing checked after them;
+- words that announce something it then didn't do;
+- agents that you asked for and it never started.
+
+This check runs in the app, so it takes no time and no tokens. The model is asked again only when something is missing, and once at most for each message of
+yours. A question to you, something you refused, and plan mode are left alone.
 
 ## Asking on the side
 
@@ -157,10 +173,19 @@ count towards your limit like any other question; `Esc` in the box stops only th
 
 ## Long conversations
 
-When a conversation no longer fits what the model can take, the agent first writes a summary of the
-older part and goes on from there. You still see everything, with a **Summary** row where it happened; open it to read what
-the model remembers. Type `/compact` to do it yourself. A summary is a request like any other, so it uses some of your limit. It is kept only
-when the model can go on from it.
+When a conversation no longer fits what the model can take, the agent makes room for the next steps:
+
+1. First goes what it can find again: a file it read twice, long results, and the text of files it wrote long ago. This costs nothing.
+2. If that isn't enough, it writes a summary of the middle and goes on from there.
+
+What matters is never left to the summary. The app itself keeps, word for word, **the beginning** (what you first asked for), your later messages, the
+plan you approved, the list of steps and the names of the changed files. **The end**, meaning the last steps and your last question, stays as it was. Only when
+these alone are too long for the model are they shortened too.
+
+You still see everything, with a **Summary** row where it happened; open it to read what the model wrote down. Type `/compact` to do it yourself. A summary
+is a request like any other, so it uses some of your limit. It is kept only when the model can go on from it.
+
+A model on your own computer or network may be loaded with more or less room than last time. The app asks before each answer, so it uses exactly what there is.
 
 With a small limit, such as the free plan of Groq, the agent also sends less with each step: of a page in the panel only the newest look, and
 fewer tools until they are needed. A result that is still too long is cut in the middle.

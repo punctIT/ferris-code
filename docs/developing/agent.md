@@ -2,18 +2,19 @@
 
 | Module         | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
-| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `command.rs`, `serve.rs` for MCP servers. `lead/` goes from one step to the next: `listen.rs` reads what the user wrote meanwhile, `guard.rs` stops a model that goes in circles. `draw.rs` has pictures made, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation |
+| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `command.rs`, `serve.rs` for MCP servers. `lead/` goes from one step to the next: `listen.rs` reads what the user wrote meanwhile, `guard.rs` stops a model that goes in circles, `review.rs` looks back before the end. `draw.rs` has pictures made, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation |
 | `provider/apis/` | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq.rs`, `mistral/`, `deepseek/` and `open_router/` for what is different there, `responses/` for OpenAI, `claude/` for Anthropic, through its SDK, and `gemini/` for Google |
 | `provider/drawing.rs` | A `Wish` for a picture and the `Drawing` that comes back; next to it, `drawing.rs` in `gemini/`, `responses/` and `open_router/` says it in the words of each |
-| `provider/transport/` | `http.rs` sends and listens, `events.rs` cuts a stream into events, `endpoint.rs` has addresses and keys, `limits.rs` reads the limits in the headers |
+| `provider/transport/` | `http.rs` sends and listens, `events.rs` cuts a stream into events, `endpoint.rs` has addresses and keys, `limits.rs` reads the limits in the headers, `line.rs` lets agents through one by one after a limit |
 | `provider/failure/` | Names what can go wrong; `problem.rs` reads what a provider says when it refuses |
 | `provider/message/` | What is said to a model; `viewer.rs` decides which pictures of a conversation are sent |
 | `pictures/`    | Makes a picture small enough, keeps it with the session and turns it into what a model takes |
-| `tools/`       | What the model can do, one file for each tool, grouped by what they work with: `files/`, `commands/`, `web/`, `user/` for what it asks or shows the user, `extensions/` for skills, MCP servers and helper agents: `spawn_agent` sends one, `tell_agent` writes to one |
+| `tools/`       | What the model can do, one file for each tool, grouped by what they work with: `files/`, `commands/`, `web/`, `user/` for what it asks or shows the user, `extensions/` for skills, MCP servers and helper agents: `spawn_agent` sends one, `share_tasks` gives several a list, `tell_agent` writes to one |
 | `tools/files/` | `looking/` lists, searches and reads; `changing/` edits and writes, with `matching.rs`, which finds the place of an edit that was copied a little wrong |
 | `tools/action/` | Turns a call into what it wants to do; `scene.rs` is where it happens, `report.rs` what comes back |
 | `tools/toolbox/` | The set of tools an agent gets: `kit.rs` holds what the tools of a session share, `role.rs` says who may use which, `allowed.rs` keeps an agent to some of them |
-| `subagent/`    | Agents sent by the main one: `own/` finds the ones the user wrote, `crew.rs` knows all of them and writes their instructions, `dispatch.rs` starts and runs one, `team.rs` keeps those that are away, `post.rs` carries what they write to each other, `report.rs` writes what the main agent reads |
+| `subagent/`    | Agents sent by the main one: `own/` finds the ones the user wrote, `crew.rs` knows all of them and writes their instructions, `wanted.rs` finds out whether a message asks for some, `dispatch.rs` starts and runs one, `team.rs` keeps those that are away, `post/` carries what they write to each other: `mailbox.rs` is what one of them can do with it, `board/` is the list they share, `sharing.rs` finds agents for it, `report.rs` writes what the main agent reads |
+| `machine/`     | How many agents and commands this computer can take at once |
 | `project/files/` | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal.rs` can undo it |
 | `project/documents/` | Reads a Word document into the same pieces as Markdown (`common::Piece`): `package.rs` opens the file, `word/` reads what is in it, `text.rs` writes it for the model |
 | `project/commands/` | Running commands: `shell.rs` picks the shell, `family.rs` holds everything a command started, `transcript.rs` keeps what it printed, `running.rs` is one command, `lock/` keeps it from writing outside the project |
@@ -26,7 +27,7 @@
 | `prompts/skills/` | Finds skills, fills in their arguments, writes the list the model sees           |
 | `prompts/rules/` | Reads `AGENTS.md` and the other rule files                                       |
 | `prompts/markdown/` | What skills, agents and rules share: front matter, reading files from the project or from home (`shelf.rs`), the lists the model sees (`catalog.rs`), cutting a text that is too long, finding out what a file without a description is for (`gist.rs`) |
-| `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window/` leaves out what doesn't, `typed.rs` completes what the user wrote, `aside.rs` puts a side chat after the work it asks about, `size.rs` guesses how many tokens something takes, `notes.rs` asks for a summary and reads it |
+| `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window/` leaves out what doesn't, `typed.rs` completes what the user wrote, `aside.rs` puts a side chat after the work it asks about, `size.rs` guesses how many tokens something takes, `notes/` asks for a summary and reads it, with `kept.rs` for what is kept word for word |
 | `fake/`        | A small web server that plays the model in tests, and a pretended MCP server, behind the `fake-model` feature |
 
 It knows nothing about windows, pipes or sessions: `turn::run` gets a `Task` and talks to a `Host`, which hears
@@ -45,6 +46,7 @@ question ─┤                                                   ├─ no tool
 | The minute's limit is used up | Says how long, waits, and goes on. Longer waits, like the daily limit, end the turn |
 | The message is too large     | Sends a quarter less, three times at most                             |
 | The conversation doesn't fit | Has the older part summarized first, then goes on                    |
+| Something is left undone     | Tells the model once, then goes on                                   |
 | The key is rejected          | Ends the turn at once                                                |
 
 The fixed part of a request always comes first and never changes, because providers don't count what they
@@ -100,11 +102,35 @@ has the same permissions and journal as its lead, but its own `Seen`, so it read
 agents, ask the user questions of its own or keep a list. An *explore* helper has only the tools that look,
 and `Toolbox::read` refuses the others even if the model asks for them.
 
-**Helpers work next to the lead.** `Team` hands each one to the `Office`, which runs beside the lead in the same turn, eight at once at most; the next ones wait for a seat.
+**Helpers work next to the lead.** `Team` hands each one to the `Office`, which runs beside the lead in the same turn. `Post` has as many seats as `machine::agents_at_once` finds room for, 8 to 64; the next ones wait for one.
 A model that is known to ask for several things in one step waits in the step that sent them, and their last words are the result of the calls. The others hear at once that the helper is at
 work, so they can send the next one, and wait when they have nothing left to do. When the user writes during a wait, `Host::called` ends it: the lead reads the message and goes on, for
 example by sending another helper. A report that comes later goes to the lead as a `ChatMessage::Report`, before its next step. The turn ends only when all helpers are back, or were stopped. Several may change files in the same project: their
 brief says so, and `Journal::write` checks under its lock that the file is still the one that was read, so nobody overwrites what another one wrote.
+
+**They share a list.** `share_tasks` puts tasks on the `Board` of the `Post`, and `Team::share` staffs it: first the agents that tasks are meant for, then those that have already worked on the list and
+are done, then new ones called *Agent 1*, *Agent 2*… Nobody hands out the tasks. A helper that is on the list asks `Mailbox::next_task` when it begins and each time it ends one (`turn/lead/worker.rs`):
+
+| `Next`    | What the helper does                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Task`    | Goes on in the same conversation, with new steps, a new `Guard` and a new `Review`                                  |
+| `Later`   | What is left waits for others. It gives its seat away and sleeps until the board changes or somebody writes to it |
+| `Nothing` | Ends its turn                                                                                                     |
+
+- The words a task ends with are its result. A task that waited gets the results of those before it, so nobody reads the work again.
+- A helper that still waits for an answer it asked for doesn't hand in its task, unless nobody is left who could answer.
+- `Post::leaves` gives back the task of a helper that failed or was stopped. After two of them the task is `Failed`.
+- The lead gets all results in one note when everybody is back, and what is left if something is. If the user writes before that, it gets the results so far.
+- The board says what changed (`Progress::Shared`). The service saves only those tasks and sends them on, so a long list costs nothing while nothing happens.
+- `share_tasks` isn't offered in plan mode, nor to a very small budget before the user asks for agents.
+
+**When there are many.** Sixty-four helpers must not mean sixty-four of everything:
+
+- After a *too many requests*, `Line` lets those who use the same model through one by one, in the order they came, when the wait is over. It is gone as soon as nobody waits.
+- Commands wait for a free core (`Commands::seat`), because one build can use the memory of many agents. An agent itself is a conversation and a connection.
+
+**Nobody works before the plan.** In plan mode `spawn_agent` says that it only sends somebody to look, `Dispatch` refuses the kinds that change things, and `Review::holds` sends the first agent back when the user
+asked for agents: they belong in the plan. After the yes, the result of `propose_plan` reminds the model to start them. A helper that is called back in plan mode hears that it only looks now.
 
 **They write to each other.** `Post` is the post office of one conversation: a place for the lead and one for every helper, each with the letters it has not read yet. A session
 makes its own, and a `Mailbox` knows only the post it came from, so no name leads to an agent of another conversation. `tell_agent` calls `Mailbox::write`, and what happens next depends
@@ -115,6 +141,15 @@ on the one it is for:
 | At work     | Is read by `listen` before its next step, together with what the user wrote                                    |
 | Done        | Calls it back: `Team` starts its turn again from its last conversation (`Former`), and its report comes as usual |
 | Stopped     | Calls it back only if it is from the lead or the user                                                          |
+| The user    | Shows it in the team's chat and in the conversation of the helper                                              |
+
+A helper may write to a name that nobody has yet, because some models send one agent at a time and the first is at work before the second exists. `Post` keeps such a letter as
+`Unclaimed`: `join` gives it to the first helper with a similar name. When everybody is back and it is still there, `settle` gives it to the only other helper, or else to the lead, so it is never lost.
+
+A letter with `needs_answer` makes its reader owe an answer, and so does a message of the user. Whoever still owes one when its turn ends pays with its last words (`Mailbox::answer`),
+so a question is never lost, and a model that forgets to write needs no reminder and no further request.
+
+`ClientRequest::TellTeam` is the user writing in that chat. The service notes the letter at once, then puts the words in the line of every reader (`tell_team`).
 
 When the user writes to a helper that is done and the lead is quiet, `turn::assist` runs the team without asking the model of the lead anything. The report waits for the next question.
 
@@ -122,10 +157,18 @@ When the user writes to a helper that is done and the lead is quiet, `turn::assi
 
 - Nobody asks whether there is a letter. It goes along with a step that is taken anyway.
 - The lead has `tell_agent` from the start, because a tool that appears later would change the beginning of the request, which providers keep. Only with
-  a very small budget does it wait for the first helper. A helper gets it when it has a teammate.
+  a very small budget does it wait for the first helper. A helper always has it, also when it is alone, because the next one may start a moment later.
 - Who is in the team stands in a short note after the task, not in the instructions, so these stay the same for all of them.
 - A helper that is called back goes on with what it has read, instead of a new one reading it again.
 - A letter has 4,000 bytes at most, a helper writes 15, and its teammates call it back 6 times at most. So two of them can't keep each other busy for ever.
+
+**Agents the user asks for have to start.** Some models answer "start two agents that talk" with files that describe them, or with a script that plays them. Four things keep them from it:
+
+- `spawn_agent` and the instructions say that only a tool starts an agent, and that a file in `.agents/agents/` is a kind of agent for later.
+- `wanted.rs` finds such a wish in the message, in several languages and with spelling mistakes, and adds a short note to it. The note only says what to do *if* the user wants agents at work, so a
+  wrong guess does no harm.
+- `Review::holds` sends the first new file that speaks of agents back, once, while the wish is there and nobody was sent. The user isn't asked about it.
+- If the turn is about to end and still nobody was sent, `Review::before_the_end` says so, once.
 
 **What the user writes meanwhile.** `listen` asks `Host::words` before each step and adds every message to the conversation, with a line that says that nothing was
 stopped. `Host::called` ends a wait early: the one for helpers for any message (`Attention::Free`), the one
@@ -158,9 +201,14 @@ question (`RunsCommand` instead of `RunsLocked`); a yes for ever to one never co
 
 So the card says exactly that, and nothing calls it a sandbox. On other systems `lock/elsewhere.rs` says that there is none.
 
-**What fits.** `Budget` takes the smaller of the context window and the limit per minute. Results of tools, rules and the
-lists of skills and agents each get a share of it. A result that comes again word for word is sent once, and a short line stands in its other places. When a conversation doesn't fit, `window/` first forgets old results of
-tools, then leaves out the oldest questions together with everything that belongs to them, so a call never loses its
+**Looking back.** `Review` watches the calls of a turn. Before the turn ends it looks for steps that never began, a command that failed after a change, three edits or two changed
+files that nothing looked at since, and last words that end with a colon. All of it is known without a model, so a turn with nothing left ends as fast as before. Otherwise one message says what
+is missing, and the turn goes on. It happens once for each message of the user, never in plan mode or in a side chat, and not after a question or a refusal.
+
+**What fits.** `Budget` takes the smaller of the context window and the limit per minute. For a model in the user's own network, `window_now` in the service
+reads the window again before each turn, because such a model can be loaded with another one at any time. Results of tools, rules and the
+lists of skills and agents each get a share of it. A result that comes again word for word is sent once, and a short line stands in its other places. When a conversation doesn't fit, `window/` goes from what is easy to find again
+to what isn't: a file that was read again later, then old results and the text of old edits, first cut and then left out (`forgetting.rs`). Then it leaves out the oldest questions together with everything that belongs to them, so a call never loses its
 result. If the newest step alone is too much, its pictures go first and then its longest results are cut in the middle, so a request always fits
 unless the question itself is too long.
 
@@ -170,8 +218,10 @@ the same one is about 800 tokens in one place and 2,048 at Groq. A budget under 
 command runs in the background, `use_page` only after a look at the page, and older looks are left out at once.
 
 **Summaries.** Before anything is left out, `Window::parting` splits the conversation: the older part, and what must stay as
-it is, namely the current question and the last step. If the older part is worth a request, `summarize` has the model write
-notes about it, and `Window::replace` puts them in its place as `ChatMessage::Summary`. When that fails, or the notes run wild, the turn goes on
+it is, namely the current question and as many of the last steps as fit in a third of the room. If the older part is worth a request, `summarize` has the model write
+notes about it, and `Window::replace` puts them in its place as `ChatMessage::Summary`. A model may forget to write down what matters most, so `Kept` collects that without one: the first
+message and its answer, the later messages of the user, the approved plan, the list of steps and the changed files. The next summary reads them back from the older one, so they
+survive any number of summaries. When that fails, or the notes run wild, the turn goes on
 with what fits, and doesn't try again. The host hears about the summary only after the next answer came, so a model that can't go on never replaces the
 conversation with its notes.
 

@@ -6,6 +6,7 @@ const TIGHT: u32 = 16_000;
 pub struct Budget {
     pub most: u32,
     pub a_picture: Option<u32>,
+    a_minute: Option<u32>,
 }
 
 impl Budget {
@@ -13,16 +14,23 @@ impl Budget {
         Self {
             most,
             a_picture: None,
+            a_minute: None,
         }
     }
 
     pub fn new(context_window: Option<u32>, tokens_per_minute: Option<u32>) -> Self {
-        let most = match (context_window, tokens_per_minute) {
-            (Some(window), Some(limit)) => window.min(limit),
-            (Some(most), None) | (None, Some(most)) => most,
-            (None, None) => UNKNOWN,
-        };
-        Self::of(most.min(LARGEST))
+        let known = context_window.into_iter().chain(tokens_per_minute).min();
+        Self {
+            a_minute: tokens_per_minute,
+            ..Self::of(known.unwrap_or(UNKNOWN).min(LARGEST))
+        }
+    }
+
+    pub fn in_a_window_of(self, tokens: u32) -> Self {
+        Self {
+            a_picture: self.a_picture,
+            ..Self::new(Some(tokens), self.a_minute)
+        }
     }
 
     pub fn with_a_picture_of(self, tokens: Option<u32>) -> Self {
@@ -72,5 +80,14 @@ mod tests {
         assert_eq!(Budget::new(Some(4096), Some(250_000)).most, 4096);
         assert_eq!(Budget::new(None, None).most, UNKNOWN);
         assert_eq!(Budget::new(Some(1_000_000), None).most, LARGEST);
+    }
+
+    #[test]
+    fn a_window_that_changed_counts_from_now_on() {
+        let budget = Budget::new(Some(4096), None).with_a_picture_of(Some(256));
+        let now = budget.in_a_window_of(13_568);
+        assert_eq!((now.most, now.a_picture), (13_568, Some(256)));
+        let limited = Budget::new(Some(4096), Some(8000));
+        assert_eq!(limited.in_a_window_of(13_568).most, 8000);
     }
 }

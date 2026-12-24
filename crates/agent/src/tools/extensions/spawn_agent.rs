@@ -30,7 +30,10 @@ pub struct SpawnAgent {
     pub model: Option<String>,
 }
 
-pub fn spec(kinds: &[String], models: Option<&str>) -> ToolSpec {
+const WORKS_NOW: &str = "Start an agent (a subagent) that works now, beside you. Only this starts one: a file or a script never does. When the user asks for agents, use it at once, also for a small test. Else use it for separate work, such as searching through many files, and do small things yourself. It knows only the task you write, and only its report comes back. They work at the same time, each with its own files, and are a team: they know each other by title and talk with tell_agent, never through files. When they need each other, start all of them and write in each task what to tell whom, by title.";
+const ONLY_LOOKS: &str = "Send an agent that looks something up for your plan, such as searching through many files. It changes nothing, and only its report comes back. The agents that do the work start after the user says yes to the plan: say in the plan who does what.";
+
+pub fn spec(kinds: &[String], models: Option<&str>, only_plans: bool) -> ToolSpec {
     let known = |name: &str| kinds.iter().any(|kind| kind == name);
     let what = match (known("explore"), known("general")) {
         (true, true) => "explore only looks, general also changes files and runs commands",
@@ -38,12 +41,16 @@ pub fn spec(kinds: &[String], models: Option<&str>) -> ToolSpec {
         (false, true) => "general changes files and runs commands",
         (false, false) => "the agent to send",
     };
+    let task = match only_plans {
+        true => "All it needs to know: what to find, where, what to report",
+        false => "All it needs to know: what to find or do, where, what to report",
+    };
     let mut properties = json!({
         "kind": { "type": "string", "enum": kinds, "description": what },
         "title": { "type": "string", "description": "3 to 6 words for the user" },
         "task": {
             "type": "string",
-            "description": "All it needs to know: what to find or do, where, what to report",
+            "description": task,
         },
     });
     if let Some(models) = models {
@@ -54,7 +61,10 @@ pub fn spec(kinds: &[String], models: Option<&str>) -> ToolSpec {
     }
     ToolSpec {
         name: NAME.into(),
-        description: "Send an agent to do a separate piece of work. It knows only the task you write, and only its report comes back, so your context stays small. Good for searching through many files. Do small things yourself. They work at the same time: one per independent piece, each with its own files.".into(),
+        description: match only_plans {
+            true => ONLY_LOOKS.into(),
+            false => WORKS_NOW.into(),
+        },
         parameters: json!({
             "type": "object",
             "properties": properties,
@@ -104,7 +114,7 @@ mod tests {
     fn a_model_is_offered_only_when_there_is_a_choice() {
         let kinds = ["explore".to_owned()];
         let model = |models| {
-            let spec = spec(&kinds, models);
+            let spec = spec(&kinds, models, false);
             spec.parameters["properties"]["model"]["description"].clone()
         };
         assert!(model(None).is_null());

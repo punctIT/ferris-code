@@ -14,6 +14,7 @@ use crate::app::window::panels::details_shown;
 use crate::platform::desktop::file_manager;
 use crate::state::{Action, Dialog, Pick, PreviewKind, PreviewTab, SettingsPage, View, Written};
 use crate::ui::pictures;
+use crate::views::side_panels::preview::side_input;
 
 pub(super) const STUDIO: &str = "/studio ";
 
@@ -224,6 +225,16 @@ impl FerrisCodeApp {
                 Action::OpenAside => self.open_aside(),
                 Action::NewAside => self.start_aside(String::new()),
                 Action::SendInSide(id) => self.send_in_side(id),
+                Action::ChooseReader { session, reader } => {
+                    let draft = self.state.preview.drafts.entry(session).or_default();
+                    draft.reader = reader;
+                    ctx.memory_mut(|m| m.request_focus(side_input(session)));
+                }
+                Action::LookAtTeam { session, look } => {
+                    let draft = self.state.preview.drafts.entry(session).or_default();
+                    draft.team.turn_to(look);
+                }
+                Action::SendToTeam(session) => self.send_to_team(session),
                 Action::SetAgentModel { kind, model } => {
                     self.state.composer.agents.set(kind, model);
                 }
@@ -398,8 +409,10 @@ impl FerrisCodeApp {
                         self.state.tool_toggles.insert(key);
                     }
                 }
-                Action::ToggleThinking => {
-                    self.state.shows_thinking = !self.state.shows_thinking;
+                Action::ToggleThinking(session) => {
+                    if !self.state.shown_thinking.remove(&session) {
+                        self.state.shown_thinking.insert(session);
+                    }
                 }
                 Action::Copy(text) => ctx.copy_text(text),
                 Action::Retry(session) => self.retry(session),

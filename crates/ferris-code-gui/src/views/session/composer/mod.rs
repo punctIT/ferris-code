@@ -6,8 +6,8 @@ mod waiting;
 use std::sync::Arc;
 
 use eframe::egui::{
-    Align2, ColorImage, Event, EventFilter, Frame, Id, Key, Margin, Modifiers, Rect, RichText,
-    Role, Shadow, Stroke, TextBuffer, TextEdit, Ui, WidgetInfo,
+    Align2, ColorImage, Event, EventFilter, Frame, Id, Margin, Rect, RichText, Role, Shadow,
+    Stroke, TextBuffer, TextEdit, Ui, WidgetInfo,
     text::{CCursor, CCursorRange, LayoutJob, TextFormat},
 };
 
@@ -15,6 +15,7 @@ use common::{Prompts, SessionKind, Workspace, mentions};
 
 use crate::state::Action;
 use crate::state::composer::suggestions::missing_words;
+use crate::ui::text::keys::wants_to_send;
 use crate::ui::theme::{self, color};
 use crate::views::ViewContext;
 use crate::views::session::composer::footer::footer;
@@ -76,15 +77,10 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
 
 fn input(ui: &mut Ui, cx: &mut ViewContext<'_>, id: Id, placeholder: &str, opts: &Options<'_>) {
     let focused = ui.memory(|m| m.has_focus(id));
-    let send = if cx.state.prefs.send_with_enter {
-        Modifiers::NONE
-    } else {
-        Modifiers::COMMAND
-    };
     for image in ui.input(|input| pasted(&input.events)) {
         cx.act(Action::PastePicture(image));
     }
-    if focused && ui.input_mut(|i| i.consume_key(send, Key::Enter)) {
+    if focused && wants_to_send(ui, cx.state.prefs.send_with_enter) {
         cx.act(Action::Send);
     }
     let prompts = cx.store.prompts(cx.state.folder(cx.store));

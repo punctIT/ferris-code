@@ -8,6 +8,7 @@ use crate::turn::step::{Desk, Done};
 const NOTHING_TO_APPROVE: &str =
     "The user already lets you work, so there is nothing to approve. Go on with the work.";
 const APPROVED: &str = "The user approved the plan. You can change files and run commands now. Keep the steps with update_tasks and start with the first one.";
+const NOW_THE_AGENTS: &str = " The agents of the plan start now, with spawn_agent or share_tasks: those that looked something up for the plan can't change anything.";
 const NOT_YET: &str = "The user doesn't want to start with this plan. Don't propose it again: ask in one sentence what should be different, then stop.";
 
 impl<H: Host> Desk<'_, H> {
@@ -23,7 +24,11 @@ impl<H: Host> Desk<'_, H> {
         if let Some(mode) = about.mode_after(&reply) {
             permissions.set_mode(mode);
             card.show(ToolStatus::Passed);
-            return Done::well(APPROVED);
+            let agents = match self.tools.mail().expects_a_team() {
+                true => NOW_THE_AGENTS,
+                false => "",
+            };
+            return Done::well(format!("{APPROVED}{agents}"));
         }
         card.show(ToolStatus::Denied);
         let why = match reply {

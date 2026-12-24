@@ -12,14 +12,43 @@ use crate::platform::process::service_process::ServiceProcess;
 
 const PAUSE: Duration = Duration::from_millis(150);
 const PAUSE_FOR_A_STRANGER: Duration = Duration::from_secs(1);
+const STEPS_TOGETHER: Duration = Duration::from_millis(33);
 
-pub type Waker = Box<dyn Fn() + Send>;
+pub type Waker = Box<dyn Fn(Duration) + Send>;
 
 #[derive(Debug)]
 pub enum Update {
     Event(Box<ServerEvent>),
     Lost,
     Incompatible,
+}
+
+impl Update {
+    fn is_seen_within(&self) -> Duration {
+        match self {
+            Self::Event(event) if is_a_step(event) => STEPS_TOGETHER,
+            _ => Duration::ZERO,
+        }
+    }
+}
+
+fn is_a_step(event: &ServerEvent) -> bool {
+    matches!(
+        event,
+        ServerEvent::SessionCreated(_)
+            | ServerEvent::SessionChanged(_)
+            | ServerEvent::ActivityChanged { .. }
+            | ServerEvent::DetailsChanged { .. }
+            | ServerEvent::MessageStarted { .. }
+            | ServerEvent::MessageChanged { .. }
+            | ServerEvent::BlockAdded { .. }
+            | ServerEvent::BlockUpdated { .. }
+            | ServerEvent::TextDelta { .. }
+            | ServerEvent::LetterWritten { .. }
+            | ServerEvent::TeamTasksChanged { .. }
+            | ServerEvent::ProcessUpdated { .. }
+            | ServerEvent::UsageRead(_)
+    )
 }
 
 type Outbox = Arc<Mutex<Option<Sender<ClientRequest>>>>;
@@ -120,8 +149,9 @@ impl Link {
     }
 
     fn tell(&self, update: Update) -> Result<(), Closed> {
+        let within = update.is_seen_within();
         self.tell.send(update).map_err(|_| Closed)?;
-        (self.wake)();
+        (self.wake)(within);
         Ok(())
     }
 
@@ -145,8 +175,8 @@ fn writer(mut out: Stream) -> Sender<ClientRequest> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::SessionId;
     use common::connection::pipe::{Accept, Listener};
+    use common::{MessageId, SessionId};
     use std::time::Instant;
 
     fn name(test: &str) -> String {
@@ -181,7 +211,7 @@ mod tests {
     fn it_finds_the_service_again_after_losing_it() {
         let name = name("again");
         let listener = pipe::listen(&name).unwrap();
-        let connection = Connection::open(name, None, Box::new(|| {}));
+        let connection = Connection::open(name, None, Box::new(|_| {}));
         for round in ["first", "second"] {
             let (mut stream, mut lines) = accept(&listener);
             wire::write(&mut stream, &hello(round)).unwrap();
@@ -197,17 +227,30 @@ mod tests {
     #[test]
     fn requests_without_a_service_go_nowhere() {
         let name = name("nobody");
-        let connection = Connection::open(name, None, Box::new(|| {}));
+        let connection = Connection::open(name, None, Box::new(|_| {}));
         connection.send(ClientRequest::OpenSession(SessionId(1)));
         thread::sleep(Duration::from_millis(50));
         assert!(connection.try_recv().is_none());
     }
 
     #[test]
+    fn small_steps_are_shown_together() {
+        let word = ServerEvent::TextDelta {
+            session: SessionId(1),
+            message: MessageId(1),
+            text: "a".into(),
+        };
+        let within = |event| Update::Event(Box::new(event)).is_seen_within();
+        assert_eq!(within(word), STEPS_TOGETHER);
+        assert_eq!(within(hello("a")), Duration::ZERO);
+        assert_eq!(Update::Lost.is_seen_within(), Duration::ZERO);
+    }
+
+    #[test]
     fn another_protocol_is_reported() {
         let name = name("other");
         let listener = pipe::listen(&name).unwrap();
-        let connection = Connection::open(name, None, Box::new(|| {}));
+        let connection = Connection::open(name, None, Box::new(|_| {}));
         let mut stream = listener.accept().unwrap();
         let theirs = b"{\"protocol\":999}\n";
         std::io::Write::write_all(&mut stream, theirs).unwrap();

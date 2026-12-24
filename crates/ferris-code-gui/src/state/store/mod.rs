@@ -1,4 +1,5 @@
 mod open_session;
+mod reader;
 
 use std::collections::HashMap;
 
@@ -12,6 +13,7 @@ use common::{
 use crate::state::PlanId;
 
 pub use open_session::OpenSession;
+pub use reader::Reader;
 
 fn settle(activity: &mut Activity) {
     if activity.is_busy() {
@@ -290,7 +292,7 @@ impl Store {
                 summary,
                 messages,
                 details,
-                letters,
+                team,
                 asks,
                 waiting,
                 busy,
@@ -301,7 +303,7 @@ impl Store {
                     None => &mut self.open,
                 };
                 let mut opened = OpenSession::new(summary, messages, details, asks, busy, now);
-                (opened.waiting, opened.letters) = (waiting, letters);
+                (opened.waiting, opened.team) = (waiting, team);
                 *place = Some(opened);
                 return self.plan_proposed(session);
             }
@@ -358,6 +360,7 @@ impl Store {
             | ServerEvent::AskClosed { session, .. }
             | ServerEvent::WaitingChanged { session, .. }
             | ServerEvent::LetterWritten { session, .. }
+            | ServerEvent::TeamTasksChanged { session, .. }
             | ServerEvent::ProcessUpdated { session, .. } => {
                 let proposes = matches!(&ev, ServerEvent::AskOpened { ask, .. } if ask.about == AskAbout::Plan);
                 let page = shown_page(&ev);
@@ -435,7 +438,7 @@ mod tests {
                 summary: summary(1),
                 messages: vec![],
                 details: SessionDetails::default(),
-                letters: vec![],
+                team: Box::default(),
                 asks: vec![],
                 waiting: vec![],
                 busy: BusyFor::default(),
@@ -516,7 +519,7 @@ mod tests {
                 processes: vec![process],
                 ..Default::default()
             },
-            letters: vec![],
+            team: Box::default(),
             asks: vec![],
             waiting: vec![],
             busy: BusyFor::default(),
@@ -538,7 +541,7 @@ mod tests {
                 summary: summary(1),
                 messages: vec![],
                 details: SessionDetails::default(),
-                letters: vec![],
+                team: Box::default(),
                 asks: vec![],
                 waiting: vec![],
                 busy: BusyFor::default(),
@@ -577,7 +580,7 @@ mod tests {
             summary: busy,
             messages: vec![],
             details: SessionDetails::default(),
-            letters: vec![],
+            team: Box::default(),
             asks: vec![],
             waiting: vec![],
             busy: BusyFor {
@@ -638,7 +641,7 @@ mod tests {
             summary: agent,
             messages: vec![],
             details: SessionDetails::default(),
-            letters: vec![],
+            team: Box::default(),
             asks: vec![],
             waiting: vec![],
             busy: BusyFor::default(),
@@ -721,7 +724,7 @@ mod tests {
             summary: summary(1),
             messages: vec![],
             details: SessionDetails::default(),
-            letters: vec![],
+            team: Box::default(),
             asks,
             waiting: vec![],
             busy: BusyFor::default(),
@@ -763,7 +766,7 @@ mod tests {
         };
         store.apply(written(2), 0.0);
         store.apply(written(1), 0.0);
-        let letters = &store.open.as_ref().unwrap().letters;
+        let letters = &store.open.as_ref().unwrap().team.letters;
         assert_eq!(letters.len(), 1);
         assert_eq!(letters[0].text, "From chat 1");
         assert!(store.opened(SessionId(1)).is_some());
@@ -842,7 +845,7 @@ mod tests {
                 summary: summary(1),
                 messages: messages.clone(),
                 details: SessionDetails::default(),
-                letters: vec![],
+                team: Box::default(),
                 asks,
                 waiting: vec![],
                 busy: BusyFor::default(),

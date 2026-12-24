@@ -9,7 +9,7 @@ use agent::subagent::{Crew, OwnAgents};
 use agent::tools::{Kit, Toolbox, at_a_glance};
 use agent::web::Engine;
 use chrono::Local;
-use common::{MessageId, SessionKind, SessionSummary};
+use common::{MessageId, SessionKind, SessionSummary, TeamTask};
 
 use crate::mcp::Pool;
 
@@ -23,6 +23,7 @@ pub struct Preparation {
     pub talk: Vec<ChatMessage>,
     pub is_aside: bool,
     pub former: Vec<String>,
+    pub team_tasks: Vec<TeamTask>,
     pub servers: Option<Pool>,
     pub engine: Option<Engine>,
     pub models: Option<String>,
@@ -64,14 +65,15 @@ impl Preparation {
         let inside = boundary.as_ref().map(at_a_glance);
         let mut crew = Crew::new(workspace, rules.as_deref(), own)
             .choosing_from(self.models)
-            .after(self.former);
+            .after(self.former)
+            .with_a_list(self.team_tasks);
         if let Some(inside) = &inside {
             crew = crew.seeing(inside);
         }
         let completed = self.typed.and_then(|text| {
-            let grants = &self.kit.permissions.grants;
+            let permissions = &self.kit.permissions;
             let crew = in_folder.then_some(&crew);
-            let whole = typed::whole(&text, &skills, crew, self.budget.most, grants);
+            let whole = typed::whole(&text, &skills, crew, self.budget.most, permissions);
             match inside.filter(|_| is_new) {
                 Some(inside) => {
                     let today = Local::now().format("%Y-%m-%d").to_string();

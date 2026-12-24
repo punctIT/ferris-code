@@ -12,7 +12,9 @@ mod tests;
 use std::future::Future;
 use std::time::Duration;
 
-use common::{AskAbout, AskReply, Letter, Limit, PageSeen, PageWish, Picture, ToolCall};
+use common::{
+    AskAbout, AskReply, Letter, Limit, PageSeen, PageWish, Picture, TeamChange, ToolCall,
+};
 use tokio::select;
 
 use crate::context::Window;
@@ -44,6 +46,7 @@ pub enum Progress {
     Completed(ChatMessage),
     Wrote(Letter),
     Read(Letter),
+    Shared(TeamChange),
     Tasks(Vec<common::Task>),
     Picture(Picture),
     ToolStarted(ToolCall),

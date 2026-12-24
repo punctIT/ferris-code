@@ -68,10 +68,16 @@ impl Patience {
         host: &impl Host,
     ) -> Result<Answer, Failure> {
         let mut troubles = Troubles::default();
+        let line = provider.line(&task.model.endpoint, &task.model.name);
         loop {
+            let tell = |left| host.report(Progress::LimitReached(left));
+            let mut turn = line.turn(tell).await;
             let mut spoke = false;
             let mut hear = |heard: Heard| match heard {
                 Heard::Started { limits } => {
+                    if let Some(turn) = turn.take() {
+                        turn.passes();
+                    }
                     host.report(Progress::Thinking);
                     if !limits.is_empty() {
                         host.report(Progress::Limits(limits));
@@ -107,6 +113,11 @@ impl Patience {
             let Some(wait) = wait else {
                 return Err(failure);
             };
+            if matches!(failure, Failure::LimitReached { .. }) {
+                line.hold(wait);
+                continue;
+            }
+            drop(turn);
             rest(&failure, wait, host).await;
         }
     }

@@ -5,14 +5,18 @@ mod tests;
 
 use std::ops::RangeInclusive;
 
+use crate::context::notes::Kept;
 use crate::context::window::forgetting::{
-    AS_BEFORE, AS_LATER, NO_PICTURES, NO_ROOM, OLD_REPORT, REMOVED, forget_old_pages, say_once,
+    AS_BEFORE, AS_LATER, CUT, NO_PICTURES, NO_ROOM, OLD_REPORT, REMOVED, forget_old_looks,
+    forget_old_pages, forget_written, say_once,
 };
 use crate::context::{Budget, notes, size};
 use crate::provider::{ChatMessage, ToolSpec};
 
 const WORTH_IT: u32 = 4;
 const MOST_TRIES: usize = 6;
+const SHARE_OF_THE_END: u32 = 3;
+const SHORT: usize = 600;
 const LEAST_KEPT: usize = 400;
 const ENOUGH_TO_LEARN: u32 = 500;
 const LIKELY: RangeInclusive<u32> = 60..=250;
@@ -27,6 +31,7 @@ pub struct Window {
 
 pub struct Parting {
     pub old: Vec<ChatMessage>,
+    pub words: Kept,
     kept: Vec<ChatMessage>,
 }
 
@@ -94,27 +99,51 @@ impl Window {
             return None;
         }
         let question = question(&self.talk)?;
-        let step = last_step(&self.talk).filter(|step| *step > question);
-        let end = step.unwrap_or(question);
-        let start = system(&self.talk);
-        let old = self.talk[start..end].to_vec();
-        let mut kept = vec![self.talk[question].clone()];
-        kept.extend(
-            self.talk[step.unwrap_or(self.talk.len())..]
-                .iter()
-                .map(plain),
-        );
-        let mut weight: u32 = old.iter().map(|m| self.tokens_in(m)).sum();
-        if step.is_some() {
-            weight -= self.tokens_in(&self.talk[question]);
+        let end = self.where_the_end_begins(question);
+        let old = self.talk[system(&self.talk)..end].to_vec();
+        let asked = &self.talk[question];
+        let asked = (question < end).then_some(asked);
+        let goes = |message: &&ChatMessage| {
+            !matches!(message, ChatMessage::Summary { .. }) && Some(*message) != asked
+        };
+        let weight: u32 = old.iter().filter(goes).map(|m| self.tokens_in(m)).sum();
+        if weight < self.room() / WORTH_IT {
+            return None;
         }
-        (weight >= self.room() / WORTH_IT).then_some(Parting { old, kept })
+        let end = self.talk[end..].iter().map(plain);
+        Some(Parting {
+            words: Kept::from(&old, asked),
+            kept: asked.cloned().into_iter().chain(end).collect(),
+            old,
+        })
+    }
+
+    fn where_the_end_begins(&self, question: usize) -> usize {
+        let last = last_step(&self.talk).filter(|step| *step > question);
+        let mut end = last.unwrap_or(question);
+        let first = head(&self.talk) + 1;
+        let mut left = self.room().saturating_sub(self.tools) / SHARE_OF_THE_END;
+        let mut place = self.talk.len();
+        while place > first {
+            place -= 1;
+            let message = &self.talk[place];
+            let Some(rest) = left.checked_sub(self.tokens_in(message)) else {
+                break;
+            };
+            left = rest;
+            if place < end && begins_something(message) {
+                end = place;
+            }
+        }
+        end
     }
 
     pub fn all(&self) -> Parting {
+        let old = self.talk[system(&self.talk)..].to_vec();
         Parting {
-            old: self.talk[system(&self.talk)..].to_vec(),
+            words: Kept::from(&old, None),
             kept: Vec::new(),
+            old,
         }
     }
 
@@ -158,6 +187,7 @@ impl Window {
             return brief;
         }
         say_once(&mut list, AS_LATER);
+        forget_old_looks(&mut list);
         let mut size = self.size(&list);
         let room = most / 3 * 2;
         let start = head(&list);
@@ -228,6 +258,19 @@ impl Window {
     }
 
     fn forget_results(&self, list: &mut [ChatMessage], size: &mut u32, room: u32) {
+        for message in list.iter_mut() {
+            if *size <= room {
+                return;
+            }
+            let before = self.tokens_in(message);
+            forget_written(message);
+            if let ChatMessage::Tool { content, .. } | ChatMessage::Report { content } = message
+                && content.len() > SHORT * 2
+            {
+                *content = format!("{}\n{CUT}", notes::clip(content, SHORT));
+            }
+            *size = *size - before + self.tokens_in(message);
+        }
         for message in list {
             if *size <= room {
                 return;
@@ -276,6 +319,13 @@ fn head(list: &[ChatMessage]) -> usize {
 fn question(list: &[ChatMessage]) -> Option<usize> {
     list.iter()
         .rposition(|m| matches!(m, ChatMessage::User { .. }))
+}
+
+fn begins_something(message: &ChatMessage) -> bool {
+    matches!(
+        message,
+        ChatMessage::User { .. } | ChatMessage::Assistant { .. }
+    )
 }
 
 fn plain(message: &ChatMessage) -> ChatMessage {

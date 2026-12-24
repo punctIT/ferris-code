@@ -6,7 +6,8 @@ use crate::turn::{Host, Progress};
 
 impl<H: Host> Desk<'_, H> {
     pub(super) fn write_to_agent(&self, message: &TellAgent) -> Done {
-        let sent = self.tools.mail().write(&message.to, &message.text);
+        let mail = self.tools.mail();
+        let sent = mail.write(&message.to, &message.text, message.needs_answer);
         let (status, target) = match &sent {
             Ok(sent) => (ToolStatus::Passed, sent.letter.to.name()),
             Err(_) => (ToolStatus::Failed, &*message.to),

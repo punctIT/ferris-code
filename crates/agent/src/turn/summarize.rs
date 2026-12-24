@@ -79,7 +79,8 @@ pub(super) async fn summarize<H: Host>(
         card.give_up("Not done");
         return written.map(|_| None);
     };
-    let fresh = window.replace(parting, notes::summary(&written));
+    let summary = notes::summary(&parting.words, &written, budget);
+    let fresh = window.replace(parting, summary);
     card.show_with(ToolStatus::Passed, ToolOutput::Markdown(written));
     Ok(Some(fresh))
 }

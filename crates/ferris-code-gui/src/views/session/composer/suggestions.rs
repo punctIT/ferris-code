@@ -9,6 +9,7 @@ use crate::state::composer::suggestions::{Entry, Typed};
 use crate::state::{Action, Pick};
 use crate::ui::icons::{self, Icon};
 use crate::ui::surfaces::glass;
+use crate::ui::text::keys::pressed_exactly;
 use crate::ui::theme::{self, color};
 use crate::ui::{motion, widgets};
 use crate::views::ViewContext;
@@ -47,7 +48,7 @@ pub(super) fn keys(ui: &Ui, cx: &mut ViewContext<'_>, entries: &[Entry<'_>]) {
     if !list.open {
         return;
     }
-    let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+    let pressed = |key| pressed_exactly(ui, Modifiers::NONE, key);
     for (key, forward) in [(Key::ArrowDown, true), (Key::ArrowUp, false)] {
         if pressed(key) {
             list.step(forward, entries.len());

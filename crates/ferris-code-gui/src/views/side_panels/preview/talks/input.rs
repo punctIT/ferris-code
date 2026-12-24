@@ -1,11 +1,12 @@
 use eframe::egui::{
-    EventFilter, Frame, Id, Key, Margin, Modifiers, Rect, RichText, Role, ScrollArea, Stroke,
-    TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
+    EventFilter, Frame, Id, Margin, Rect, RichText, Role, ScrollArea, Stroke, TextEdit, Ui,
+    UiBuilder, Vec2, WidgetInfo,
 };
 
 use common::SessionId;
 
 use crate::state::Action;
+use crate::ui::text::keys::wants_to_send;
 use crate::ui::theme::{self, color};
 use crate::views::ViewContext;
 use crate::views::session::composer::send_mark;
@@ -18,6 +19,7 @@ pub(super) struct Input {
     pub to: SessionId,
     pub label: &'static str,
     pub hint: &'static str,
+    pub sends: Action,
     pub can_stop: bool,
     pub is_shown: bool,
     pub takes_focus: bool,
@@ -31,13 +33,8 @@ impl Input {
     pub fn show(self, ui: &mut Ui, cx: &mut ViewContext<'_>) {
         let input = side_input(self.to);
         let focused = ui.memory(|m| m.has_focus(input));
-        let send = if cx.state.prefs.send_with_enter {
-            Modifiers::NONE
-        } else {
-            Modifiers::COMMAND
-        };
-        if focused && ui.input_mut(|i| i.consume_key(send, Key::Enter)) {
-            cx.act(Action::SendInSide(self.to));
+        if focused && wants_to_send(ui, cx.state.prefs.send_with_enter) {
+            cx.act(self.sends.clone());
         }
         let online = cx.store.online();
         let draft = cx.state.preview.drafts.entry(self.to).or_default();
@@ -97,7 +94,7 @@ impl Input {
         if pressed {
             cx.act(match self.can_stop {
                 true => Action::StopAgent(self.to),
-                false => Action::SendInSide(self.to),
+                false => self.sends,
             });
         }
     }

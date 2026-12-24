@@ -3,6 +3,7 @@ mod cards;
 mod engine;
 mod hiring;
 mod letters;
+mod team_tasks;
 
 use common::SessionId;
 

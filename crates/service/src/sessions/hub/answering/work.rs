@@ -1,6 +1,7 @@
 use std::future::pending;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use agent::project::files::Seen;
 use agent::provider::{Failure, Provider};
@@ -10,12 +11,15 @@ use common::{AskAbout, AskReply, PageSeen, PageWish, SessionId};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Mutex, Notify, oneshot, watch};
 use tokio::task::spawn_blocking;
+use tokio::time::timeout;
 
 use crate::sessions::hub::News;
 use crate::sessions::hub::answering::starting::preparation::Preparation;
 use crate::sessions::hub::answering::{Ending, Job};
 use crate::sessions::session::Line;
 use crate::sessions::wording;
+
+const LONGEST_LOOK: Duration = Duration::from_secs(2);
 
 pub struct Desk {
     pub session: SessionId,
@@ -119,13 +123,30 @@ impl Helper for Desk {
     }
 }
 
+async fn window_now(client: &Provider, model: &Model) -> Option<u32> {
+    if !model.endpoint.own_network {
+        return None;
+    }
+    let models = timeout(LONGEST_LOOK, client.models(&model.endpoint)).await;
+    let mut models = models.ok()?.ok()?.into_iter();
+    models.find(|known| known.id == model.name)?.context_window
+}
+
 pub async fn work(
     client: Provider,
     pace: Pace,
     mut task: Task,
-    preparation: Preparation,
+    mut preparation: Preparation,
     desk: Desk,
 ) {
+    let window = window_now(&client, &task.model).await;
+    let budget = window.map(|tokens| task.model.budget.in_a_window_of(tokens));
+    if let Some(budget) = budget.filter(|budget| *budget != task.model.budget) {
+        (task.model.budget, preparation.budget) = (budget, budget);
+    }
+    if let Some(tokens) = window {
+        desk.tell(|session, run| News::WindowSeen(session, run, tokens));
+    }
     let ready = spawn_blocking(|| preparation.ready()).await;
     let ending = match ready.ok().flatten() {
         Some(ready) => {

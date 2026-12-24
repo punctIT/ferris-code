@@ -8,6 +8,8 @@ use crate::project::workspace::Boundary;
 use crate::prompts::markdown::{Shelf, catalog};
 use crate::tools::Allowed;
 
+pub use find::describes_an_agent;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnAgent {
     pub name: String,

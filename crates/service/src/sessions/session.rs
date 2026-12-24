@@ -4,8 +4,9 @@ use std::time::Instant;
 use agent::provider::ChatMessage;
 use agent::tools::Kit;
 use common::{
-    Activity, Ask, Block, BusyFor, ChangedBy, HowToAnswer, Letter, Message, MessageId, PageSeen,
-    ProviderKind, Role, SessionDetails, SessionId, SessionSummary, Subagent, WaitingMessage,
+    Activity, Ask, Block, BusyFor, ChangedBy, HowToAnswer, Message, MessageId, PageSeen,
+    ProviderKind, Role, SessionDetails, SessionId, SessionSummary, Subagent, TeamSoFar, TeamTask,
+    WaitingMessage,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{Notify, oneshot, watch};
@@ -96,6 +97,7 @@ impl Run {
 pub struct Waiting {
     pub message: WaitingMessage,
     pub how: HowToAnswer,
+    pub is_noted: bool,
 }
 
 pub struct Session {
@@ -200,8 +202,16 @@ impl Session {
         talk.map(|(message, _)| message.clone()).collect()
     }
 
-    pub fn letters(&self) -> &[Letter] {
-        self.talk.as_ref().map_or(&[], |talk| &talk.letters)
+    pub fn team(&self) -> TeamSoFar {
+        let talk = self.talk.as_ref();
+        talk.map_or_else(TeamSoFar::default, |talk| TeamSoFar {
+            letters: talk.letters.clone(),
+            tasks: talk.team_tasks.clone(),
+        })
+    }
+
+    pub fn team_tasks(&self) -> &[TeamTask] {
+        self.talk.as_ref().map_or(&[], |talk| &talk.team_tasks)
     }
 
     pub fn waiting(&self) -> Vec<WaitingMessage> {

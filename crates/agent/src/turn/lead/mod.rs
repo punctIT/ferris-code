@@ -1,14 +1,18 @@
 mod guard;
 mod listen;
+mod review;
+mod worker;
 
 use crate::context::Window;
 use crate::provider::{Answer, Call, ChatMessage, Failure, Provider, ToolSpec};
 use crate::subagent::Team;
-use crate::tools::{MAKE_PICTURE, SPAWN_AGENT, Toolbox};
+use crate::tools::{MAKE_PICTURE, SHARE_TASKS, SPAWN_AGENT, Toolbox};
 use crate::turn::connect::connect;
 use crate::turn::draw::Easel;
 use crate::turn::lead::guard::Guard;
-use crate::turn::lead::listen::{aloud, is_answered, listen};
+use crate::turn::lead::listen::{aloud, asks_for_agents, is_answered, listen};
+use crate::turn::lead::review::Review;
+use crate::turn::lead::worker::mail_on_the_list;
 use crate::turn::patience::Patience;
 use crate::turn::step::{self, Done};
 use crate::turn::summarize::summarize;
@@ -28,6 +32,7 @@ pub(super) struct Lead<'a, H: Host> {
     specs: Vec<ToolSpec>,
     patience: Patience,
     guard: Guard,
+    review: Review,
     steps: usize,
     may_summarize: bool,
     may_ask_again: bool,
@@ -47,16 +52,22 @@ impl<'a, H: Host> Lead<'a, H> {
         if let Some(tools) = &task.tools {
             connect(tools, &mut history, host).await;
         }
+        let wants_agents = team.may_send() && asks_for_agents(&history);
+        if wants_agents && let Some(tools) = &task.tools {
+            tools.mail().expect_a_team();
+        }
         let specs = task.specs();
+        let window = Window::new(history, task.model.budget, &specs);
         Self {
             provider,
             task,
             host,
-            team,
-            window: Window::new(history, task.model.budget, &specs),
             specs,
             patience: Patience::new(pace),
             guard: Guard::default(),
+            review: Review::of(wants_agents),
+            team,
+            window,
             steps: 0,
             may_summarize: !task.is_aside,
             may_ask_again: true,
@@ -77,7 +88,7 @@ impl<'a, H: Host> Lead<'a, H> {
 
     pub async fn assist(mut self, title: &str) -> Result<Outcome, Failure> {
         self.team.call(title);
-        while self.team.is_out() {
+        while self.team.is_out() || self.team.settles() {
             self.team.wait().await;
             self.read_reports();
             if self.listen().await {
@@ -88,7 +99,17 @@ impl<'a, H: Host> Lead<'a, H> {
     }
 
     async fn go_on(&mut self) -> Result<Option<Halt>, Failure> {
-        while self.steps < MOST_STEPS {
+        if mail_on_the_list(self.task).is_some() && !self.next_task().await {
+            return Ok(None);
+        }
+        loop {
+            if self.steps >= MOST_STEPS {
+                let halt = Some(Halt::TooManySteps);
+                if self.ends_a_task(halt).await {
+                    continue;
+                }
+                return Ok(halt);
+            }
             self.steps += 1;
             self.hear().await;
             self.meet();
@@ -106,21 +127,28 @@ impl<'a, H: Host> Lead<'a, H> {
                 self.say(answer);
             }
             if calls.is_empty() {
-                if self.wait_for_news().await {
+                self.answer_letters(cut_short || silent);
+                if self.wait_for_news().await || (!silent && !cut_short && self.looks_back()) {
                     continue;
                 }
-                return Ok(match cut_short {
+                let halt = match cut_short {
                     true => Some(Halt::CutShort),
                     false => silent.then_some(Halt::SaidNothing),
-                });
+                };
+                if self.ends_a_task(halt).await {
+                    continue;
+                }
+                return Ok(halt);
             }
             let understood = self.take(&calls).await;
             let halt = self.guard.check(&calls, understood);
             if halt.is_some() {
+                if self.ends_a_task(halt).await {
+                    continue;
+                }
                 return Ok(halt);
             }
         }
-        Ok(Some(Halt::TooManySteps))
     }
 
     async fn hear(&mut self) -> bool {
@@ -134,6 +162,14 @@ impl<'a, H: Host> Lead<'a, H> {
         if heard {
             self.steps = 1;
             self.guard = Guard::default();
+            let wants_agents = asks_for_agents(self.window.messages());
+            self.review.starts_over(wants_agents);
+            if let Some(news) = self.team.news_so_far() {
+                self.note(news);
+            }
+            if wants_agents && let Some(tools) = &self.task.tools {
+                tools.mail().expect_a_team();
+            }
         }
         heard
     }
@@ -148,12 +184,14 @@ impl<'a, H: Host> Lead<'a, H> {
     }
 
     fn read_letters(&mut self) -> bool {
-        let tools = self.task.tools.as_ref();
-        let letters = tools.map(|tools| tools.mail().open()).unwrap_or_default();
+        let Some(mail) = self.task.tools.as_ref().map(Toolbox::mail) else {
+            return false;
+        };
+        let letters = mail.open();
         if letters.is_empty() {
             return false;
         }
-        let mut whole = aloud(&letters);
+        let mut whole = aloud(&letters, mail.owes());
         if is_answered(&self.window) && !self.leads() {
             whole += &format!("\n\n[{FOR_THE_TEAM}]");
         }
@@ -163,6 +201,19 @@ impl<'a, H: Host> Lead<'a, H> {
         self.note(ChatMessage::report(whole));
         self.guard = Guard::default();
         true
+    }
+
+    fn answer_letters(&self, has_no_answer: bool) {
+        let Some(mail) = self.task.tools.as_ref().map(Toolbox::mail) else {
+            return;
+        };
+        if has_no_answer {
+            mail.answers_nobody();
+        } else {
+            for letter in mail.answer(&self.outcome.said) {
+                self.host.report(Progress::Wrote(letter));
+            }
+        }
     }
 
     fn leads(&self) -> bool {
@@ -178,13 +229,31 @@ impl<'a, H: Host> Lead<'a, H> {
     }
 
     async fn wait_for_news(&mut self) -> bool {
-        while self.team.is_out() {
+        while self.team.is_out() || self.team.settles() {
             self.team.wait().await;
             if self.hear().await {
                 return true;
             }
         }
         false
+    }
+
+    fn looks_back(&mut self) -> bool {
+        if self.task.tools.is_none() || self.only_plans() || self.task.is_aside {
+            return false;
+        }
+        let whose = self.leads();
+        let left = self.review.before_the_end(&self.outcome.said, whose);
+        let any = left.is_some();
+        if let Some(left) = left {
+            self.note(ChatMessage::report(left));
+        }
+        any
+    }
+
+    fn only_plans(&self) -> bool {
+        let tools = self.task.tools.as_ref();
+        tools.is_some_and(|tools| tools.kit.permissions.only_plans())
     }
 
     fn renew_tools(&mut self) {
@@ -253,16 +322,25 @@ impl<'a, H: Host> Lead<'a, H> {
         let mut understood = false;
         let sends = self.team.may_send();
         let is_errand = |call: &Call| sends && call.name == SPAWN_AGENT;
+        let only_plans = self.only_plans();
+        let holds = self.review.holds(calls, only_plans);
         for group in calls.chunk_by(|a, b| is_errand(a) && is_errand(b)) {
-            let results = if is_errand(&group[0]) {
+            let held = group.iter().filter_map(|call| holds.instead_of(call));
+            let held: Vec<Done> = held.collect();
+            let results = if !held.is_empty() {
+                held
+            } else if is_errand(&group[0]) {
                 let has_more_to_do = group.len() < calls.len();
                 let stays = !has_more_to_do && self.sends_all_at_once();
                 self.team.send(group, stays).await
+            } else if sends && group[0].name == SHARE_TASKS {
+                vec![self.team.share(&group[0], calls.len() == 1).await]
             } else {
                 vec![self.step(&group[0]).await]
             };
             for (call, done) in group.iter().zip(results) {
                 understood |= done.understood;
+                self.review.saw(call, &done);
                 self.note(ChatMessage::Tool {
                     call: call.id.clone(),
                     content: done.content,

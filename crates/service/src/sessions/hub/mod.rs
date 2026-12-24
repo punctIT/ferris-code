@@ -51,6 +51,7 @@ pub enum News {
     Finished(SessionId, u64, Ending),
     ProcessChanged(SessionId, Process),
     Checked(ProviderKind, u64, Result<Vec<RemoteModel>, Failure>),
+    WindowSeen(SessionId, u64, u32),
     ServersChanged(Option<String>),
     SignInPage(ClientId, String),
     GitWorked(String),
@@ -245,6 +246,11 @@ impl Hub {
                 self.emit(To::Only(app), &ServerEvent::SignInPage(page));
             }
             News::GitWorked(folder) => self.learn_branches(&folder),
+            News::WindowSeen(id, number, tokens) => {
+                if self.is_current(id, number) {
+                    self.window_seen(id, tokens);
+                }
+            }
             News::Checked(kind, number, result) => {
                 if self.providers.checked(kind, number, result) {
                     self.publish_providers();

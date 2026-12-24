@@ -5,7 +5,7 @@ use crate::turn::{Done, Halt, Outcome};
 
 const WROTE: &str = ", after the user wrote to it";
 
-pub(super) fn report(result: &Result<Outcome, Failure>, most_bytes: usize) -> Done {
+pub(crate) fn report(result: &Result<Outcome, Failure>, most_bytes: usize) -> Done {
     let outcome = match result {
         Ok(outcome) => outcome,
         Err(failure) => return Done::badly(format!("The agent couldn't do it: {}", why(failure))),

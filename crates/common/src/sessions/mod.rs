@@ -19,6 +19,7 @@ pub use mode::{Choice, HowToAnswer, PermissionMode};
 pub use running::letter::{Correspondent, Letter};
 pub use running::process::{Process, ProcessId, ProcessStatus};
 pub use running::subagent::{AgentModels, Subagent, SubagentKind, SubagentState};
+pub use running::team_task::{TeamChange, TeamSoFar, TeamTask, TeamTaskState};
 pub use session::{
     Activity, BusyFor, ChangedBy, FileChange, SessionDetails, SessionKind, SessionSummary,
     Workspace,

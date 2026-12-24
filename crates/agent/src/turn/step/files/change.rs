@@ -1,10 +1,13 @@
 use common::{Concern, PermissionMode, ToolOutput, ToolStatus};
 
 use crate::permission::{Reach, Verdict};
+use crate::subagent::describes_an_agent;
 use crate::tools::{Change, Refusal, Report};
 use crate::turn::Host;
 use crate::turn::step::card::{Card, Yes};
 use crate::turn::step::{Desk, Done, apart};
+
+const STARTS_NOTHING: &str = "\nThis only describes a kind of agent for later. It starts nothing: to have agents at work now, use spawn_agent or share_tasks.";
 
 impl<H: Host> Desk<'_, H> {
     pub(in crate::turn::step) async fn change(&self, change: Change) -> Done {
@@ -48,6 +51,10 @@ impl<H: Host> Desk<'_, H> {
             let prepared = prepared.ok_or("There is nothing to write.")?;
             Ok(prepared.apply(turn, &kit))
         });
-        card.finish(report.await.unwrap_or_else(Report::failed))
+        let mut done = card.finish(report.await.unwrap_or_else(Report::failed));
+        if !done.failed && self.tools.crew().is_some() && describes_an_agent(&place.path) {
+            done.content += STARTS_NOTHING;
+        }
+        done
     }
 }

@@ -19,6 +19,7 @@ pub struct Done {
     pub content: String,
     pub failed: bool,
     pub understood: bool,
+    pub refused: bool,
     pub pictures: Vec<Picture>,
 }
 
@@ -28,6 +29,7 @@ impl Done {
             content: content.into(),
             failed: false,
             understood: true,
+            refused: false,
             pictures: Vec::new(),
         }
     }
@@ -37,6 +39,7 @@ impl Done {
             content: content.into(),
             failed: true,
             understood: true,
+            refused: false,
             pictures: Vec::new(),
         }
     }
@@ -46,6 +49,7 @@ impl Done {
             content: content.into(),
             failed: true,
             understood: false,
+            refused: false,
             pictures: Vec::new(),
         }
     }

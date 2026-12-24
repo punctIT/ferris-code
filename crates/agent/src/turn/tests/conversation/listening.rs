@@ -51,6 +51,7 @@ fn an_agent_can_be_named_while_it_works() {
     let model = FakeModel::start(vec![
         Reply::calls(&[], &[read("src/settings.rs")]),
         Reply::answer(&["Fine"]),
+        Reply::answer(&["No need"]),
     ]);
     let history = vec![ChatMessage::user("Look")];
     let mut task = with_tools(task(Api::ChatCompletions, &model, history), &folder);
@@ -59,6 +60,8 @@ fn an_agent_can_be_named_while_it_works() {
     play(&task, &person).unwrap();
     let asked = last_asked(&model, 1);
     assert!(asked.contains("Send @explore too") && asked.contains("spawn_agent"));
+    assert!(last_asked(&model, 2).contains("you started none"));
+    assert_eq!(model.requests().len(), 3);
 }
 
 #[test]

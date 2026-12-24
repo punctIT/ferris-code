@@ -8,6 +8,7 @@ use common::{
 use eframe::egui::ColorImage;
 
 use crate::platform::web::Move;
+use crate::state::TeamLook;
 use crate::state::composer::Pick;
 use crate::state::composer::suggestions::AppCommand;
 use crate::state::questions::dialog::Dialog;
@@ -74,6 +75,15 @@ pub enum Action {
     OpenAside,
     NewAside,
     SendInSide(SessionId),
+    ChooseReader {
+        session: SessionId,
+        reader: Option<SessionId>,
+    },
+    LookAtTeam {
+        session: SessionId,
+        look: TeamLook,
+    },
+    SendToTeam(SessionId),
     SetAgentModel {
         kind: SubagentKind,
         model: Option<String>,
@@ -155,7 +165,7 @@ pub enum Action {
     ToggleGroup(String),
     ToggleList(DetailsList),
     ToggleTool(ToolKey),
-    ToggleThinking,
+    ToggleThinking(SessionId),
     Copy(String),
     Retry(SessionId),
 }

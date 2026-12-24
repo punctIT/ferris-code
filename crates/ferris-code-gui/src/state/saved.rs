@@ -19,7 +19,6 @@ pub struct Saved {
     model: String,
     thinking: bool,
     effort: Option<Effort>,
-    shows_thinking: bool,
     hidden_lists: BTreeSet<DetailsList>,
     agent_models: AgentModels,
     panels: Widths,
@@ -65,7 +64,6 @@ impl Saved {
             model: state.composer.usual.model.clone(),
             thinking: state.composer.usual.thinking,
             effort: state.composer.usual.effort,
-            shows_thinking: state.shows_thinking,
             hidden_lists: state.hidden_lists.clone(),
             agent_models: state.composer.agents.clone(),
             panels: Widths {
@@ -81,7 +79,6 @@ impl Saved {
         state.reduce_motion = self.reduce_motion;
         state.hidden_lists.clone_from(&self.hidden_lists);
         state.prefs = self.preferences.clone();
-        state.shows_thinking = self.shows_thinking;
         state.sidebar.width = width(self.panels.sidebar, &SIDEBAR);
         state.details.width = width(self.panels.details, &DETAILS);
         state.preview.width = width(self.panels.preview, &PREVIEW);
@@ -119,7 +116,6 @@ mod tests {
         before.prefs.usage.turn_hidden(ProviderKind::Local);
         before.prefs.mode = PermissionMode::AutoAcceptEdits;
         before.reduce_motion = true;
-        before.shows_thinking = true;
         before.sidebar.width = 333.4;
         before.hidden_lists.insert(DetailsList::Processes);
         before.composer.usual.model = "groq/fast".into();
@@ -136,7 +132,6 @@ mod tests {
         saved.restore(&mut after);
         assert_eq!(after.prefs, before.prefs);
         assert!(after.reduce_motion);
-        assert!(after.shows_thinking);
         assert_eq!(after.sidebar.width, 333.0);
         assert_eq!(after.hidden_lists, before.hidden_lists);
         assert_eq!(after.composer.recent, [folder]);

@@ -264,7 +264,7 @@ fn add_menu(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
         if widgets::menu_item(ui, "All agents", Some(&count)).clicked() {
             cx.act(Action::OpenPreview(PreviewKind::Agents));
         }
-        let letters = open.letters.len().to_string();
+        let letters = open.team.letters.len().to_string();
         if widgets::menu_item(ui, "Messages in the team", Some(&letters)).clicked() {
             cx.act(Action::OpenPreview(PreviewKind::Team));
         }

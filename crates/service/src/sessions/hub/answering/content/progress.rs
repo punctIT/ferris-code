@@ -57,6 +57,7 @@ impl Hub {
                 self.settle(id);
             }
             Progress::Wrote(letter) => self.letter_written(id, letter),
+            Progress::Shared(change) => self.team_tasks_changed(id, change),
             Progress::Read(letter) => {
                 self.add_block(id, Block::Letter(letter));
                 self.settle(id);

@@ -19,6 +19,7 @@ pub fn describe(request: &ClientRequest) -> String {
             format!("reply to question {} in session {}", ask.0, session.0)
         }
         ClientRequest::NewSession { kind, .. } => format!("new session, {kind:?}"),
+        ClientRequest::TellTeam { session, .. } => format!("words for the team of {}", session.0),
         ClientRequest::SendPrompt {
             session,
             how,

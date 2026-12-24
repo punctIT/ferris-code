@@ -9,13 +9,17 @@ pub mod web;
 pub(crate) use action::report::clip;
 pub use action::report::{Refusal, Report, most_bytes};
 pub use action::scene::{Scene, Wanted};
-pub use action::{Action, Look, gives_a_page, may_repeat};
+pub use action::{
+    Action, Look, changed_file, checks, gives_a_page, may_repeat, read_again, steps_in, touches,
+};
 pub use commands::check_command::CheckCommand;
 pub use commands::run_command::{RunCommand, in_one_line};
+pub use extensions::share_tasks::{NAME as SHARE_TASKS, ShareTasks};
 pub use extensions::spawn_agent::{Errand, NAME as SPAWN_AGENT, SpawnAgent};
-pub use extensions::tell_agent::TellAgent;
+pub use extensions::tell_agent::{NAME as TELL_AGENT, TellAgent};
 pub use extensions::use_skill::UseSkill;
 pub use files::changing::change::Change;
+pub use files::changing::write_file::NAME as WRITE_FILE;
 pub use files::looking::list_files::at_a_glance;
 pub use toolbox::Toolbox;
 pub use toolbox::allowed::Allowed;

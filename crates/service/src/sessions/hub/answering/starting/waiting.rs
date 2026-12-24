@@ -15,6 +15,7 @@ impl Hub {
         id: SessionId,
         asked: Asked,
         how: &HowToAnswer,
+        is_noted: bool,
     ) {
         self.waited += 1;
         let message = WaitingMessage {
@@ -25,7 +26,11 @@ impl Hub {
         };
         let how = how.clone();
         if let Some(session) = self.session_mut(id) {
-            session.waiting.push(Waiting { message, how });
+            session.waiting.push(Waiting {
+                message,
+                how,
+                is_noted,
+            });
         }
         self.publish_waiting(id);
     }
@@ -55,7 +60,7 @@ impl Hub {
             self.read_next(id, message);
         } else if self.is_helper(id) {
             self.call_helper(id);
-        } else if let Some(Waiting { message, how }) = self.leave_line(id, message) {
+        } else if let Some(Waiting { message, how, .. }) = self.leave_line(id, message) {
             self.answer(id, message.into(), &how);
         }
     }
@@ -85,7 +90,11 @@ impl Hub {
     }
 
     pub(in crate::sessions::hub) fn listening(&mut self, id: SessionId, heard: Sender<Words>) {
-        let Some(Waiting { message, .. }) = self.first_in_line(id) else {
+        let first = self.first_in_line(id);
+        let Some(Waiting {
+            message, is_noted, ..
+        }) = first
+        else {
             return;
         };
         self.close_part(id);
@@ -93,7 +102,9 @@ impl Hub {
         let (blocks, history) = (asked.blocks(), vec![asked.message()]);
         if let Some(message) = self.add_message(id, Role::User, blocks, history) {
             self.save_message(id, message);
-            self.user_wrote_to(id, &asked.text);
+            if !is_noted {
+                self.user_wrote_to(id, &asked.text);
+            }
             let turn = message.0;
             let _ = heard.send(Words {
                 turn,

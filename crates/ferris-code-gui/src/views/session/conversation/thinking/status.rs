@@ -26,7 +26,8 @@ pub fn status_line(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let answer = open.messages.last().map(|message| &message.blocks[..]);
     let blocks = answer.filter(|blocks| has_steps(blocks));
     let id = Id::unique(("what it does", open.summary.id.0));
-    let is_open = cx.state.shows_thinking && blocks.is_some();
+    let is_shown = cx.state.shown_thinking.contains(&open.summary.id);
+    let is_open = is_shown && blocks.is_some();
     let openness = motion::unfolded(ui.ctx(), id, is_open, cx.state.reduce_motion);
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
@@ -35,7 +36,7 @@ pub fn status_line(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
             ui.spacing_mut().item_spacing.x = 4.0;
             mark(ui, cx, open);
             if words(ui, cx, open, blocks.is_some().then_some(openness)) {
-                cx.act(Action::ToggleThinking);
+                cx.act(Action::ToggleThinking(open.summary.id));
             }
             if open.summary.parent.is_none() {
                 let hint = RichText::new("esc to interrupt").font(theme::mono(12.5));

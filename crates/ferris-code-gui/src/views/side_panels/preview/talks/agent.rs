@@ -49,6 +49,7 @@ fn input(agent: &Subagent) -> Input {
             true => "Tell it what to do next…",
             false => "Tell it something while it works…",
         },
+        sends: Action::SendInSide(agent.session),
         can_stop: false,
         is_shown: true,
         takes_focus: false,
