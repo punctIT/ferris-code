@@ -1,4 +1,5 @@
 mod mcp;
+mod own_provider;
 
 use std::collections::BTreeSet;
 
@@ -7,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use common::{PermissionMode, ProviderKind};
 
 pub use mcp::{McpForm, McpPage, McpRow};
+pub use own_provider::OwnForm;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SettingsPage {
@@ -62,6 +64,7 @@ pub struct SettingsState {
     pub open: bool,
     pub page: SettingsPage,
     pub editing: Option<ProviderKind>,
+    pub own: Option<OwnForm>,
     pub mcp: McpPage,
     pub key: String,
     pub url: String,
@@ -72,7 +75,7 @@ pub struct SettingsState {
 
 impl SettingsState {
     pub fn is_inside(&self) -> bool {
-        self.editing.is_some() || self.mcp != McpPage::List
+        self.editing.is_some() || self.own.is_some() || self.mcp != McpPage::List
     }
 
     pub fn back(&mut self) {
@@ -82,6 +85,7 @@ impl SettingsState {
 
     pub fn edit(&mut self, kind: Option<ProviderKind>, url: &str) {
         self.editing = kind;
+        self.own = None;
         self.key.clear();
         self.url = url.to_owned();
         self.show_key = false;

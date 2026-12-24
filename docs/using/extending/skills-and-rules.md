@@ -2,8 +2,8 @@
 
 ## Commands and skills
 
-Type `/` at the start of a message to see everything you can start from there: commands of the app, such as `/rename`
-or `/settings`, and your own **skills**. Type `@` anywhere in a message to pick an agent.
+Type `/` at the start of a message to see everything you can start from there: commands of the app, such as `/rename`,
+`/settings` or [`/team`](agents.md#they-work-as-a-team), and your own **skills**. Type `@` anywhere in a message to pick an agent.
 
 A skill is a Markdown file with instructions, in a folder that has its name:
 

@@ -11,6 +11,8 @@ This page is about how they work together. Each one has a page of its own, with 
 - [The agent](agent.md)
 - [The desktop app](desktop-app.md)
 
+A fourth one, [the installer](installer.md) (`crates/installer`), makes the files that others download. The app knows nothing about it.
+
 To build it and to find where a change goes, see [Development](development.md).
 
 ## The idea in one minute
@@ -41,7 +43,7 @@ alone, `common::Message`, whatever folder they are in.
 
 ## The connection
 
-The two programs talk over a named pipe, `ferris-code-service`, or a local socket on Linux and macOS.
+The two programs talk over a named pipe, `ferris-code-service`.
 `crates/common/src/connection/pipe.rs` opens it, with the `interprocess` crate. `wire.rs`, next to it, has the format:
 each message is one line of JSON.
 
@@ -132,7 +134,7 @@ The window is redrawn only when something asks for it. Animations ask through `u
 
 | The window is…                                   | At most              |
 | ------------------------------------------------ | -------------------- |
-| In front                                         | What each view asks: `LIVELY` (60) or `CALM` (30) |
+| In front                                         | What each view asks: `LIVELY` (60), `CALM` (30) or `QUIET` (15) |
 | Visible behind another program                   | 30 frames a second   |
 | Fully covered, or on another virtual desktop     | 2 frames a second    |
 | Minimized or in the tray                         | It isn't drawn       |

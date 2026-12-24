@@ -6,6 +6,7 @@ members = [
     "crates/service",
     "crates/ferris-code-gui",
     "crates/ferris-code-cui",
+    "crates/installer",
 ]
 
 [workspace.package]

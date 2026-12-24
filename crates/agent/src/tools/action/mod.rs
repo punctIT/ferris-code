@@ -15,6 +15,7 @@ use crate::tools::commands::check_command::CheckCommand;
 use crate::tools::commands::run_command::RunCommand;
 use crate::tools::commands::{check_command, run_command};
 use crate::tools::extensions::find_mcp_tools::FindMcpTools;
+use crate::tools::extensions::tell_agent::TellAgent;
 use crate::tools::extensions::use_skill;
 use crate::tools::extensions::use_skill::UseSkill;
 use crate::tools::files::changing::change::Change;
@@ -46,6 +47,7 @@ pub enum Action {
     Ask(Question),
     Propose(String),
     Skill(UseSkill),
+    Tell(TellAgent),
     FindServed(FindMcpTools),
     UseServed(Arc<ServedTool>, Value),
 }

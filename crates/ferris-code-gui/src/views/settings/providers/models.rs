@@ -1,11 +1,12 @@
 use common::{ModelInfo, SubagentKind};
-use eframe::egui::{Popup, PopupCloseBehavior, Ui};
+use eframe::egui::{Popup, PopupCloseBehavior, Sense, Ui, pos2, vec2};
 
 use crate::state::Action;
 use crate::ui::surfaces::glass;
+use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
-use crate::views::settings::controls::select_button;
+use crate::views::settings::controls::{hairline, select_button};
 use crate::views::shared::model_search::ModelSearch;
 
 const MENU: f32 = 260.0;
@@ -81,4 +82,28 @@ fn available(ui: &mut Ui, cx: &ViewContext<'_>, fits: fn(&ModelInfo) -> bool) ->
         }
     });
     picked
+}
+
+pub(super) fn model_row(ui: &mut Ui, model: &ModelInfo, id: &str, last: bool) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let p = ui.painter();
+    let room = (rect.width() - 16.0) / 2.0;
+    let cut = |text: &str, font, tint| widgets::truncated(p, text, font, tint, room);
+    let tint = if model.available {
+        color::text()
+    } else {
+        color::muted()
+    };
+    let name = cut(&model.name, theme::sans(13.5), tint);
+    let middle = rect.center().y;
+    p.galley(pos2(rect.left(), middle - name.size().y / 2.0), name, tint);
+    let id = cut(id, theme::mono(12.0), color::muted());
+    let at = pos2(rect.right() - id.size().x, middle - id.size().y / 2.0);
+    p.galley(at, id, color::muted());
+    if !last {
+        hairline(p, rect);
+    }
 }

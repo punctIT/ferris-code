@@ -1,4 +1,5 @@
 mod conversation;
+mod helpers;
 mod managing;
 mod project;
 mod services;

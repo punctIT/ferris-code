@@ -8,7 +8,12 @@ const MOST_THOUGHTS: usize = 64 * 1024;
 
 impl Hub {
     pub(in crate::sessions::hub) fn progress(&mut self, id: SessionId, progress: Progress) {
+        let waits = matches!(progress, Progress::Waiting);
+        if let Some(run) = self.session_mut(id).and_then(|s| s.run.as_mut()) {
+            run.waits = waits;
+        }
         match progress {
+            Progress::Waiting => self.lead_is_now(id),
             Progress::Thinking => {
                 self.set_activity(id, Activity::Thinking);
                 let run = self.session(id).and_then(|s| s.run.as_ref());
@@ -51,13 +56,18 @@ impl Hub {
                 }
                 self.settle(id);
             }
+            Progress::Wrote(letter) => self.letter_written(id, letter),
+            Progress::Read(letter) => {
+                self.add_block(id, Block::Letter(letter));
+                self.settle(id);
+            }
             Progress::Picture(picture) => {
                 self.add_block(id, Block::Picture(picture));
                 self.settle(id);
             }
             Progress::ToolStarted(call) => {
                 let doing = format!("{} {}", call.kind.label(), call.target);
-                self.change_card(id, |agent| {
+                let _ = self.change_card(id, |agent| {
                     agent.steps += 1;
                     agent.doing = Some(doing);
                 });

@@ -39,11 +39,11 @@ impl FerrisCodeApp {
         };
 
         let reduce = cx.state.reduce_motion;
-        let code = cx.store.open.as_ref().filter(|o| {
-            cx.state.view == View::Session(o.summary.id) && o.summary.kind == SessionKind::Code
-        });
+        let shown = cx.store.open.as_ref();
+        let shown = shown.filter(|o| cx.state.view == View::Session(o.summary.id));
+        let code = shown.filter(|o| o.summary.kind == SessionKind::Code);
         let preview_shown = cx.state.preview.open
-            && code.is_some_and(|o| cx.state.preview.active_of(o.summary.id).is_some());
+            && shown.is_some_and(|o| cx.state.preview.active_of(o.summary.id).is_some());
         let window = ctx.content_rect().width();
         let details_shown = code.is_some() && details_shown(window, cx.state, preview_shown);
         let slide = |id, open| motion::openness(ctx, Id::unique(id), open, reduce);
@@ -127,7 +127,7 @@ impl FerrisCodeApp {
             padding: Padding(1.0, AROUND + 1.0, AROUND, AROUND + 8.0),
         }
         .show(ui, open.preview, |ui| {
-            if let Some(session) = code {
+            if let Some(session) = shown {
                 preview::show(ui, &mut cx, session);
             }
         });

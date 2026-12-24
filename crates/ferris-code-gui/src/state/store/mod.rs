@@ -85,7 +85,13 @@ pub enum Applied {
         session: SessionId,
         address: String,
     },
+    AsideStarted {
+        session: SessionId,
+        aside: SessionId,
+    },
     SessionDeleted(SessionId),
+    OwnProviderSaved(ProviderKind),
+    OwnProviderRefused(String),
     McpServerSaved(String),
     McpServerRefused(String),
     SignInPage(String),
@@ -167,6 +173,13 @@ impl Store {
         self.sessions.iter().filter(|s| s.parent.is_none())
     }
 
+    pub fn asides(&self, id: SessionId) -> Vec<&SessionSummary> {
+        let all = self.sessions.iter();
+        let mut asides: Vec<_> = all.filter(|s| s.aside && s.parent == Some(id)).collect();
+        asides.sort_by_key(|aside| std::cmp::Reverse(aside.id.0));
+        asides
+    }
+
     pub fn provider(&self, kind: ProviderKind) -> Option<&ProviderInfo> {
         self.providers.iter().find(|p| p.kind == kind)
     }
@@ -202,6 +215,11 @@ impl Store {
 
     pub fn open_id(&self) -> Option<SessionId> {
         self.open.as_ref().map(|o| o.summary.id)
+    }
+
+    pub fn opened(&self, id: SessionId) -> Option<&OpenSession> {
+        let mut opened = self.open.iter().chain(&self.agent);
+        opened.find(|open| open.summary.id == id)
     }
 
     fn open_mut(&mut self, id: SessionId) -> Option<&mut OpenSession> {
@@ -249,6 +267,9 @@ impl Store {
                 self.sessions.insert(0, summary);
                 return Applied::SessionCreated(id);
             }
+            ServerEvent::AsideStarted { session, aside } => {
+                return Applied::AsideStarted { session, aside };
+            }
             ServerEvent::SessionChanged(summary) => {
                 if let Some(open) = self.open_mut(summary.id) {
                     open.summary = summary.clone();
@@ -269,6 +290,7 @@ impl Store {
                 summary,
                 messages,
                 details,
+                letters,
                 asks,
                 waiting,
                 busy,
@@ -279,7 +301,7 @@ impl Store {
                     None => &mut self.open,
                 };
                 let mut opened = OpenSession::new(summary, messages, details, asks, busy, now);
-                opened.waiting = waiting;
+                (opened.waiting, opened.letters) = (waiting, letters);
                 *place = Some(opened);
                 return self.plan_proposed(session);
             }
@@ -293,6 +315,8 @@ impl Store {
                 self.servers.insert(folder, servers);
             }
             ServerEvent::SignInPage(page) => return Applied::SignInPage(page),
+            ServerEvent::OwnProviderSaved(kind) => return Applied::OwnProviderSaved(kind),
+            ServerEvent::OwnProviderRefused(why) => return Applied::OwnProviderRefused(why),
             ServerEvent::McpServerSaved(name) => return Applied::McpServerSaved(name),
             ServerEvent::McpServerRefused(why) => return Applied::McpServerRefused(why),
             ServerEvent::DesignsRead { session, designs } => {
@@ -333,6 +357,7 @@ impl Store {
             | ServerEvent::AskOpened { session, .. }
             | ServerEvent::AskClosed { session, .. }
             | ServerEvent::WaitingChanged { session, .. }
+            | ServerEvent::LetterWritten { session, .. }
             | ServerEvent::ProcessUpdated { session, .. } => {
                 let proposes = matches!(&ev, ServerEvent::AskOpened { ask, .. } if ask.about == AskAbout::Plan);
                 let page = shown_page(&ev);
@@ -383,9 +408,9 @@ impl Store {
 mod tests {
     use super::*;
     use common::{
-        Ask, AskId, BusyFor, FileChange, Message, MessageId, Process, ProcessId, Question, Role,
-        SessionDetails, Subagent, SubagentKind, SubagentState, Thoughts, ToolCall, ToolOutput,
-        WaitingId, WaitingMessage,
+        Ask, AskId, BusyFor, Correspondent, FileChange, Letter, Message, MessageId, Process,
+        ProcessId, Question, Role, SessionDetails, Subagent, SubagentKind, SubagentState, Thoughts,
+        ToolCall, ToolOutput, WaitingId, WaitingMessage,
     };
 
     fn summary(id: u64) -> SessionSummary {
@@ -397,6 +422,7 @@ mod tests {
             activity: Activity::Idle,
             workspace: None,
             parent: None,
+            aside: false,
             choice: None,
         }
     }
@@ -409,6 +435,7 @@ mod tests {
                 summary: summary(1),
                 messages: vec![],
                 details: SessionDetails::default(),
+                letters: vec![],
                 asks: vec![],
                 waiting: vec![],
                 busy: BusyFor::default(),
@@ -489,6 +516,7 @@ mod tests {
                 processes: vec![process],
                 ..Default::default()
             },
+            letters: vec![],
             asks: vec![],
             waiting: vec![],
             busy: BusyFor::default(),
@@ -510,6 +538,7 @@ mod tests {
                 summary: summary(1),
                 messages: vec![],
                 details: SessionDetails::default(),
+                letters: vec![],
                 asks: vec![],
                 waiting: vec![],
                 busy: BusyFor::default(),
@@ -548,6 +577,7 @@ mod tests {
             summary: busy,
             messages: vec![],
             details: SessionDetails::default(),
+            letters: vec![],
             asks: vec![],
             waiting: vec![],
             busy: BusyFor {
@@ -608,6 +638,7 @@ mod tests {
             summary: agent,
             messages: vec![],
             details: SessionDetails::default(),
+            letters: vec![],
             asks: vec![],
             waiting: vec![],
             busy: BusyFor::default(),
@@ -628,6 +659,27 @@ mod tests {
         assert_eq!(store.open.as_ref().unwrap().messages.len(), 1);
         store.apply(ServerEvent::SessionDeleted(SessionId(5)), 0.0);
         assert!(store.agent.is_none() && store.open.is_some());
+    }
+
+    #[test]
+    fn the_newest_side_chat_comes_first() {
+        let mut store = Store::default();
+        let child = |id, parent, aside| SessionSummary {
+            parent: Some(SessionId(parent)),
+            aside,
+            ..summary(id)
+        };
+        store.sessions = vec![
+            child(2, 1, true),
+            summary(1),
+            child(3, 1, false),
+            child(4, 1, true),
+            child(6, 5, true),
+        ];
+        let asides = store.asides(SessionId(1));
+        let asides: Vec<u64> = asides.iter().map(|aside| aside.id.0).collect();
+        assert_eq!(asides, [4, 2]);
+        assert_eq!(store.conversations().count(), 1);
     }
 
     #[test]
@@ -669,6 +721,7 @@ mod tests {
             summary: summary(1),
             messages: vec![],
             details: SessionDetails::default(),
+            letters: vec![],
             asks,
             waiting: vec![],
             busy: BusyFor::default(),
@@ -684,6 +737,7 @@ mod tests {
             id: WaitingId(4),
             text: "Be brief".into(),
             pictures: Vec::new(),
+            now: false,
         }];
         let session = SessionId(1);
         store.apply(ServerEvent::WaitingChanged { session, waiting }, 0.0);
@@ -693,6 +747,27 @@ mod tests {
         let waiting = vec![];
         store.apply(ServerEvent::WaitingChanged { session, waiting }, 0.0);
         assert!(store.open.as_ref().unwrap().waiting.is_empty());
+    }
+
+    #[test]
+    fn letters_stay_with_the_chat_of_their_team() {
+        let mut store = Store::default();
+        opened(&mut store, vec![]);
+        let written = |session| ServerEvent::LetterWritten {
+            session: SessionId(session),
+            letter: Letter {
+                from: Correspondent::Agent("Test it".into()),
+                to: Correspondent::Agent("Write it".into()),
+                text: format!("From chat {session}"),
+            },
+        };
+        store.apply(written(2), 0.0);
+        store.apply(written(1), 0.0);
+        let letters = &store.open.as_ref().unwrap().letters;
+        assert_eq!(letters.len(), 1);
+        assert_eq!(letters[0].text, "From chat 1");
+        assert!(store.opened(SessionId(1)).is_some());
+        assert!(store.opened(SessionId(2)).is_none());
     }
 
     #[test]
@@ -767,6 +842,7 @@ mod tests {
                 summary: summary(1),
                 messages: messages.clone(),
                 details: SessionDetails::default(),
+                letters: vec![],
                 asks,
                 waiting: vec![],
                 busy: BusyFor::default(),

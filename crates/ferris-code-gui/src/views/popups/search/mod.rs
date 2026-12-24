@@ -256,7 +256,7 @@ fn row(
         p.circle_filled(Pos2::new(right - 4.0, cy), 3.5, color::yellow());
         right -= 18.0;
     } else if s.activity.is_busy() {
-        widgets::spinner(p, Pos2::new(right - 6.0, cy), 5.5, time, reduce);
+        widgets::pulse(p, Pos2::new(right - 6.0, cy), time, reduce);
         right -= 22.0;
     }
     let left = rect.left() + 40.0;

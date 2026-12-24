@@ -210,7 +210,7 @@ fn status(end: &mut End<'_>, call: &ToolCall, time: f64, still: bool) {
         ToolStatus::Running => {
             end.text("Running", false, color::secondary());
             let center = pos2(end.x - 2.0, end.row.center().y);
-            widgets::spinner(end.p, center, 5.0, time, still);
+            widgets::pulse(end.p, center, time, still);
             end.x -= 14.0;
         }
         ToolStatus::Denied => {

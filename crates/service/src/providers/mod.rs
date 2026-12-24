@@ -1,5 +1,6 @@
 mod address;
 mod models;
+mod own;
 mod provider;
 mod saved;
 mod usage;
@@ -15,7 +16,7 @@ use common::{Choice, ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thin
 
 use crate::log;
 pub use crate::providers::models::asked::Asked;
-use crate::providers::models::catalog::KNOWN;
+use crate::providers::models::catalog::{KNOWN, Known};
 pub use crate::providers::models::wanted::can_be_another;
 use crate::providers::provider::{Health, Provider};
 use crate::providers::saved::{FILE, Saved, SavedModel};
@@ -47,12 +48,17 @@ impl Providers {
     pub fn load(folder: Option<&Path>, keys: Arc<dyn Keys>) -> Self {
         let file = SavedFile::new(folder, FILE);
         let mut saved: Saved = file.read();
-        let list = KNOWN
-            .iter()
+        let mut list: Vec<Provider> = KNOWN
+            .into_iter()
             .map(|known| {
-                Provider::load(known, &*keys, saved.remove(known.slug).unwrap_or_default())
+                let saved = saved.remove(&*known.slug).unwrap_or_default();
+                Provider::load(known, &*keys, saved)
             })
             .collect();
+        list.extend(saved.into_iter().filter_map(|(slug, saved)| {
+            let known = Known::own(&slug, saved.own.as_ref()?);
+            Some(Provider::load(known, &*keys, saved))
+        }));
         Self { list, keys, file }
     }
 
@@ -68,7 +74,7 @@ impl Providers {
         let saved: Saved = self
             .list
             .iter()
-            .map(|p| (p.known.slug.to_owned(), p.saved.clone()))
+            .map(|p| (p.known.slug.to_string(), p.saved.clone()))
             .collect();
         self.file.write(&saved);
     }
@@ -105,12 +111,12 @@ impl Providers {
         self.list.iter().filter(good).count() as u32
     }
 
-    pub fn slug(&self, kind: ProviderKind) -> &'static str {
-        self.get(kind).map_or("", |p| p.known.slug)
+    pub fn slug(&self, kind: ProviderKind) -> &str {
+        self.get(kind).map_or("", |p| &p.known.slug)
     }
 
-    pub fn name(&self, kind: ProviderKind) -> &'static str {
-        self.get(kind).map_or("The provider", |p| p.known.name)
+    pub fn name(&self, kind: ProviderKind) -> &str {
+        self.get(kind).map_or("The provider", |p| &p.known.name)
     }
 
     pub fn short_name(&self, kind: ProviderKind, model: &str) -> Option<String> {
@@ -122,7 +128,7 @@ impl Providers {
 
     pub fn choose(&self, id: &str, choice: &Choice) -> Option<Chosen> {
         self.list.iter().find_map(|p| {
-            let id = id.strip_prefix(p.known.slug)?.strip_prefix('/')?;
+            let id = id.strip_prefix(&*p.known.slug)?.strip_prefix('/')?;
             let model = p.saved.models.iter().find(|m| m.id == id)?;
             let limit = model.tokens_per_minute.or(p.known.first_limit);
             p.usable().then(|| Chosen {
@@ -135,7 +141,6 @@ impl Providers {
                     name: model.id.clone(),
                     budget: Budget::new(model.context_window, limit)
                         .with_a_picture_of(Abilities::of(p.known.api, &model.id).a_picture),
-                    tokens_per_minute: limit.map(u64::from),
                     longest_answer: model.longest_answer,
                     thought: thought(model, choice),
                     sight: model.sight,
@@ -169,8 +174,11 @@ impl Providers {
             return Ok(None);
         };
         let p = &mut self.list[place];
-        let address = address::complete(&update.base_url, p.known);
-        let address = address.filter(|address| address != p.known.url);
+        let address = match &p.saved.own {
+            Some(own) => address::of_own(&update.base_url, own.speaks),
+            None => address::complete(&update.base_url, &p.known),
+        };
+        let address = address.filter(|address| *address != p.known.url);
         let moved = address != p.saved.address;
         let turned_on = update.enabled && !p.saved.enabled;
         p.saved.enabled = update.enabled;
@@ -180,7 +188,7 @@ impl Providers {
         let renewed = key.is_some();
         let mut stored = Ok(());
         if let Some(key) = key {
-            stored = self.keys.save(p.known.slug, &key);
+            stored = self.keys.save(&p.known.slug, &key);
             p.key = Some(key);
         }
         if moved || renewed {
@@ -203,7 +211,7 @@ impl Providers {
             return Ok(None);
         };
         let p = &mut self.list[place];
-        let forgotten = self.keys.forget(p.known.slug);
+        let forgotten = self.keys.forget(&p.known.slug);
         if let Err(err) = forgotten {
             log::line(&format!("A key can't be removed: {err}"));
             return Err("The key couldn't be removed. Try again.".into());
@@ -250,7 +258,7 @@ impl Providers {
         let Some(p) = self.get_mut(kind).filter(|p| p.check == number) else {
             return false;
         };
-        match result {
+        match p.with_typed(result) {
             Ok(models) if models.is_empty() => {
                 p.saved.models.clear();
                 p.fail(Health::Refused, "It has no models you can talk to".into());

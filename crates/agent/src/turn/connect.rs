@@ -14,7 +14,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const SIGN_IN: &str = "It needs you to sign in. You can do that in Settings, under MCP servers.";
 
 pub(super) async fn connect<H: Host>(tools: &Toolbox, history: &mut [ChatMessage], host: &H) {
-    if tools.talks_to_the_user() {
+    if tools.talks_to_the_user() && !tools.only_looks() {
         start(tools, host).await;
     }
     if let Some(about) = tools.about_servers()

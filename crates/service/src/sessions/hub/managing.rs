@@ -16,31 +16,38 @@ const LONGEST_TITLE: usize = 120;
 
 impl Hub {
     pub(super) fn load(&mut self, app: ClientId, id: SessionId) -> bool {
-        let Some(place) = self.sessions.iter().position(|s| s.summary.id == id) else {
-            let gone = "This session no longer exists.".into();
-            self.complain(To::Only(app), Some(id), gone);
-            return false;
-        };
-        if self.sessions[place].talk.is_none() {
-            match self.archive.read(id) {
-                Ok(talk) => {
-                    let kit = match self.lead_of(id) {
-                        Some(lead) if !self.load(app, lead) => return false,
-                        Some(lead) => self.session(lead).map(|s| s.kit.clone()),
-                        None => Some(self.kit(id)),
-                    };
-                    let session = &mut self.sessions[place];
-                    session.talk = Some(talk);
-                    session.kit = kit.unwrap_or_default();
-                }
-                Err(err) => {
-                    let problem = format!("This session can't be opened: {err}");
-                    self.complain(To::Only(app), Some(id), problem);
-                    return false;
-                }
+        match self.read_talk(id) {
+            Ok(()) => true,
+            Err(problem) => {
+                self.complain(To::Only(app), Some(id), problem);
+                false
             }
         }
-        true
+    }
+
+    pub(in crate::sessions::hub) fn read_talk(&mut self, id: SessionId) -> Result<(), String> {
+        let place = self.sessions.iter().position(|s| s.summary.id == id);
+        let place = place.ok_or("This session no longer exists.")?;
+        if self.sessions[place].talk.is_some() {
+            return Ok(());
+        }
+        let talk = self.archive.read(id);
+        let talk = talk.map_err(|err| format!("This session can't be opened: {err}"))?;
+        let kit = match self.parent_of(id) {
+            Some(parent) => {
+                self.read_talk(parent)?;
+                let kit = self.session(parent).map(|s| match self.is_aside(id) {
+                    true => s.kit.for_a_side_chat(),
+                    false => s.kit.for_a_helper(),
+                });
+                kit.unwrap_or_default()
+            }
+            None => self.kit(id),
+        };
+        let session = &mut self.sessions[place];
+        session.talk = Some(talk);
+        session.kit = kit;
+        Ok(())
     }
 
     fn kit(&self, id: SessionId) -> Kit {
@@ -66,6 +73,7 @@ impl Hub {
                 summary: session.summary.clone(),
                 messages: session.messages(),
                 details: session.details(self.providers.connected()),
+                letters: session.letters().to_vec(),
                 asks: self.asks_of(id),
                 waiting: session.waiting(),
                 busy: session.busy_for(),
@@ -152,6 +160,16 @@ impl Hub {
         self.emit(To::Everyone, &changed);
     }
 
+    pub(in crate::sessions::hub) fn parent_of(&self, id: SessionId) -> Option<SessionId> {
+        self.session(id)?.summary.parent
+    }
+
+    pub(in crate::sessions::hub) fn children_of(&self, id: SessionId) -> Vec<SessionId> {
+        let children = self.sessions.iter();
+        let children = children.filter(|s| s.summary.parent == Some(id));
+        children.map(|s| s.summary.id).collect()
+    }
+
     pub(super) fn delete(&mut self, app: ClientId, id: SessionId) {
         let Some(place) = self.sessions.iter().position(|s| s.summary.id == id) else {
             self.emit(To::Only(app), &ServerEvent::SessionDeleted(id));
@@ -160,9 +178,11 @@ impl Hub {
         if let Some(run) = self.sessions[place].run.take() {
             run.stop();
         }
-        self.sessions[place].kit.commands.stop_all();
-        for helper in self.helpers_of(id) {
-            self.delete(app, helper);
+        if self.parent_of(id).is_none() {
+            self.sessions[place].kit.commands.stop_all();
+        }
+        for child in self.children_of(id) {
+            self.delete(app, child);
         }
         if let Err(err) = self.archive.delete(id) {
             log::line(&format!("Session {} can't be deleted: {err}", id.0));

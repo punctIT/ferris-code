@@ -9,6 +9,8 @@ pub enum AppCommand {
     Workspaces,
     Rename,
     Pin,
+    Btw,
+    Team,
     Copy,
     Compact,
     Delete,
@@ -30,12 +32,14 @@ pub struct Scope {
 }
 
 impl AppCommand {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 17] = [
         Self::New,
         Self::Folder,
         Self::Workspaces,
         Self::Rename,
         Self::Pin,
+        Self::Btw,
+        Self::Team,
         Self::Copy,
         Self::Compact,
         Self::Delete,
@@ -55,6 +59,8 @@ impl AppCommand {
             Self::Workspaces => "workspaces",
             Self::Rename => "rename",
             Self::Pin => "pin",
+            Self::Btw => "btw",
+            Self::Team => "team",
             Self::Copy => "copy",
             Self::Compact => "compact",
             Self::Delete => "delete",
@@ -75,6 +81,8 @@ impl AppCommand {
             Self::Workspaces => "See the folders you work in",
             Self::Rename => "Rename this session",
             Self::Pin => "Pin this session to the top, or unpin it",
+            Self::Btw => "Ask on the side, without adding it to the conversation",
+            Self::Team => "See what your agents write to each other",
             Self::Copy => "Copy the whole conversation",
             Self::Compact => "Summarize the conversation to make room for more",
             Self::Delete => "Delete this session",
@@ -90,9 +98,14 @@ impl AppCommand {
 
     fn fits(self, scope: Scope) -> bool {
         match self {
-            Self::New | Self::Rename | Self::Pin | Self::Copy | Self::Compact | Self::Delete => {
-                scope.in_session
-            }
+            Self::New
+            | Self::Rename
+            | Self::Pin
+            | Self::Btw
+            | Self::Copy
+            | Self::Compact
+            | Self::Delete => scope.in_session,
+            Self::Team => scope.in_session && scope.in_folder,
             Self::Folder => !scope.in_session && scope.kind == SessionKind::Code,
             Self::Search
             | Self::Workspaces
@@ -103,6 +116,22 @@ impl AppCommand {
             | Self::Usage
             | Self::Settings => true,
         }
+    }
+
+    pub fn hint(self) -> Option<&'static str> {
+        (self == Self::Btw).then_some("your question")
+    }
+
+    pub fn with_words<'a>(
+        text: &'a str,
+        prompts: &Prompts,
+        scope: Scope,
+    ) -> Option<(Self, &'a str)> {
+        let (name, words) = text.strip_prefix('/')?.split_once(char::is_whitespace)?;
+        let mut offered = Self::offered(prompts, scope);
+        let command = offered.find(|command| command.name() == name && command.hint().is_some())?;
+        let words = words.trim();
+        (!words.is_empty()).then_some((command, words))
     }
 
     pub fn typed(text: &str, prompts: &Prompts, scope: Scope) -> Option<Self> {

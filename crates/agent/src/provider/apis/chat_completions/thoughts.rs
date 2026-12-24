@@ -10,7 +10,7 @@ const OPTIONAL: [&str; 8] = [
     "qwen3", "gemma-4", "gemma4", "glm-4.5", "glm-4.6", "glm-4.7", "glm-5", "smollm3",
 ];
 
-pub(super) fn of_local(id: &str) -> Thinking {
+pub(in crate::provider) fn of_local(id: &str) -> Thinking {
     let id = id.to_lowercase().replace('_', ".");
     let one_of = |list: &[&str]| list.iter().any(|part| id.contains(part));
     if id.contains(WITH_LEVELS) || one_of(&ALWAYS) {
@@ -22,7 +22,7 @@ pub(super) fn of_local(id: &str) -> Thinking {
     }
 }
 
-pub(super) fn efforts_of_local(id: &str) -> Vec<Effort> {
+pub(in crate::provider) fn efforts_of_local(id: &str) -> Vec<Effort> {
     if id.to_lowercase().contains(WITH_LEVELS) {
         Effort::between(Effort::Low, Effort::High)
     } else {

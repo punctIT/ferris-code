@@ -1,13 +1,17 @@
+use std::borrow::Cow::{self, Borrowed};
+
 use agent::provider::Api;
-use common::ProviderKind;
+use common::{ProviderKind, Speaks};
+
+use crate::providers::saved::SavedOwn;
 
 pub struct Known {
     pub kind: ProviderKind,
     pub api: Api,
-    pub slug: &'static str,
-    pub name: &'static str,
-    pub label: &'static str,
-    pub url: &'static str,
+    pub slug: Cow<'static, str>,
+    pub name: Cow<'static, str>,
+    pub label: Cow<'static, str>,
+    pub url: Cow<'static, str>,
     pub needs_key: bool,
     pub takes_key: bool,
     pub key_looks_like: &'static str,
@@ -17,14 +21,42 @@ pub struct Known {
     pub favourites: &'static [&'static str],
 }
 
+impl Known {
+    pub fn own(slug: &str, own: &SavedOwn) -> Self {
+        Self {
+            kind: ProviderKind::Own(number_of(slug)),
+            api: match own.speaks {
+                Speaks::OpenAi => Api::ChatCompletions,
+                Speaks::Claude => Api::Claude,
+            },
+            slug: slug.to_owned().into(),
+            name: own.name.clone().into(),
+            label: own.name.to_lowercase().into(),
+            url: Borrowed(""),
+            needs_key: false,
+            takes_key: true,
+            key_looks_like: "",
+            key_page: None,
+            usage_page: None,
+            first_limit: None,
+            favourites: &[],
+        }
+    }
+}
+
+pub fn number_of(slug: &str) -> u32 {
+    let mix = |number: u32, byte: u8| (number ^ u32::from(byte)).wrapping_mul(16_777_619);
+    slug.bytes().fold(2_166_136_261, mix)
+}
+
 pub const KNOWN: [Known; 9] = [
     Known {
         kind: ProviderKind::Groq,
         api: Api::Groq,
-        slug: "groq",
-        name: "Groq",
-        label: "groq",
-        url: "https://api.groq.com/openai/v1",
+        slug: Borrowed("groq"),
+        name: Borrowed("Groq"),
+        label: Borrowed("groq"),
+        url: Borrowed("https://api.groq.com/openai/v1"),
         needs_key: true,
         takes_key: true,
         key_looks_like: "gsk_…",
@@ -36,10 +68,10 @@ pub const KNOWN: [Known; 9] = [
     Known {
         kind: ProviderKind::Anthropic,
         api: Api::Claude,
-        slug: "anthropic",
-        name: "Claude",
-        label: "claude",
-        url: "https://api.anthropic.com",
+        slug: Borrowed("anthropic"),
+        name: Borrowed("Claude"),
+        label: Borrowed("claude"),
+        url: Borrowed("https://api.anthropic.com"),
         needs_key: true,
         takes_key: true,
         key_looks_like: "sk-ant-…",
@@ -51,10 +83,10 @@ pub const KNOWN: [Known; 9] = [
     Known {
         kind: ProviderKind::OpenAi,
         api: Api::Responses,
-        slug: "openai",
-        name: "OpenAI",
-        label: "openai",
-        url: "https://api.openai.com/v1",
+        slug: Borrowed("openai"),
+        name: Borrowed("OpenAI"),
+        label: Borrowed("openai"),
+        url: Borrowed("https://api.openai.com/v1"),
         needs_key: true,
         takes_key: true,
         key_looks_like: "sk-…",
@@ -66,10 +98,10 @@ pub const KNOWN: [Known; 9] = [
     Known {
         kind: ProviderKind::Google,
         api: Api::Gemini,
-        slug: "google",
-        name: "Gemini",
-        label: "gemini",
-        url: "https://generativelanguage.googleapis.com/v1beta",
+        slug: Borrowed("google"),
+        name: Borrowed("Gemini"),
+        label: Borrowed("gemini"),
+        url: Borrowed("https://generativelanguage.googleapis.com/v1beta"),
         needs_key: true,
         takes_key: true,
         key_looks_like: "",
@@ -81,10 +113,10 @@ pub const KNOWN: [Known; 9] = [
     Known {
         kind: ProviderKind::Mistral,
         api: Api::Mistral,
-        slug: "mistral",
-        name: "Mistral",
-        label: "mistral",
-        url: "https://api.mistral.ai/v1",
+        slug: Borrowed("mistral"),
+        name: Borrowed("Mistral"),
+        label: Borrowed("mistral"),
+        url: Borrowed("https://api.mistral.ai/v1"),
         needs_key: true,
         takes_key: true,
         key_looks_like: "",
@@ -96,10 +128,10 @@ pub const KNOWN: [Known; 9] = [
     Known {
         kind: ProviderKind::DeepSeek,
         api: Api::DeepSeek,
-        slug: "deepseek",
-        name: "DeepSeek",
-        label: "deepseek",
-        url: "https://api.deepseek.com",
+        slug: Borrowed("deepseek"),
+        name: Borrowed("DeepSeek"),
+        label: Borrowed("deepseek"),
+        url: Borrowed("https://api.deepseek.com"),
         needs_key: true,
         takes_key: true,
         key_looks_like: "sk-…",
@@ -111,10 +143,10 @@ pub const KNOWN: [Known; 9] = [
     Known {
         kind: ProviderKind::OpenRouter,
         api: Api::OpenRouter,
-        slug: "openrouter",
-        name: "OpenRouter",
-        label: "openrouter",
-        url: "https://openrouter.ai/api/v1",
+        slug: Borrowed("openrouter"),
+        name: Borrowed("OpenRouter"),
+        label: Borrowed("openrouter"),
+        url: Borrowed("https://openrouter.ai/api/v1"),
         needs_key: true,
         takes_key: true,
         key_looks_like: "sk-or-…",
@@ -128,12 +160,11 @@ pub const KNOWN: [Known; 9] = [
     },
     Known {
         kind: ProviderKind::AtomicChat,
-
         api: Api::ChatCompletions,
-        slug: "atomic-chat",
-        name: "Atomic Chat",
-        label: "atomic chat",
-        url: "http://localhost:1337/v1",
+        slug: Borrowed("atomic-chat"),
+        name: Borrowed("Atomic Chat"),
+        label: Borrowed("atomic chat"),
+        url: Borrowed("http://localhost:1337/v1"),
         needs_key: false,
         takes_key: true,
         key_looks_like: "",
@@ -145,10 +176,10 @@ pub const KNOWN: [Known; 9] = [
     Known {
         kind: ProviderKind::Local,
         api: Api::ChatCompletions,
-        slug: "local",
-        name: "Ollama",
-        label: "local",
-        url: "http://localhost:11434/v1",
+        slug: Borrowed("local"),
+        name: Borrowed("Ollama"),
+        label: Borrowed("local"),
+        url: Borrowed("http://localhost:11434/v1"),
         needs_key: false,
         takes_key: false,
         key_looks_like: "",

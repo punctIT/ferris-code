@@ -13,6 +13,7 @@ pub enum ProviderKind {
     OpenRouter,
     AtomicChat,
     Local,
+    Own(u32),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

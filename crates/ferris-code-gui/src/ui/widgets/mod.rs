@@ -9,7 +9,7 @@ pub use controls::menu::{MenuRow, dropdown, menu_divider, menu_item, menu_label,
 pub use controls::text_field::{TextField, submitted};
 pub use display::fold::fold;
 pub use display::indicators::{
-    check_badge, divider, failed_badge, question_badge, spinner, stopped_badge, waiting_badge,
+    check_badge, divider, failed_badge, pulse, question_badge, stopped_badge, waiting_badge,
 };
 pub use display::layout::{centered, gap};
 pub use display::skeleton::Shimmer;

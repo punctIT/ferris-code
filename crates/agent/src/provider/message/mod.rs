@@ -21,6 +21,9 @@ pub enum ChatMessage {
     Summary {
         content: String,
     },
+    Report {
+        content: String,
+    },
     Assistant {
         content: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -90,6 +93,12 @@ impl ChatMessage {
         }
     }
 
+    pub fn report(content: impl Into<String>) -> Self {
+        Self::Report {
+            content: content.into(),
+        }
+    }
+
     pub fn assistant(content: impl Into<String>) -> Self {
         Self::Assistant {
             content: content.into(),
@@ -103,6 +112,7 @@ impl ChatMessage {
             Self::System { content }
             | Self::User { content, .. }
             | Self::Summary { content }
+            | Self::Report { content }
             | Self::Assistant { content, .. }
             | Self::Tool { content, .. } => content,
         }

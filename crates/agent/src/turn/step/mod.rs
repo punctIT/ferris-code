@@ -2,6 +2,7 @@ pub(super) mod card;
 mod command;
 mod files;
 mod serve;
+mod tell;
 mod user;
 mod web;
 
@@ -79,6 +80,7 @@ pub async fn take(call: &Call, tools: Option<&Toolbox>, budget: Budget, host: &i
         Ok(Action::Ask(question)) => desk.ask(question).await,
         Ok(Action::Propose(plan)) => desk.propose(plan).await,
         Ok(Action::Skill(wanted)) => desk.start_skill(&wanted),
+        Ok(Action::Tell(message)) => desk.write_to_agent(&message),
         Ok(Action::FindServed(wanted)) => desk.find_served(&wanted.words),
         Ok(Action::UseServed(tool, input)) => desk.use_served(&tool, &input).await,
         Ok(Action::Tasks(tasks)) => {

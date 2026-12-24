@@ -2596,6 +2596,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "installer"
+version = "0.1.0"
+dependencies = [
+ "embed-resource",
+ "getrandom 0.4.4",
+ "sha2",
+ "windows",
+ "windows-numerics",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "interprocess"
 version = "2.4.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"

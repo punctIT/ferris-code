@@ -204,7 +204,8 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
     let width = ui.available_width();
     let (head, _) = ui.allocate_exact_size(vec2(width, 66.0), Sense::hover());
     let page = cx.state.settings.page;
-    let editing = cx.state.settings.editing;
+    let title = providers::title(&cx.state.settings, cx.store);
+    let title = title.or_else(|| mcp::title(&cx.state.settings));
     let inside = cx.state.settings.is_inside();
     let deep = motion::openness(
         ui.ctx(),
@@ -213,13 +214,8 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
         cx.state.reduce_motion,
     );
     let fade = fade * if inside { deep } else { 1.0 - deep };
-    if let Some(kind) = editing {
-        let name = cx.store.provider(kind).map_or("", |p| p.name.as_str());
+    if let Some(name) = &title {
         if breadcrumb(ui, head, page.label(), name) {
-            cx.state.settings.back();
-        }
-    } else if let Some(name) = mcp::title(&cx.state.settings) {
-        if breadcrumb(ui, head, page.label(), &name) {
             cx.state.settings.back();
         }
     } else {
@@ -244,7 +240,8 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
         .id_salt((
             "settings-body",
             page as usize,
-            editing.map(|kind| kind as usize),
+            title.is_some(),
+            cx.state.settings.editing,
             mcp::title(&cx.state.settings),
         ))
         .auto_shrink([false, false])

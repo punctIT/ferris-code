@@ -66,6 +66,7 @@ mod tests {
             activity: Activity::Idle,
             workspace: None,
             parent: None,
+            aside: false,
             choice: None,
         }
     }

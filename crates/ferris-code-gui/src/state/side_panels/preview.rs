@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use common::{MessageId, ProcessId, SessionId};
 
+use crate::state::side_panels::draft::SideDraft;
 use crate::state::side_panels::site::Site;
 use crate::state::side_panels::studio::Board;
 
@@ -19,6 +20,8 @@ pub enum PreviewKind {
     Process(ProcessId),
     Agent(SessionId),
     Agents,
+    Team,
+    Aside(SessionId),
     Git,
     Site,
     Board,
@@ -34,7 +37,8 @@ impl PreviewTab {
     fn gives_way_to(&self, new: &Self) -> bool {
         let plans = (&self.kind, &new.kind);
         let another_plan = matches!(plans, (PreviewKind::Plan(_), PreviewKind::Plan(_)));
-        self == new || (another_plan && self.session == new.session)
+        let asides = matches!(plans, (PreviewKind::Aside(_), PreviewKind::Aside(_)));
+        self == new || ((another_plan || asides) && self.session == new.session)
     }
 }
 
@@ -45,6 +49,7 @@ pub struct PreviewState {
     pub width: f32,
     pub sites: HashMap<SessionId, Site>,
     pub boards: HashMap<SessionId, Board>,
+    pub drafts: HashMap<SessionId, SideDraft>,
     pub anywhere: HashSet<String>,
     pub as_written: HashSet<String>,
     pub whole_window: bool,
@@ -68,7 +73,7 @@ impl PreviewState {
 
     pub fn agent_of(&self, session: SessionId) -> Option<SessionId> {
         match self.active_of(session)?.kind {
-            PreviewKind::Agent(agent) if self.open => Some(agent),
+            PreviewKind::Agent(talk) | PreviewKind::Aside(talk) if self.open => Some(talk),
             _ => None,
         }
     }
@@ -93,6 +98,11 @@ impl PreviewState {
     }
 
     pub fn forget(&mut self, session: SessionId) {
+        let kind = PreviewKind::Aside(session);
+        if let Some(tab) = self.tabs.iter().find(|tab| tab.kind == kind).cloned() {
+            self.close(&tab);
+        }
+        self.drafts.remove(&session);
         self.tabs.retain(|tab| tab.session != session);
         self.active.take_if(|tab| tab.session == session);
         self.boards.remove(&session);

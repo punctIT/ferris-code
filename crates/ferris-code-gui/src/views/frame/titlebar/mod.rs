@@ -145,8 +145,10 @@ fn session_header(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, det
     let code = open.summary.kind == SessionKind::Code;
     let workspace = open.summary.workspace.as_ref();
     let in_git = code && workspace.is_some_and(|workspace| workspace.branch.is_some());
+    let has_asides = !cx.store.asides(open.summary.id).is_empty();
     let buttons = match (code, in_git) {
-        (false, _) => 0.0,
+        (false, _) if !has_asides => 0.0,
+        (false, _) => 34.0,
         (true, false) => 4.0 * 34.0,
         (true, true) => 5.0 * 34.0,
     };
@@ -170,7 +172,7 @@ fn session_header(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, det
 
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        if !code {
+        if !code && !has_asides {
             return;
         }
         let preview_open =
@@ -184,6 +186,9 @@ fn session_header(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, det
             .clicked()
         {
             cx.act(Action::TogglePreview);
+        }
+        if !code {
+            return;
         }
         if ui
             .add(

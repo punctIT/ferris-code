@@ -1,4 +1,4 @@
-use eframe::egui::{Rect, Ui, Vec2, pos2};
+use eframe::egui::{CentralPanel, Frame, Id, Margin, Panel, Rect, Ui, Vec2, pos2};
 
 use common::{SessionId, Subagent};
 
@@ -8,8 +8,9 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::color;
 use crate::ui::widgets::IconButton;
 use crate::views::ViewContext;
-use crate::views::session::conversation;
+use crate::views::session::{composer, conversation};
 use crate::views::shared::agents::{who, words};
+use crate::views::side_panels::preview::talks::input::Input;
 use crate::views::side_panels::preview::{header, right_text};
 
 pub(in crate::views::side_panels::preview) fn agent(
@@ -18,13 +19,39 @@ pub(in crate::views::side_panels::preview) fn agent(
     open: &OpenSession,
     id: SessionId,
 ) {
-    if let Some(agent) = open.agent(id) {
+    let known = open.agent(id);
+    if let Some(agent) = known {
         heading(ui, cx, agent);
     }
     let store = cx.store;
-    match store.agent.as_ref().filter(|talk| talk.summary.id == id) {
+    let talk = store.agent.as_ref().filter(|talk| talk.summary.id == id);
+    if let Some(agent) = known {
+        Panel::bottom(Id::unique(("agent-words", id.0)))
+            .show_separator_line(false)
+            .frame(Frame::new().inner_margin(Margin::same(12)))
+            .show(ui, |ui| {
+                let line = talk.map_or(&[][..], |talk| &talk.waiting);
+                composer::waiting(ui, cx, id, line);
+                input(agent).show(ui, cx);
+            });
+    }
+    CentralPanel::no_frame().show(ui, |ui| match talk {
         Some(talk) => conversation::thread(ui, cx, talk),
         None => conversation::loading(ui, cx),
+    });
+}
+
+fn input(agent: &Subagent) -> Input {
+    Input {
+        to: agent.session,
+        label: "Message to this agent",
+        hint: match agent.state.is_over() {
+            true => "Tell it what to do next…",
+            false => "Tell it something while it works…",
+        },
+        can_stop: false,
+        is_shown: true,
+        takes_focus: false,
     }
 }
 

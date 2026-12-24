@@ -49,6 +49,23 @@ off, ferris-code looks for it every 30 seconds and goes on when it is back. Pick
 can talk, but it can't read or change files. Some local models, such as Qwen2.5 Coder, write what they want to do as JSON in
 the answer; ferris-code recognizes that and does it, after the same questions as always.
 
+## A provider of your own
+
+The one you use isn't in the list? Press **Add your own** in **Settings → Providers** and fill in what it gave you. No file has to be changed.
+
+| Field          | What to write                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Name**       | How you want to see it in the app                                                                                |
+| **Address**    | The address of its API, such as `https://ai.example.com/v1`. What is usual, like `https://` and `/v1`, is added when you leave it out |
+| **Works like** | *OpenAI* for most providers and servers, *Claude* for those that take the requests of Anthropic                   |
+| **API key**    | Only if it asks for one. It is kept in the credential store of your system, like all the others                   |
+| **Models**     | Leave it empty and the app finds them. Write them, with a comma between, when the provider has no list or you want just a few |
+
+**Add** saves it and tries it at once: you see how many models it has, or what is wrong. Its models are then in the list under the text box, and agents can use them
+too. You can change all of it later, turn it off, or remove it together with its key.
+
+A key is sent only over `https`, or over `http` to a computer in your own network.
+
 ## How much a model thinks
 
 Some models can be told how hard to think. The bulb under the text box shows the levels of the one you use; [Thinking](using-the-agent.md#thinking) says what they mean.

@@ -98,6 +98,9 @@ fn tell_with(old: &[ChatMessage], clips: Clips) -> String {
             ChatMessage::Summary { .. } => {
                 let _ = writeln!(told, "[Earlier notes]\n{content}\n");
             }
+            ChatMessage::Report { .. } => {
+                let _ = writeln!(told, "[Agents]\n{}\n", clip(content, clips.results));
+            }
             ChatMessage::User { pictures, .. } => {
                 let _ = writeln!(told, "[User]\n{}\n", clip(content, clips.words));
                 for picture in pictures {

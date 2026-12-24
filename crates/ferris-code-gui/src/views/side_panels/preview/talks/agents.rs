@@ -1,5 +1,3 @@
-pub(super) mod agent;
-
 use eframe::egui::{Align2, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
 
 use common::Subagent;
@@ -13,7 +11,11 @@ use crate::views::side_panels::preview::note;
 
 const SIDE: f32 = 8.0;
 
-pub(super) fn agents(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
+pub(in crate::views::side_panels::preview) fn agents(
+    ui: &mut Ui,
+    cx: &mut ViewContext<'_>,
+    open: &OpenSession,
+) {
     let agents = open.agents();
     if agents.is_empty() {
         note(ui, "None");

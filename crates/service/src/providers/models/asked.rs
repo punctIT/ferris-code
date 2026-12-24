@@ -66,7 +66,7 @@ impl Providers {
     }
 
     pub fn for_agents(&self, room: usize) -> Option<String> {
-        let known = self.list.iter().map(|p| (p.known.label, candidates(p)));
+        let known = self.list.iter().map(|p| (&p.known.label, candidates(p)));
         let known: Vec<_> = known.filter(|(_, models)| !models.is_empty()).collect();
         if known.iter().map(|(_, models)| models.len()).sum::<usize>() < 2 {
             return None;
@@ -123,8 +123,8 @@ fn fits(own: &str, word: &str) -> bool {
 }
 
 fn is_called(provider: &Provider, written: &str) -> bool {
-    let known = provider.known;
-    [known.slug, known.label, known.name]
+    let known = &provider.known;
+    [&known.slug, &known.label, &known.name]
         .iter()
         .any(|name| name.to_lowercase() == written)
 }
@@ -133,7 +133,7 @@ fn candidates(provider: &Provider) -> Vec<Candidate<'_>> {
     if !provider.usable() {
         return Vec::new();
     }
-    let known = provider.known;
+    let known = &provider.known;
     let models = provider.saved.models.iter();
     let models = models.filter(|model| provider.uses_tools(model));
     let mut found: Vec<_> = models

@@ -1,0 +1,29 @@
+[package]
+name = "installer"
+description = "Makes the installers of ferris-code for Windows: an MSI and a setup program."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+default-run = "installer"
+
+[[bin]]
+name = "installer"
+path = "src/main.rs"
+
+[[bin]]
+name = "ferris-code-setup"
+path = "src/bin/ferris-code-setup/main.rs"
+
+[dependencies]
+getrandom.workspace = true
+sha2.workspace = true
+windows = { workspace = true, features = ["Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_UI_Controls", "Win32_UI_HiDpi"] }
+windows-numerics = "0.3"
+windows-sys = { workspace = true, features = ["Win32_System_ApplicationInstallationAndServicing", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader"] }
+
+[build-dependencies]
+embed-resource.workspace = true
+
+[lints]
+workspace = true

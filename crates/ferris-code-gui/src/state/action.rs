@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use common::{
     AskId, AskReply, Effort, GitWork, McpDraft, McpSignIn, MessageId, PermissionMode, Picture,
-    ProcessId, ProviderKind, ProviderUpdate, SearchEngine, SearchUpdate, SessionId, SessionKind,
-    SubagentKind, WaitingId, Workspace,
+    ProcessId, ProviderDraft, ProviderKind, ProviderUpdate, SearchEngine, SearchUpdate, SessionId,
+    SessionKind, SubagentKind, WaitingId, Workspace,
 };
 use eframe::egui::ColorImage;
 
@@ -71,6 +71,9 @@ pub enum Action {
     StepInSite(Move),
     StopProcess(ProcessId),
     StopAgent(SessionId),
+    OpenAside,
+    NewAside,
+    SendInSide(SessionId),
     SetAgentModel {
         kind: SubagentKind,
         model: Option<String>,
@@ -88,6 +91,8 @@ pub enum Action {
     UpdateProvider(ProviderUpdate),
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
+    SaveOwnProvider(ProviderDraft),
+    RemoveOwnProvider(ProviderKind),
     ShowMcp(McpPage),
     SaveMcpServer(McpDraft),
     RemoveMcpServer(String),
@@ -109,9 +114,18 @@ pub enum Action {
     ForgetSearchKey(SearchEngine),
     Compact(SessionId),
     Interrupt,
-    SendWaiting(WaitingId),
-    EditWaiting(WaitingId),
-    DropWaiting(WaitingId),
+    SendWaiting {
+        session: SessionId,
+        message: WaitingId,
+    },
+    EditWaiting {
+        session: SessionId,
+        message: WaitingId,
+    },
+    DropWaiting {
+        session: SessionId,
+        message: WaitingId,
+    },
     Reply {
         session: SessionId,
         ask: AskId,
@@ -143,5 +157,5 @@ pub enum Action {
     ToggleTool(ToolKey),
     ToggleThinking,
     Copy(String),
-    Retry,
+    Retry(SessionId),
 }

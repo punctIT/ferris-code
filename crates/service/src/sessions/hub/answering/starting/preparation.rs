@@ -21,6 +21,8 @@ pub struct Preparation {
     pub home: Option<PathBuf>,
     pub typed: Option<String>,
     pub talk: Vec<ChatMessage>,
+    pub is_aside: bool,
+    pub former: Vec<String>,
     pub servers: Option<Pool>,
     pub engine: Option<Engine>,
     pub models: Option<String>,
@@ -60,7 +62,9 @@ impl Preparation {
         let is_new = self.talk.len() == 1;
         history.extend(self.talk);
         let inside = boundary.as_ref().map(at_a_glance);
-        let mut crew = Crew::new(workspace, rules.as_deref(), own).choosing_from(self.models);
+        let mut crew = Crew::new(workspace, rules.as_deref(), own)
+            .choosing_from(self.models)
+            .after(self.former);
         if let Some(inside) = &inside {
             crew = crew.seeing(inside);
         }
@@ -91,6 +95,10 @@ impl Preparation {
                 .within(self.budget)
                 .leading(crew)
                 .searching_with(self.engine);
+            let tools = match self.is_aside {
+                true => tools.only_looking(),
+                false => tools,
+            };
             match self.servers {
                 Some(pool) => {
                     pool.refresh(true);

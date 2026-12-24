@@ -18,6 +18,7 @@ use crate::state::composer::suggestions::missing_words;
 use crate::ui::theme::{self, color};
 use crate::views::ViewContext;
 use crate::views::session::composer::footer::footer;
+pub use crate::views::session::composer::footer::send_mark;
 pub use crate::views::session::composer::waiting::waiting;
 
 const TEXT: f32 = 15.0;

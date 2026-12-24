@@ -1,0 +1,30 @@
+#include <windows.h>
+
+1 ICON "../../../assets/icon/ferris-code.ico"
+1 RT_MANIFEST "setup.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION MAJOR, MINOR, PATCH, 0
+PRODUCTVERSION MAJOR, MINOR, PATCH, 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "punctIT"
+            VALUE "FileDescription", "ferris-code setup"
+            VALUE "ProductName", "ferris-code"
+            VALUE "InternalName", "ferris-code-setup"
+            VALUE "OriginalFilename", "ferris-code-setup.exe"
+            VALUE "LegalCopyright", "MIT, (c) 2026 punctIT"
+            VALUE "FileVersion", VERSION
+            VALUE "ProductVersion", VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -3,8 +3,8 @@
 ## For everybody
 
 1. [Getting started](using/getting-started.md): install it, start it, give it a first task
-2. [Providers](using/providers.md): connect a model, also one on another computer, and what it costs
-3. [Working with the agent](using/using-the-agent.md): what it asks, modes, plans, effort, workspaces, undo, long conversations
+2. [Providers](using/providers.md): connect a model, also one on another computer or from a provider of your own, and what it costs
+3. [Working with the agent](using/using-the-agent.md): what it asks, modes, plans, effort, side chats, workspaces, undo, long conversations
 4. [Files and documents](using/panel/files.md): PDF, Word, Markdown, pictures and code next to the conversation
 5. [Ferris Studio](using/panel/ferris-studio.md): the pages of your app on a board, before they are built
 6. [Web pages](using/panel/web-pages.md): sites in the panel on the right, and pages the agent reads
@@ -22,3 +22,4 @@
 4. [The service](developing/service.md): sessions, providers, permissions and what is kept on disk
 5. [The agent](developing/agent.md): models, tools, the web and what fits in a request
 6. [The desktop app](developing/desktop-app.md): views, state, Ferris and the system
+7. [The installer](developing/installer.md): what makes the MSI and the setup program, and how to make a release

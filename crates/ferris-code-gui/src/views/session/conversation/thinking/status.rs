@@ -54,9 +54,9 @@ fn mark(ui: &mut Ui, cx: &ViewContext<'_>, open: &OpenSession) {
         ui.add(Mascot::new(MascotState::from(open.summary.activity)).size(60.0));
         return;
     }
-    let (rect, _) = ui.allocate_exact_size(vec2(20.0, 30.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(12.0, 30.0), Sense::hover());
     let still = cx.state.reduce_motion;
-    widgets::spinner(ui.painter(), rect.center(), 7.0, cx.time, still);
+    widgets::pulse(ui.painter(), rect.center(), cx.time, still);
 }
 
 fn words(ui: &mut Ui, cx: &ViewContext<'_>, open: &OpenSession, openness: Option<f32>) -> bool {
@@ -156,11 +156,8 @@ fn draws(cx: &ViewContext<'_>, open: &OpenSession) -> bool {
 }
 
 fn agents_at_work(open: &OpenSession) -> Option<String> {
-    let blocks = &open.messages.last()?.blocks;
-    let agents = blocks.iter().filter(|block| match block {
-        Block::Agent(agent) => !agent.state.is_over(),
-        _ => false,
-    });
+    let agents = open.agents().into_iter();
+    let agents = agents.filter(|agent| !agent.state.is_over());
     match agents.count() {
         0 => None,
         1 => Some("An agent is at work".into()),

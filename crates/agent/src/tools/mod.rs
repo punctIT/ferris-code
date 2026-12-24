@@ -13,6 +13,7 @@ pub use action::{Action, Look, gives_a_page, may_repeat};
 pub use commands::check_command::CheckCommand;
 pub use commands::run_command::{RunCommand, in_one_line};
 pub use extensions::spawn_agent::{Errand, NAME as SPAWN_AGENT, SpawnAgent};
+pub use extensions::tell_agent::TellAgent;
 pub use extensions::use_skill::UseSkill;
 pub use files::changing::change::Change;
 pub use files::looking::list_files::at_a_glance;

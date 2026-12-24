@@ -65,7 +65,7 @@ pub async fn draw<H: Host>(
     } else {
         shown
     };
-    let mut patience = Patience::new(pace, None);
+    let mut patience = Patience::new(pace);
     let made = easel.draw(words, shown, &mut patience).await?;
     let said = Some(made.words.trim()).filter(|said| !said.is_empty());
     if let Some(said) = said {

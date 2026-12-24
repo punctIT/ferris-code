@@ -52,7 +52,7 @@ impl Hub {
         id: SessionId,
         from: MessageId,
     ) {
-        if self.is_helper(id) || !self.load(app, id) {
+        if self.parent_of(id).is_some() || !self.load(app, id) {
             return;
         }
         let Some(session) = self.session(id).filter(|session| session.run.is_none()) else {

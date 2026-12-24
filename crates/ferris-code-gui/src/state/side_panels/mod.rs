@@ -1,3 +1,4 @@
+pub mod draft;
 pub(super) mod git;
 pub mod panels;
 pub(super) mod preview;

@@ -2,18 +2,18 @@
 
 | Module         | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
-| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `command.rs`, `serve.rs` for MCP servers. `draw.rs` has pictures made, `listen.rs` reads what the user wrote meanwhile, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `guard.rs` stops a model that goes in circles |
+| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `command.rs`, `serve.rs` for MCP servers. `lead/` goes from one step to the next: `listen.rs` reads what the user wrote meanwhile, `guard.rs` stops a model that goes in circles. `draw.rs` has pictures made, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation |
 | `provider/apis/` | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq.rs`, `mistral/`, `deepseek/` and `open_router/` for what is different there, `responses/` for OpenAI, `claude/` for Anthropic, through its SDK, and `gemini/` for Google |
 | `provider/drawing.rs` | A `Wish` for a picture and the `Drawing` that comes back; next to it, `drawing.rs` in `gemini/`, `responses/` and `open_router/` says it in the words of each |
 | `provider/transport/` | `http.rs` sends and listens, `events.rs` cuts a stream into events, `endpoint.rs` has addresses and keys, `limits.rs` reads the limits in the headers |
 | `provider/failure/` | Names what can go wrong; `problem.rs` reads what a provider says when it refuses |
 | `provider/message/` | What is said to a model; `viewer.rs` decides which pictures of a conversation are sent |
 | `pictures/`    | Makes a picture small enough, keeps it with the session and turns it into what a model takes |
-| `tools/`       | What the model can do, one file for each tool, grouped by what they work with: `files/`, `commands/`, `web/`, `user/` for what it asks or shows the user, `extensions/` for skills, MCP servers and helper agents |
+| `tools/`       | What the model can do, one file for each tool, grouped by what they work with: `files/`, `commands/`, `web/`, `user/` for what it asks or shows the user, `extensions/` for skills, MCP servers and helper agents: `spawn_agent` sends one, `tell_agent` writes to one |
 | `tools/files/` | `looking/` lists, searches and reads; `changing/` edits and writes, with `matching.rs`, which finds the place of an edit that was copied a little wrong |
 | `tools/action/` | Turns a call into what it wants to do; `scene.rs` is where it happens, `report.rs` what comes back |
 | `tools/toolbox/` | The set of tools an agent gets: `kit.rs` holds what the tools of a session share, `role.rs` says who may use which, `allowed.rs` keeps an agent to some of them |
-| `subagent/`    | Agents sent by the main one: `own/` finds the ones the user wrote, `crew.rs` knows all of them and writes their instructions, `dispatch.rs` runs them, `report.rs` writes what the main agent reads |
+| `subagent/`    | Agents sent by the main one: `own/` finds the ones the user wrote, `crew.rs` knows all of them and writes their instructions, `dispatch.rs` starts and runs one, `team.rs` keeps those that are away, `post.rs` carries what they write to each other, `report.rs` writes what the main agent reads |
 | `project/files/` | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal.rs` can undo it |
 | `project/documents/` | Reads a Word document into the same pieces as Markdown (`common::Piece`): `package.rs` opens the file, `word/` reads what is in it, `text.rs` writes it for the model |
 | `project/commands/` | Running commands: `shell.rs` picks the shell, `family.rs` holds everything a command started, `transcript.rs` keeps what it printed, `running.rs` is one command, `lock/` keeps it from writing outside the project |
@@ -26,7 +26,7 @@
 | `prompts/skills/` | Finds skills, fills in their arguments, writes the list the model sees           |
 | `prompts/rules/` | Reads `AGENTS.md` and the other rule files                                       |
 | `prompts/markdown/` | What skills, agents and rules share: front matter, reading files from the project or from home (`shelf.rs`), the lists the model sees (`catalog.rs`), cutting a text that is too long, finding out what a file without a description is for (`gist.rs`) |
-| `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window/` leaves out what doesn't, `typed.rs` completes what the user wrote, `size.rs` guesses how many tokens something takes, `notes.rs` asks for a summary and reads it |
+| `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window/` leaves out what doesn't, `typed.rs` completes what the user wrote, `aside.rs` puts a side chat after the work it asks about, `size.rs` guesses how many tokens something takes, `notes.rs` asks for a summary and reads it |
 | `fake/`        | A small web server that plays the model in tests, and a pretended MCP server, behind the `fake-model` feature |
 
 It knows nothing about windows, pipes or sessions: `turn::run` gets a `Task` and talks to a `Host`, which hears
@@ -94,13 +94,46 @@ work in (`AskAbout::mode_after`), which the agent, the service and the app all t
 has the tools that change things. A no with words goes back to the model, which changes the plan; a no without words makes it
 ask what should be different.
 
-**Helpers.** `spawn_agent` sends an `Errand`. `Dispatch::send` asks the `Host` for a `Helper`, another `Host` with its own place
-to report to, and runs a turn for it with a fresh conversation: only the brief and the task. Its last words are the result of
-the call. Calls that come one after another run together, up to `Patience::agents_at_once`: one for each 30,000 tokens a minute
-that the provider allows, four at most, and one when it doesn't say. Those that may change files wait for each other. A helper
+**Helpers.** `spawn_agent` sends an `Errand`. `Dispatch::hire` asks the `Host` for a `Helper`, another `Host` with its own place
+to report to, and `follow` runs a turn for it with a fresh conversation: only the brief and the task. A helper
 has the same permissions and journal as its lead, but its own `Seen`, so it reads a file before it changes it. It can't send
-agents, ask questions of its own or keep a list, and a turn sends 12 at most. An *explore* helper has only the tools that look,
+agents, ask the user questions of its own or keep a list. An *explore* helper has only the tools that look,
 and `Toolbox::read` refuses the others even if the model asks for them.
+
+**Helpers work next to the lead.** `Team` hands each one to the `Office`, which runs beside the lead in the same turn, eight at once at most; the next ones wait for a seat.
+A model that is known to ask for several things in one step waits in the step that sent them, and their last words are the result of the calls. The others hear at once that the helper is at
+work, so they can send the next one, and wait when they have nothing left to do. When the user writes during a wait, `Host::called` ends it: the lead reads the message and goes on, for
+example by sending another helper. A report that comes later goes to the lead as a `ChatMessage::Report`, before its next step. The turn ends only when all helpers are back, or were stopped. Several may change files in the same project: their
+brief says so, and `Journal::write` checks under its lock that the file is still the one that was read, so nobody overwrites what another one wrote.
+
+**They write to each other.** `Post` is the post office of one conversation: a place for the lead and one for every helper, each with the letters it has not read yet. A session
+makes its own, and a `Mailbox` knows only the post it came from, so no name leads to an agent of another conversation. `tell_agent` calls `Mailbox::write`, and what happens next depends
+on the one it is for:
+
+| It is…      | The letter                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| At work     | Is read by `listen` before its next step, together with what the user wrote                                    |
+| Done        | Calls it back: `Team` starts its turn again from its last conversation (`Former`), and its report comes as usual |
+| Stopped     | Calls it back only if it is from the lead or the user                                                          |
+
+When the user writes to a helper that is done and the lead is quiet, `turn::assist` runs the team without asking the model of the lead anything. The report waits for the next question.
+
+**What it costs.** Working together must not cost more than it saves, so:
+
+- Nobody asks whether there is a letter. It goes along with a step that is taken anyway.
+- The lead has `tell_agent` from the start, because a tool that appears later would change the beginning of the request, which providers keep. Only with
+  a very small budget does it wait for the first helper. A helper gets it when it has a teammate.
+- Who is in the team stands in a short note after the task, not in the instructions, so these stay the same for all of them.
+- A helper that is called back goes on with what it has read, instead of a new one reading it again.
+- A letter has 4,000 bytes at most, a helper writes 15, and its teammates call it back 6 times at most. So two of them can't keep each other busy for ever.
+
+**What the user writes meanwhile.** `listen` asks `Host::words` before each step and adds every message to the conversation, with a line that says that nothing was
+stopped. `Host::called` ends a wait early: the one for helpers for any message (`Attention::Free`), the one
+for a command only after *Send now* (`Attention::Busy`), and then the command goes on in the background. No request, tool or helper is given up for a message.
+
+**Side chats.** The first message of a request comes from the work of the main session, `beside` adds the words of the side chat, and a note before the last question says what this
+is. `Task::is_aside` keeps such a turn from writing a summary, and `Kit::for_a_side_chat` gives it a `Seen` and permissions of its own. `Toolbox::only_looking` leaves only the tools that look, and refuses
+the others even if the model asks for them.
 
 **Changing files.** `edit_file` needs a file that the model has read and that hasn't changed since; `Seen` compares
 fingerprints, so work done meanwhile in an editor is never overwritten. The old text has to be there exactly once. When it isn't there
@@ -193,6 +226,7 @@ message of the user, because an answer can't hold pictures everywhere. The app h
 They can be anywhere in the network, so `providers/address.rs` of the service accepts just the address of a computer and fills in the rest.
 A key normally travels only over `https`; `Endpoint::own_network` lets these two send it over `http`, but only to an address
 that can't be on the internet.
+A provider the user added in Settings (`ProviderKind::Own`) goes by the same rule. It speaks through `chat_completions/` or `claude/`, whichever its `Speaks` says.
 
 **Calls written as text.** Some local models don't ask for a tool the way the API expects, but write the call into the answer as
 JSON: in a code block, between marks such as `<tool_call>`, or plain. `chat_completions/written/` finds those. While an answer
@@ -215,7 +249,7 @@ built-in one takes its place. `spawn_agent` names a member of the crew; `Dispatc
 gets says which tools it has, which model its file asks for and what its instructions are. `Allowed` reads the names of tools
 that Claude Code uses as well as ours. It can only take tools away: what is left still goes through `permission/`. Plan mode
 leaves an agent only the tools that look, and refuses one that has none of those. The service picks the model in
-`hub/answering/helpers.rs`: what the user chose in Settings, then what the file asks for (`providers/models/wanted.rs`), then the model of the
+`hub/answering/helpers/engine.rs`: what the user chose in Settings, then what the file asks for (`providers/models/wanted.rs`), then the model of the
 conversation.
 
 **`@` in a message.** `common::mentions` finds the names written after `@`, and both sides use it: the app to color them, the

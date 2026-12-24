@@ -1,6 +1,6 @@
 use eframe::egui::{self, OpenUrl};
 
-use common::{ClientRequest, FolderInfo, SessionId, Workspace, design_of, is_design};
+use common::{ClientRequest, FolderInfo, ProviderKind, SessionId, Workspace, design_of, is_design};
 
 use crate::app::FerrisCodeApp;
 use crate::app::actions::STUDIO;
@@ -8,7 +8,7 @@ use crate::connection::Update;
 use crate::state::notices::News;
 use crate::state::side_panels::site::is_web;
 use crate::state::store::{Applied, Link};
-use crate::state::{Dialog, FolderAnswer, McpPage, PreviewKind, PreviewTab, View};
+use crate::state::{Dialog, FolderAnswer, McpPage, OwnForm, PreviewKind, PreviewTab, View};
 use crate::ui::pictures;
 
 impl FerrisCodeApp {
@@ -52,6 +52,9 @@ impl FerrisCodeApp {
                     Applied::FileChanged(place) => pictures::forget(ctx, place.as_ref()),
                     Applied::PageWanted(session, wish) => self.page_wanted(session, wish),
                     Applied::SessionDeleted(id) => self.session_deleted(id),
+                    Applied::AsideStarted { session, aside } => self.show_aside(session, aside),
+                    Applied::OwnProviderSaved(kind) => self.provider_saved(kind),
+                    Applied::OwnProviderRefused(why) => self.provider_refused(why),
                     Applied::McpServerSaved(name) => self.server_saved(name),
                     Applied::McpServerRefused(why) => self.server_refused(why),
                     Applied::SignInPage(page) => ctx.open_url(OpenUrl::new_tab(page)),
@@ -167,6 +170,23 @@ impl FerrisCodeApp {
         self.servers_asked_for = None;
         self.git_asked_for = None;
         self.reopen_session();
+    }
+
+    fn provider_saved(&mut self, kind: ProviderKind) {
+        let settings = &mut self.state.settings;
+        if settings.own.as_ref().is_some_and(|form| form.waiting)
+            && let Some(info) = self.store.provider(kind)
+        {
+            settings.edit(Some(kind), &info.base_url);
+            settings.own = Some(OwnForm::of(info));
+        }
+    }
+
+    fn provider_refused(&mut self, why: String) {
+        if let Some(form) = &mut self.state.settings.own {
+            form.waiting = false;
+            form.problem = Some(why);
+        }
     }
 
     fn server_saved(&mut self, name: String) {

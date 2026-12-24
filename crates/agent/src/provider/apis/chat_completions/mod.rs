@@ -17,6 +17,7 @@ const MOST_PICTURES: usize = 4;
 
 pub(super) use models::Known;
 pub(super) use stream::{Keep, Reader};
+pub(in crate::provider) use thoughts::{efforts_of_local, of_local as thinking_of_local};
 pub(super) use wire::Request;
 
 pub(in crate::provider) async fn local_models(

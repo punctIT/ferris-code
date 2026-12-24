@@ -4,6 +4,7 @@ use eframe::egui::{
 
 use common::{ProviderInfo, ProviderStatus};
 
+use crate::state::OwnForm;
 use crate::ui::icons::{self, Icon};
 use crate::ui::motion::frame_pacing;
 use crate::ui::theme::{self, color};
@@ -28,6 +29,11 @@ pub(super) fn list(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     if !cx.store.ready() {
         placeholder(ui, cx);
         return;
+    }
+    ui.add_space(6.0);
+    if widgets::Button::strong("Add your own").show(ui).clicked() {
+        cx.state.settings.edit(None, "");
+        cx.state.settings.own = Some(OwnForm::empty());
     }
     let store = cx.store;
     let (yours, more): (Vec<_>, Vec<_>) = store.providers.iter().partition(|p| is_set_up(p));
@@ -74,6 +80,7 @@ fn summary(info: &ProviderInfo, models: &str) -> (String, Color32) {
     if !info.enabled {
         return ("Turned off".into(), color::muted());
     }
+    let local = !info.needs_key && info.own.is_none();
     let place = if info.base_url == info.default_url {
         "on this computer"
     } else {
@@ -81,15 +88,11 @@ fn summary(info: &ProviderInfo, models: &str) -> (String, Color32) {
     };
     match &info.status {
         ProviderStatus::Checking => ("Checking the connection…".into(), color::secondary()),
-        ProviderStatus::Unreachable(_) if !info.needs_key => {
-            (format!("Not running {place}"), color::muted())
-        }
-        ProviderStatus::Connected { .. } if !info.needs_key => {
-            (format!("Running {place}"), color::muted())
-        }
+        ProviderStatus::Unreachable(_) if local => (format!("Not running {place}"), color::muted()),
+        ProviderStatus::Connected { .. } if local => (format!("Running {place}"), color::muted()),
         ProviderStatus::Unreachable(why) => (why.clone(), color::yellow()),
         ProviderStatus::Failed(why) => (why.clone(), color::red()),
-        ProviderStatus::NotConfigured if models.is_empty() => {
+        ProviderStatus::NotConfigured if models.is_empty() && info.needs_key => {
             ("Needs an API key".into(), color::muted())
         }
         ProviderStatus::Connected { .. } | ProviderStatus::NotConfigured => {
@@ -103,11 +106,7 @@ fn provider_row(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, last
     let set_up = is_set_up(info);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
     let wide = rect.expand2(vec2(BLEED, 0.0));
-    let resp = ui.interact(
-        wide,
-        Id::unique(("provider", kind as usize)),
-        Sense::click(),
-    );
+    let resp = ui.interact(wide, Id::unique(("provider", kind)), Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, &info.name));
     let hot = resp.contains_pointer();
     let cy = rect.center().y;
@@ -190,6 +189,7 @@ fn provider_row(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, last
 
     if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
         cx.state.settings.edit(Some(kind), &info.base_url);
+        cx.state.settings.own = info.own.as_ref().map(|_| OwnForm::of(info));
         cx.state.settings.focus_key = !set_up;
     }
 }
@@ -197,7 +197,7 @@ fn provider_row(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo, last
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::ProviderKind;
+    use common::{OwnProvider, ProviderKind};
 
     fn with(kind: ProviderKind, key: Option<&str>, status: ProviderStatus) -> ProviderInfo {
         ProviderInfo {
@@ -214,6 +214,7 @@ mod tests {
             default_url: "http://localhost:11434/v1".into(),
             enabled: true,
             base_url: "http://localhost:11434/v1".into(),
+            own: None,
         }
     }
 
@@ -258,5 +259,19 @@ mod tests {
         local.base_url = "http://192.168.1.20:11434/v1".into();
         assert_eq!(summary(&local, "").0, "Not running at the address you set");
         assert!(is_set_up(&local));
+    }
+
+    #[test]
+    fn your_own_provider_is_told_like_the_ones_on_the_web() {
+        let kind = ProviderKind::Own(1);
+        let mut own = with(kind, None, ProviderStatus::Connected { models: 2 });
+        (own.needs_key, own.own) = (false, Some(OwnProvider::default()));
+        assert_eq!(summary(&own, "Big, Small").0, "Big, Small");
+        own.status = ProviderStatus::Unreachable("Can't reach it".into());
+        assert_eq!(
+            summary(&own, "Big"),
+            ("Can't reach it".into(), color::yellow())
+        );
+        assert!(is_set_up(&own));
     }
 }

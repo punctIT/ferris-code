@@ -60,7 +60,7 @@ made: *build these pages in React*, *make the window from the home page in Qt*. 
 - The board shows 60 pages at most. It uses about 80 to 90 MB while you see it, [measured](../performance.md#sites-in-the-panel), more while you
   use a page, and gives that back as [a site](web-pages.md#sites-in-the-panel) does.
 
-Pages are shown on Windows for now, with the engine of Microsoft Edge. Elsewhere you get the files and can open them in a browser.
+Pages are shown with the engine of Microsoft Edge. They are plain files too, so any browser opens them.
 
 ---
 

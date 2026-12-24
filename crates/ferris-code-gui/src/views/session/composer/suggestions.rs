@@ -67,6 +67,10 @@ fn pick(cx: &mut ViewContext<'_>, entry: Entry<'_>, start: bool) {
     let composer = &mut cx.state.composer;
     composer.suggestions.close();
     match entry {
+        Entry::App(command) if command.hint().is_some() => {
+            composer.text = format!("/{} ", command.name());
+            composer.suggestions.cursor = Some(composer.text.chars().count());
+        }
         Entry::App(command) => {
             composer.text.clear();
             cx.act(Action::Run(command));

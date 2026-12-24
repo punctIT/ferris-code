@@ -82,10 +82,23 @@ impl Hub {
         index: usize,
         block: Block,
     ) {
-        let Some(known) = self.session_mut(id).and_then(|s| s.answer_mut()) else {
+        let run = self.session(id).and_then(|s| s.run.as_ref());
+        if let Some(message) = run.and_then(|run| run.message) {
+            self.replace_block_of(id, message, index, block);
+        }
+    }
+
+    pub(in crate::sessions::hub::answering) fn replace_block_of(
+        &mut self,
+        id: SessionId,
+        message: MessageId,
+        index: usize,
+        block: Block,
+    ) {
+        let known = self.session_mut(id).and_then(|s| s.message_mut(message));
+        let Some((known, _)) = known else {
             return;
         };
-        let message = known.id;
         let Some(slot) = known.blocks.get_mut(index).filter(|slot| **slot != block) else {
             return;
         };

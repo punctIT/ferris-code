@@ -16,6 +16,7 @@ pub enum Dialog {
     Delete {
         session: SessionId,
         title: String,
+        is_aside: bool,
     },
     DeleteGroup {
         name: String,
@@ -50,6 +51,7 @@ impl Dialog {
         Self::Delete {
             session: session.id,
             title: session.title.clone(),
+            is_aside: session.aside,
         }
     }
 

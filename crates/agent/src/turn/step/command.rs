@@ -2,14 +2,15 @@ use std::io;
 use std::time::Duration;
 
 use common::{ProcessStatus, ToolKind, ToolOutput, ToolStatus};
-use tokio::time::{Instant, sleep, timeout, timeout_at};
+use tokio::select;
+use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use crate::project::commands::{Reach, Running, lock_is_ready};
 use crate::project::workspace::plain;
 use crate::tools::{CheckCommand, Report, RunCommand, in_one_line};
-use crate::turn::Host;
 use crate::turn::step::card::{Card, Yes};
 use crate::turn::step::{Desk, Done, apart};
+use crate::turn::{Attention, Host};
 
 const MOST_LINES: usize = 200;
 const BETWEEN_NEWS: Duration = Duration::from_millis(200);
@@ -17,6 +18,8 @@ const FIRST_LOOK: Duration = Duration::from_secs(2);
 const TIME_TO_STOP: Duration = Duration::from_secs(5);
 
 const FIRST_TIME: &str = "Getting this folder ready, so commands can't write outside it. It takes a while only the first time.";
+const WANTED_ELSEWHERE: &str =
+    "The user has written to you, so you don't wait for this command any more. It goes on";
 const KEPT_OUT: &str = "\n[It couldn't write outside the project or in .git. If it needs that, run it again with outside.]";
 const SIGNS: [&str; 9] = [
     "denied",
@@ -44,6 +47,13 @@ fn cant_start(err: &io::Error, reach: Reach) -> String {
         }
         Reach::Everything => format!("The command can't be started: {err}."),
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wait {
+    Ended,
+    TooLong,
+    Interrupted,
 }
 
 struct Held(Option<Running>);
@@ -107,20 +117,22 @@ impl<H: Host> Desk<'_, H> {
         } else {
             wanted.longest()
         };
-        let in_time = follow(&running, longest, &mut card).await;
-        if !in_time && wanted.background {
+        let ended = self.follow(&running, longest, &mut card).await;
+        let leaves = ended == Wait::Interrupted && kit.commands.has_room();
+        if leaves || (ended == Wait::TooLong && wanted.background) {
             held.release();
+            let how = if leaves { WANTED_ELSEWHERE } else { "It runs" };
             let id = kit.commands.keep(&wanted.command, running.clone());
             let wrote = self.output_of(&running);
             return card.finish(Report {
-                content: format!("It runs in the background as process {}.\n{wrote}", id.0),
+                content: format!("{how} in the background as process {}.\n{wrote}", id.0),
                 failed: false,
                 note: Some("In the background".into()),
                 pictures: Vec::new(),
                 output: ToolOutput::Terminal(running.last_lines(MOST_LINES)),
             });
         }
-        if in_time {
+        if ended == Wait::Ended {
             let mut report = self.report_on(&running);
             if locked && report.failed && was_kept_out(&report.content) {
                 report.content.push_str(KEPT_OUT);
@@ -137,6 +149,26 @@ impl<H: Host> Desk<'_, H> {
         );
         report.note = Some(format!("Stopped after {seconds} s"));
         card.finish(report)
+    }
+
+    async fn follow(&self, running: &Running, longest: Duration, card: &mut Card<'_, H>) -> Wait {
+        let end = Instant::now() + longest;
+        let mut news = running.news();
+        while running.status().is_running() {
+            card.show_output(ToolOutput::Terminal(running.last_lines(MOST_LINES)));
+            let may_leave = self.tools.kit.commands.has_room();
+            select! {
+                biased;
+                () = sleep_until(end) => return Wait::TooLong,
+                _ = news.changed() => {}
+                () = self.host.called(Attention::Busy), if may_leave => return Wait::Interrupted,
+            }
+            if running.status().is_running() {
+                sleep(BETWEEN_NEWS).await;
+            }
+            news.mark_unchanged();
+        }
+        Wait::Ended
     }
 
     pub(super) async fn check(&self, wanted: &CheckCommand) -> Done {
@@ -190,21 +222,4 @@ impl<H: Host> Desk<'_, H> {
             output: ToolOutput::Terminal(running.last_lines(MOST_LINES)),
         }
     }
-}
-
-async fn follow<H: Host>(running: &Running, longest: Duration, card: &mut Card<'_, H>) -> bool {
-    let end = Instant::now() + longest;
-    let mut news = running.news();
-    while running.status().is_running() {
-        card.show_output(ToolOutput::Terminal(running.last_lines(MOST_LINES)));
-        let late = Instant::now() >= end;
-        if late || timeout_at(end, news.changed()).await.is_err() {
-            return false;
-        }
-        if running.status().is_running() {
-            sleep(BETWEEN_NEWS).await;
-        }
-        news.mark_unchanged();
-    }
-    true
 }

@@ -62,7 +62,8 @@ impl<'a> Entry<'a> {
     pub fn hint(&self) -> Option<&'a str> {
         match self {
             Self::Skill(skill) => skill.hint.as_deref(),
-            Self::App(_) | Self::Agent(_) | Self::ChooseFolder => None,
+            Self::App(command) => command.hint(),
+            Self::Agent(_) | Self::ChooseFolder => None,
         }
     }
 }
@@ -73,6 +74,9 @@ pub fn missing_words<'a>(text: &str, prompts: &'a Prompts, scope: Scope) -> Opti
         return known.then_some(TASK_OF_AN_AGENT);
     }
     let name = text.strip_prefix('/')?.strip_suffix(' ')?;
+    if let Some(command) = AppCommand::typed(text, prompts, scope) {
+        return command.hint();
+    }
     let skill = prompts.skills.iter().find(|skill| skill.name == name)?;
     skill.hint.as_deref()
 }
@@ -197,6 +201,37 @@ mod tests {
         assert_eq!(typed("/settings "), Some(AppCommand::Settings));
         assert_eq!(typed("/settings of the app"), None);
         assert_eq!(typed("settings"), None);
+    }
+
+    #[test]
+    fn a_question_on_the_side_is_told_apart() {
+        let aside = |text, scope| {
+            let prompts = prompts();
+            let typed = AppCommand::with_words(text, &prompts, scope);
+            typed.map(|(command, words)| (command, words.to_owned()))
+        };
+        let why = Some((AppCommand::Btw, "why\nthis?".to_owned()));
+        assert_eq!(aside("/btw  why\nthis? ", SESSION), why);
+        assert_eq!(aside("/btw ", SESSION), None);
+        assert_eq!(aside("/btw why", HOME), None);
+        assert_eq!(aside("/by why", SESSION), None);
+        assert_eq!(aside("/copy that", SESSION), None);
+        let hint = |text| missing_words(text, &prompts(), SESSION).map(str::to_owned);
+        assert_eq!(hint("/btw ").as_deref(), Some("your question"));
+        assert_eq!(hint("/btw a"), None);
+        assert_eq!(hint("/copy "), None);
+        assert_eq!(names(SESSION, "/bt"), ["btw"]);
+    }
+
+    #[test]
+    fn a_team_can_be_followed_only_where_there_is_one() {
+        assert_eq!(names(SESSION, "/tea"), ["team"]);
+        assert!(names(HOME, "/tea").is_empty());
+        let chat = Scope {
+            in_folder: false,
+            ..SESSION
+        };
+        assert!(names(chat, "/tea").is_empty());
     }
 
     #[test]

@@ -165,7 +165,7 @@ fn content(text: String, pictures: &[Seen]) -> Value {
 fn message(message: &ChatMessage, content: Value) -> Value {
     match message {
         ChatMessage::System { .. } => json!({ "role": "system", "content": content }),
-        ChatMessage::User { .. } | ChatMessage::Summary { .. } => {
+        ChatMessage::User { .. } | ChatMessage::Summary { .. } | ChatMessage::Report { .. } => {
             json!({ "role": "user", "content": content })
         }
         ChatMessage::Assistant { calls, .. } if calls.is_empty() => {

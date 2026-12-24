@@ -68,7 +68,7 @@ fn content(text: String, pictures: &[Seen]) -> Value {
 fn add(message: &ChatMessage, shown: Value, model: &str, input: &mut Vec<Value>) {
     match message {
         ChatMessage::System { .. } => {}
-        ChatMessage::User { .. } | ChatMessage::Summary { .. } => {
+        ChatMessage::User { .. } | ChatMessage::Summary { .. } | ChatMessage::Report { .. } => {
             input.push(json!({ "role": "user", "content": shown }));
         }
         ChatMessage::Assistant {

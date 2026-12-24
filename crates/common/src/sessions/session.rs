@@ -71,10 +71,15 @@ pub struct SessionSummary {
     pub activity: Activity,
     pub workspace: Option<Workspace>,
     pub parent: Option<SessionId>,
+    pub aside: bool,
     pub choice: Option<Choice>,
 }
 
 impl SessionSummary {
+    pub fn is_helper(&self) -> bool {
+        self.parent.is_some() && !self.aside
+    }
+
     pub fn group_label(&self) -> String {
         if self.pinned {
             "pinned".to_owned()

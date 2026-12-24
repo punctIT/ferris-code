@@ -6,27 +6,26 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::motion::frame_pacing;
 use crate::ui::theme::{self, color};
 
-pub fn spinner(painter: &Painter, center: Pos2, radius: f32, time: f64, reduce_motion: bool) {
-    let area = Rect::from_center_size(center, Vec2::splat(radius * 2.0));
+const DOT: f32 = 3.5;
+const BREATH: f64 = 2.4;
+const FAINTEST: f32 = 0.3;
+
+pub fn pulse(painter: &Painter, center: Pos2, time: f64, still: bool) {
+    let area = Rect::from_center_size(center, Vec2::splat(2.0 * DOT));
     if !painter.clip_rect().intersects(area) {
         return;
     }
-    if !reduce_motion {
-        frame_pacing::next_frame(painter.ctx(), frame_pacing::CALM);
+    if !still {
+        frame_pacing::next_frame(painter.ctx(), frame_pacing::QUIET);
     }
-    painter.circle_stroke(center, radius, Stroke::new(2.0, color::input_border()));
-    let start = if reduce_motion {
-        0.0
-    } else {
-        (time.fract() as f32) * TAU
-    };
-    let pts: Vec<Pos2> = (0..=12)
-        .map(|i| {
-            let a = start - TAU / 4.0 + (TAU / 4.0) * i as f32 / 12.0;
-            center + Vec2::angled(a) * radius
-        })
-        .collect();
-    painter.add(Shape::line(pts, Stroke::new(2.0, color::accent_text())));
+    let strength = if still { 1.0 } else { breath(time) };
+    let tint = color::accent_text().gamma_multiply(FAINTEST + (1.0 - FAINTEST) * strength);
+    painter.circle_filled(center, DOT, tint);
+}
+
+fn breath(time: f64) -> f32 {
+    let turn = (time / BREATH).fract() as f32;
+    0.5 + 0.5 * (turn * TAU).cos()
 }
 
 pub fn check_badge(painter: &Painter, center: Pos2, radius: f32) {
@@ -88,7 +87,7 @@ mod tests {
             };
             let mut out = ctx.run_ui(input, |ui| {
                 frame_pacing::begin(ui.ctx());
-                spinner(ui.painter(), center, 5.0, 0.3, reduce_motion);
+                pulse(ui.painter(), center, 0.3, reduce_motion);
             });
             out.textures_delta.clear();
             wait = out.viewport_output[&ViewportId::ROOT].repaint_delay;
@@ -97,10 +96,16 @@ mod tests {
     }
 
     #[test]
-    fn a_spinner_keeps_itself_turning_only_while_it_is_seen() {
+    fn a_dot_breathes_only_while_it_is_seen() {
         let (seen, outside) = (pos2(50.0, 50.0), pos2(50.0, 900.0));
-        assert!(next_frame_after(seen, false) < Duration::from_millis(45));
+        assert!(next_frame_after(seen, false) < Duration::from_millis(90));
         assert!(next_frame_after(outside, false) > Duration::from_secs(1));
         assert!(next_frame_after(seen, true) > Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_breath_ends_where_it_began() {
+        assert_eq!((breath(0.0), breath(BREATH)), (1.0, 1.0));
+        assert!(breath(BREATH / 2.0) < 0.01);
     }
 }

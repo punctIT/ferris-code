@@ -157,6 +157,7 @@ mod tests {
                 branch: None,
             }),
             parent: None,
+            aside: false,
             choice: None,
         }
     }

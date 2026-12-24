@@ -3,7 +3,9 @@ use common::{Origin, Permission, PermissionMode, ToolOutput};
 use crate::mcp::tests::pretended;
 use crate::mcp::{Allowance, Definition, Logins, Servers, State, Wanted};
 use crate::subagent::OwnAgents;
-use crate::turn::tests::extensions::helping::{errand, leading_with, results, tools_in};
+use crate::turn::tests::extensions::helping::{
+    asked_of, asked_to, errand, leading_with, results, tools_in,
+};
 use crate::turn::tests::project::changing::Bench;
 use crate::turn::tests::*;
 
@@ -52,7 +54,10 @@ impl Desk {
     }
 
     fn play(&self, room: Budget, replies: Vec<Reply>) -> FakeModel {
-        let model = FakeModel::start(replies);
+        self.play_with(room, FakeModel::start(replies))
+    }
+
+    fn play_with(&self, room: Budget, model: FakeModel) -> FakeModel {
         let mut task = leading_with(&self.bench, &model, OwnAgents::default());
         task.model.budget = ROOMY;
         task.history
@@ -224,27 +229,25 @@ fn only_an_agent_that_works_gets_the_servers() {
         &[AskReply::AllowOnce],
         vec![wanted("notes", "modern", Allowance::Given)],
     );
-    let model = desk.play(
-        ROOMY,
-        vec![
-            Reply::calls(&[], &[errand("explore", "Look")]),
-            Reply::answer(&["Looked"]),
-            Reply::calls(&[], &[errand("general", "Work")]),
-            Reply::calls(&[], &[add("milk")]),
-            Reply::answer(&["Worked"]),
-            Reply::answer(&["Done"]),
-        ],
-    );
+    let both = [errand("explore", "Look"), errand("general", "Work")];
+    let model = FakeModel::start(vec![Reply::calls(&[], &both), Reply::answer(&["Done"])]);
+    model.reply_to(&asked_to("Look"), Reply::answer(&["Looked"]));
+    model.reply_to(&asked_to("Work"), Reply::calls(&[], &[add("milk")]));
+    model.reply_to(&asked_to("Work"), Reply::answer(&["Worked"]));
+    let model = desk.play_with(ROOMY, model);
+    let looked = asked_of(&model, "Look")[0];
+    let worked = asked_of(&model, "Work")[0];
     let has = |request| {
         tools_in(&model, request)
             .iter()
             .any(|name| name.contains("mcp"))
     };
-    assert!(has(0) && !has(1) && has(3));
-    let looks = body(&model, 1)["messages"].to_string();
-    let works = body(&model, 3)["messages"].to_string();
+    assert!(has(0) && !has(looked) && has(worked));
+    let looks = body(&model, looked)["messages"].to_string();
+    let works = body(&model, worked)["messages"].to_string();
     assert!(!looks.contains("Say hello") && works.contains("Say hello"));
     let said = results(&desk.bench.person);
-    assert_eq!(said[1], ("Worked".into(), false));
+    let worked = ("Worked".to_owned(), false);
+    assert!(said.contains(&worked), "{said:?}");
     assert_eq!(desk.bench.asked().len(), 1);
 }

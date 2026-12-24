@@ -6,8 +6,8 @@
 | ---------------------------- | ----------------------------------------------------------------- |
 | API keys, also of search engines; the variables, headers and sign-ins of your MCP servers | The credential store of your system (Credential Manager on Windows), never in a file |
 | MCP servers you added        | `mcp-servers.toml`, without their secrets                         |
-| Conversations                | `sessions/`, one file each                                        |
-| Providers and their models   | `providers.toml`                                                  |
+| Conversations, helpers, what they wrote to each other, side chats | `sessions/`, one file each                               |
+| Providers and their models, also [your own](providers.md#a-provider-of-your-own) | `providers.toml`, without the keys |
 | Folders you trust            | `trusted.toml`; *Stop trusting it* in [Workspaces](using-the-agent.md#workspaces) takes one out |
 | Commands you always allow    | `allowed-commands.toml`; delete a line to be asked again          |
 | Sites you always allow       | `allowed-sites.toml`; delete a line to be asked again             |
@@ -23,11 +23,17 @@
 | Cookies, sign-ins and saved files of the [sites in the panel](panel/web-pages.md) | `browser/`, in a place of its own, see below |
 | What the engine of [Ferris Studio](panel/ferris-studio.md) keeps for itself; the designs are in your project | `studio/`, next to `browser/` |
 
-The files are in `%APPDATA%\ferris-code` on Windows, `~/.config/ferris-code` on Linux and
-`~/Library/Application Support/ferris-code` on macOS.
+The files are in `%APPDATA%\ferris-code`.
 
 The sites in the panel keep theirs in `%LOCALAPPDATA%\ferris-code\browser`, apart from your own browser; pages kept for later take 100 MB at most.
 To forget them all, quit ferris-code and delete the folder.
+
+## When you uninstall it
+
+Everything above stays, so that you find it again if you install the app later. To delete it too:
+
+1. before you uninstall the app, take out the keys in **Settings → Providers**; later you find them in Credential Manager, in Windows;
+2. after that, delete the folders `%APPDATA%\ferris-code` and `%LOCALAPPDATA%\ferris-code`.
 
 ## What leaves your computer
 

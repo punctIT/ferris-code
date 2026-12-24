@@ -47,15 +47,21 @@ impl Hub {
                 if let Some(tokens) = outcome.context {
                     self.used(id, tokens as f32 / most as f32);
                 }
+                if helper {
+                    self.set_activity(id, Activity::Idle);
+                    self.call_helper(id);
+                    return;
+                }
                 if self.answer_the_first_in_line(id) {
                     return;
                 }
-                let after = if job != Job::Summarize && !helper {
+                let after = if job != Job::Summarize && !self.is_aside(id) {
                     Activity::Done
                 } else {
                     Activity::Idle
                 };
                 self.set_activity(id, after);
+                self.call_waiting_helpers(id);
             }
             Ending::Finished(Err(failure)) => {
                 if failure == Failure::KeyRejected {
@@ -96,19 +102,34 @@ impl Hub {
             return;
         };
         run.stop();
-        for helper in self.helpers_of(id) {
-            self.interrupt(helper);
+        let mut helpers = self.helpers_of(id);
+        helpers.retain(|helper| self.is_running(*helper));
+        for helper in &helpers {
+            self.interrupt(*helper);
         }
         self.stop_thinking(id);
         if let Some(run) = self.session_mut(id).and_then(|s| s.run.take()) {
             let began = run.began;
             self.close_answer(id, run, None);
+            if !helpers.is_empty() {
+                self.remember(id, ChatMessage::report(wording::AGENTS_STOPPED));
+            }
             self.helper_ended(id, began, SubagentState::Stopped);
             self.set_activity(id, Activity::Idle);
         }
     }
 
+    fn remember(&mut self, id: SessionId, what: ChatMessage) {
+        let talk = self.session_mut(id).and_then(|s| s.talk.as_mut());
+        if let Some((message, history)) = talk.and_then(|talk| talk.messages.last_mut()) {
+            let message = message.id;
+            history.push(what);
+            self.save_message(id, message);
+        }
+    }
+
     fn close_answer(&mut self, id: SessionId, mut run: Run, notice: Option<Notice>) {
+        self.nobody_listens(id);
         for (ask, _) in run.asks.drain(..) {
             self.ask_closed(id, &ask);
         }
@@ -117,7 +138,7 @@ impl Hub {
         if !said.is_empty() {
             run.history.push(ChatMessage::assistant(said));
         }
-        answer_every_call(&mut run.history);
+        answer_every_call(&mut run.history, wording::STOPPED);
         let message = match (run.message, notice) {
             (Some(message), notice) => {
                 self.stop_tool(id, message, run.tool);
@@ -130,7 +151,12 @@ impl Hub {
                 let blocks = vec![Block::Notice(notice)];
                 self.add_message(id, Role::Assistant, blocks, Vec::new())
             }
-            (None, None) => None,
+            (None, None) => {
+                for said in run.history.drain(..) {
+                    self.remember(id, said);
+                }
+                None
+            }
         };
         let Some(message) = message else {
             return;

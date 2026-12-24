@@ -54,7 +54,7 @@ pub fn spec(kinds: &[String], models: Option<&str>) -> ToolSpec {
     }
     ToolSpec {
         name: NAME.into(),
-        description: "Send an agent to do a separate piece of work. It knows only the task you write, and only its report comes back, so your context stays small. Good for searching through many files. Do small things yourself. Call it several times in one answer for pieces that don't depend on each other.".into(),
+        description: "Send an agent to do a separate piece of work. It knows only the task you write, and only its report comes back, so your context stays small. Good for searching through many files. Do small things yourself. They work at the same time: one per independent piece, each with its own files.".into(),
         parameters: json!({
             "type": "object",
             "properties": properties,

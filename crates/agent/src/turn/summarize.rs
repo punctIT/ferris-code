@@ -2,10 +2,10 @@ use common::{AskAbout, AskReply, PageSeen, PageWish, ToolKind, ToolOutput, ToolS
 
 use crate::context::{Parting, Window, notes};
 use crate::provider::{ChatMessage, Failure, Provider};
-use crate::subagent::Errand;
+use crate::subagent::{Errand, Former};
 use crate::turn::patience::Patience;
 use crate::turn::step::card::Card;
-use crate::turn::{Host, Progress, Task, Words};
+use crate::turn::{Attention, Host, Progress, Task, Words};
 
 const WHAT: &str = "what was said before";
 
@@ -32,8 +32,20 @@ impl<H: Host> Host for Quietly<'_, H> {
         self.0.helper(errand).await
     }
 
+    async fn call_back(&self, title: &str) -> Result<Former<Self::Helper>, String> {
+        self.0.call_back(title).await
+    }
+
+    async fn wanted(&self) -> String {
+        self.0.wanted().await
+    }
+
     async fn words(&self) -> Option<Words> {
         self.0.words().await
+    }
+
+    async fn called(&self, attention: Attention) {
+        self.0.called(attention).await;
     }
 
     async fn page(&self, wish: PageWish) -> Result<PageSeen, String> {

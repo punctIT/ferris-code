@@ -16,6 +16,7 @@ pub use message::{
     ToolCall, ToolKind, ToolOutput, ToolStatus, WaitingMessage,
 };
 pub use mode::{Choice, HowToAnswer, PermissionMode};
+pub use running::letter::{Correspondent, Letter};
 pub use running::process::{Process, ProcessId, ProcessStatus};
 pub use running::subagent::{AgentModels, Subagent, SubagentKind, SubagentState};
 pub use session::{

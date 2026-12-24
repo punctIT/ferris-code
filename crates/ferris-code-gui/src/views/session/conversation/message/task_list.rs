@@ -27,7 +27,7 @@ pub(super) fn task_list(ui: &mut Ui, tasks: &[Task], time: Option<f64>, reduce: 
                     }
                     TaskState::Active => {
                         match time {
-                            Some(time) => widgets::spinner(p, c, 6.8, time, reduce),
+                            Some(time) => widgets::pulse(p, c, time, reduce),
                             None => {
                                 let ring = Stroke::new(1.5, color::muted());
                                 p.circle(c, 6.8, color::border(), ring);

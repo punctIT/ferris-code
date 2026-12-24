@@ -123,26 +123,37 @@ fn what_still_waits_at_the_end_is_answered_next() {
 }
 
 #[test]
-fn send_now_stops_only_what_is_going_on() {
-    let talk = Talk::start("waiting-now", vec![long(), Reply::answer(&["Right away"])]);
+fn send_now_adds_to_what_is_going_on() {
+    let first = Reply::answer(&["word "; 40]).slowly(Duration::from_millis(15));
+    let talk = Talk::start("waiting-now", vec![first, Reply::answer(&["Right away"])]);
     talk.app.say(talk.session, "Tell me everything");
     talk.app.wait_until(Activity::Working);
     let later = talk.say_meanwhile("Later");
+    talk.say_meanwhile("Then this");
     let message = talk.say_meanwhile("Be brief");
     let session = talk.session;
     talk.app.ask(ClientRequest::DropWaiting {
         session,
         message: later,
     });
-    assert_eq!(talk.line().len(), 1);
+    assert_eq!(talk.line().len(), 2);
     talk.app
         .ask(ClientRequest::SendWaiting { session, message });
-    assert!(talk.line().is_empty());
+    let line = talk.line();
+    let line: Vec<_> = line.iter().map(|w| (w.text.as_str(), w.now)).collect();
+    assert_eq!(line, [("Be brief", true), ("Then this", false)]);
     talk.app.wait_until(Activity::Done);
     let messages = talk.app.messages(session);
-    assert_eq!(messages.len(), 4);
-    assert!(matches!(&messages[1].1[0], Block::Text(t) if t.starts_with("word")));
-    assert_eq!(messages[2..], [user("Be brief"), assistant("Right away")]);
+    let whole = "word ".repeat(40);
+    let expected = [
+        user("Tell me everything"),
+        assistant(&whole),
+        user("Be brief"),
+        user("Then this"),
+        assistant("Right away"),
+    ];
+    assert_eq!(messages, expected);
+    assert_eq!(talk.model.requests().len(), 2);
     talk.app.quit();
 }
 
@@ -153,7 +164,11 @@ fn stopping_keeps_what_waits() {
     talk.app.wait_until(Activity::Working);
     let message = talk.say_meanwhile("Be brief");
     let session = talk.session;
+    talk.app
+        .ask(ClientRequest::SendWaiting { session, message });
+    assert!(talk.line()[0].now);
     talk.app.ask(ClientRequest::Interrupt(session));
+    assert!(!talk.line()[0].now);
     talk.app.wait_until(Activity::Idle);
     talk.app.ask(ClientRequest::OpenSession(session));
     let waiting = talk.app.wait_for(|event| match event {

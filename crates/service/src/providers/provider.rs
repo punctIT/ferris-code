@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use agent::provider::{Abilities, Endpoint, Failure, Key, RemoteModel};
 use agent::turn::Painter;
-use common::{ModelInfo, ProviderInfo, ProviderStatus, key_hint};
+use common::{ModelInfo, OwnProvider, ProviderInfo, ProviderStatus, key_hint};
 
 use crate::log;
 use crate::providers::Check;
@@ -22,7 +22,7 @@ pub enum Health {
 }
 
 pub struct Provider {
-    pub known: &'static Known,
+    pub known: Known,
     pub key: Option<Key>,
     pub saved: SavedProvider,
     pub health: Health,
@@ -32,16 +32,25 @@ pub struct Provider {
 }
 
 impl Provider {
-    pub fn load(known: &'static Known, keys: &dyn Keys, saved: SavedProvider) -> Self {
+    pub fn load(known: Known, keys: &dyn Keys, saved: SavedProvider) -> Self {
+        let key = known.takes_key.then(|| read_key(keys, &known)).flatten();
+        Self::new(known, key, saved)
+    }
+
+    pub fn new(known: Known, key: Option<Key>, saved: SavedProvider) -> Self {
         Self {
             known,
-            key: known.takes_key.then(|| read_key(keys, known)).flatten(),
+            key,
             saved,
             health: Health::Unknown,
             problem: String::new(),
             check: 0,
             next_check: None,
         }
+    }
+
+    fn is_away(&self) -> bool {
+        self.known.needs_key || self.saved.own.is_some()
     }
 
     fn ready(&self) -> bool {
@@ -53,7 +62,7 @@ impl Provider {
             && self.ready()
             && match self.health {
                 Health::Refused => false,
-                Health::Away => self.known.needs_key,
+                Health::Away => self.is_away(),
                 Health::Unknown | Health::Checking | Health::Good => true,
             }
     }
@@ -68,23 +77,27 @@ impl Provider {
     }
 
     fn address(&self) -> &str {
-        self.saved.address.as_deref().unwrap_or(self.known.url)
+        self.saved.address.as_deref().unwrap_or(&self.known.url)
     }
 
     pub fn info(&self) -> ProviderInfo {
         ProviderInfo {
             kind: self.known.kind,
-            name: self.known.name.into(),
-            label: self.known.label.into(),
+            name: self.known.name.to_string(),
+            label: self.known.label.to_string(),
             needs_key: self.known.needs_key,
             takes_key: self.known.takes_key,
             key_placeholder: self.known.key_looks_like.into(),
             key_page: self.known.key_page.map(Into::into),
             usage_page: self.known.usage_page.map(Into::into),
-            default_url: self.known.url.into(),
+            default_url: self.known.url.to_string(),
             enabled: self.saved.enabled,
             key_hint: self.key.as_ref().map(|key| key_hint(key.reveal())),
             base_url: self.address().to_owned(),
+            own: self.saved.own.as_ref().map(|own| OwnProvider {
+                speaks: own.speaks,
+                models: own.models.clone(),
+            }),
             status: self.status(),
         }
     }
@@ -116,7 +129,7 @@ impl Provider {
         let note = match self.health {
             _ if !self.saved.enabled => Some("Turned off"),
             _ if !self.ready() => Some("No API key"),
-            Health::Away if self.known.needs_key => Some("Can't be reached"),
+            Health::Away if self.is_away() => Some("Can't be reached"),
             Health::Away => Some("Not running"),
             Health::Refused => Some("Needs attention"),
             Health::Unknown | Health::Checking | Health::Good => None,
@@ -208,7 +221,7 @@ impl Provider {
     }
 
     pub fn failed(&mut self, failure: &Failure) {
-        let name = self.known.name;
+        let name = &self.known.name;
         let (health, problem) = match failure {
             Failure::Unreachable | Failure::Cut => (Health::Away, format!("Can't reach {name}")),
             Failure::Busy => (Health::Away, format!("{name} has problems right now")),
@@ -238,7 +251,7 @@ fn last_part(id: &str) -> &str {
 }
 
 fn read_key(keys: &dyn Keys, known: &Known) -> Option<Key> {
-    keys.read(known.slug).unwrap_or_else(|err| {
+    keys.read(&known.slug).unwrap_or_else(|err| {
         log::line(&format!("The key for {} can't be read: {err}", known.name));
         None
     })

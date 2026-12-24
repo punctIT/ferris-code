@@ -6,7 +6,7 @@ mod tests;
 use std::ops::RangeInclusive;
 
 use crate::context::window::forgetting::{
-    AS_BEFORE, AS_LATER, NO_PICTURES, NO_ROOM, REMOVED, forget_old_pages, say_once,
+    AS_BEFORE, AS_LATER, NO_PICTURES, NO_ROOM, OLD_REPORT, REMOVED, forget_old_pages, say_once,
 };
 use crate::context::{Budget, notes, size};
 use crate::provider::{ChatMessage, ToolSpec};
@@ -210,12 +210,13 @@ impl Window {
         while *size > most {
             let results = list
                 .iter_mut()
-                .filter(|m| matches!(m, ChatMessage::Tool { .. }));
+                .filter(|m| matches!(m, ChatMessage::Tool { .. } | ChatMessage::Report { .. }));
             let Some(longest) = results.max_by_key(|m| m.content().len()) else {
                 return;
             };
             let before = self.tokens_in(longest);
-            let ChatMessage::Tool { content, .. } = longest else {
+            let (ChatMessage::Tool { content, .. } | ChatMessage::Report { content }) = longest
+            else {
                 return;
             };
             if content.len() <= LEAST_KEPT {
@@ -238,6 +239,9 @@ impl Window {
                 } if content.len() > REMOVED.len() || !pictures.is_empty() => {
                     pictures.clear();
                     *content = REMOVED.into();
+                }
+                ChatMessage::Report { content } if content.len() > OLD_REPORT.len() => {
+                    *content = OLD_REPORT.into();
                 }
                 ChatMessage::User { content, pictures } if !pictures.is_empty() => {
                     pictures.clear();

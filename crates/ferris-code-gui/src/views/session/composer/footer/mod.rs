@@ -4,8 +4,8 @@ mod thinking;
 mod workspace_menu;
 
 use eframe::egui::{
-    Align, CursorIcon, Id, Layout, Rect, RectAlign, Role, Sense, Ui, UiBuilder, Vec2, WidgetInfo,
-    vec2,
+    Align, CursorIcon, Id, Layout, Rect, RectAlign, Response, Role, Sense, Ui, UiBuilder, Vec2,
+    WidgetInfo, vec2,
 };
 
 use common::SessionKind;
@@ -171,19 +171,29 @@ fn where_to_work(
 }
 
 fn send_button(ui: &mut Ui, cx: &mut ViewContext<'_>, busy: bool) {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
     let online = cx.store.online();
-    let empty = cx.state.composer.is_empty() || !online;
-    let stops = busy && empty;
-    let label = if stops {
-        "Stop (Esc)"
-    } else if online {
-        "Send (Enter)"
+    let ready = !cx.state.composer.is_empty() && online;
+    let stops = busy && !ready;
+    let mark = send_mark(ui, 34.0, stops, ready);
+    let mark = if online || stops {
+        mark
     } else {
-        "Service unavailable"
+        mark.on_hover_text("Service unavailable")
     };
-    resp.widget_info(|| WidgetInfo::labeled(Role::Button, stops || !empty, label));
-    let fill = if stops || !empty {
+    if mark.clicked() {
+        cx.act(if stops {
+            Action::Interrupt
+        } else {
+            Action::Send
+        });
+    }
+}
+
+pub fn send_mark(ui: &mut Ui, size: f32, stops: bool, ready: bool) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    let label = if stops { "Stop (Esc)" } else { "Send (Enter)" };
+    resp.widget_info(|| WidgetInfo::labeled(Role::Button, stops || ready, label));
+    let fill = if stops || ready {
         if resp.hovered() {
             color::accent_hover()
         } else {
@@ -196,20 +206,12 @@ fn send_button(ui: &mut Ui, cx: &mut ViewContext<'_>, busy: bool) {
     let icon = if stops { Icon::Stop } else { Icon::ArrowUp };
     icons::paint(
         ui.painter(),
-        Rect::from_center_size(rect.center(), Vec2::splat(17.0)),
+        Rect::from_center_size(rect.center(), Vec2::splat(size / 2.0)),
         icon,
         color::on_accent(),
     );
-    let resp = resp
-        .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(label);
-    if resp.clicked() {
-        cx.act(if stops {
-            Action::Interrupt
-        } else {
-            Action::Send
-        });
-    }
+    resp.on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(label)
 }
 
 #[cfg(test)]

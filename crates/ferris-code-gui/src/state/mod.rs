@@ -23,7 +23,9 @@ pub use notices::SharedNotices;
 pub use questions::dialog::Dialog;
 pub use questions::reply::ReplyState;
 pub use saved::Saved;
-pub use settings::{McpForm, McpPage, McpRow, Prefs, SettingsPage, SettingsState, ThemeChoice};
+pub use settings::{
+    McpForm, McpPage, McpRow, OwnForm, Prefs, SettingsPage, SettingsState, ThemeChoice,
+};
 pub use side_panels::git::GitDesk;
 pub use side_panels::panels::{DetailsList, SidePanel};
 pub use side_panels::preview::{PlanId, PreviewKind, PreviewState, PreviewTab};
@@ -102,6 +104,7 @@ impl Default for UiState {
                 width: panels::PREVIEW.usual,
                 sites: HashMap::new(),
                 boards: HashMap::new(),
+                drafts: HashMap::new(),
                 anywhere: HashSet::new(),
                 as_written: HashSet::new(),
                 whole_window: false,
@@ -272,6 +275,7 @@ mod tests {
             activity: Activity::Idle,
             workspace: None,
             parent: None,
+            aside: false,
             choice,
         };
         let choice = |model: &str, mode| Choice {
@@ -465,5 +469,22 @@ mod tests {
         ui.preview.close(&tab(PreviewKind::File("b.rs".into())));
         ui.preview.close(&tab(PreviewKind::Changes));
         assert!(!ui.preview.open);
+    }
+
+    #[test]
+    fn a_side_chat_takes_the_place_of_the_last_one_and_goes_with_its_session() {
+        let mut preview = UiState::default().preview;
+        let session = SessionId(1);
+        let aside = |id| PreviewTab {
+            session,
+            kind: PreviewKind::Aside(SessionId(id)),
+        };
+        for id in [2, 3] {
+            preview.show(aside(id));
+        }
+        assert_eq!(preview.tabs, [aside(3)]);
+        assert_eq!(preview.agent_of(session), Some(SessionId(3)));
+        preview.forget(SessionId(3));
+        assert!(preview.tabs.is_empty() && !preview.open);
     }
 }

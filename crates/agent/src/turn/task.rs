@@ -13,16 +13,9 @@ pub struct Model {
     pub endpoint: Endpoint,
     pub name: String,
     pub budget: Budget,
-    pub tokens_per_minute: Option<u64>,
     pub longest_answer: Option<u32>,
     pub thought: Option<Thought>,
     pub sight: Sight,
-}
-
-impl Model {
-    pub(crate) fn shares_its_limit_with(&self, other: &Self) -> bool {
-        self.endpoint == other.endpoint && self.name == other.name
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -32,6 +25,7 @@ pub struct Task {
     pub tools: Option<Toolbox>,
     pub painter: Option<Painter>,
     pub album: Arc<Album>,
+    pub is_aside: bool,
 }
 
 impl Task {

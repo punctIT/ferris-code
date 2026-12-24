@@ -21,7 +21,7 @@ pub(super) fn days(ui: &mut Ui, used: &ProviderUsage) {
             pos2(rect.left() + step * i as f32, rect.top()),
             vec2(step, rect.height()),
         );
-        let id = Id::unique(("usage-day", used.provider as usize, i));
+        let id = Id::unique(("usage-day", used.provider, i));
         let resp = ui.interact(column, id, Sense::hover());
         let tokens = day.spent.tokens();
         let height = match tokens {

@@ -15,3 +15,20 @@ pub struct Kit {
     pub album: Arc<Album>,
     pub panel: Arc<Panel>,
 }
+
+impl Kit {
+    pub fn for_a_helper(&self) -> Self {
+        Self {
+            seen: Arc::default(),
+            ..self.clone()
+        }
+    }
+
+    pub fn for_a_side_chat(&self) -> Self {
+        Self {
+            permissions: Arc::default(),
+            seen: Arc::default(),
+            ..self.clone()
+        }
+    }
+}

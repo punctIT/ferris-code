@@ -2,11 +2,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Activity, Ask, AskId, AskReply, Block, BusyFor, Choice, CommandLock, DesignInfo, FileView,
-    FolderInfo, GitDone, GitState, GitWork, HowToAnswer, McpDraft, McpServer, McpSignIn, Message,
-    MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts, ProviderInfo,
-    ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine, SearchInfo, SearchUpdate,
-    SessionDetails, SessionId, SessionKind, SessionSummary, WaitingId, WaitingMessage, Workspace,
-    WorkspaceInfo,
+    FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft, McpServer, McpSignIn,
+    Message, MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts,
+    ProviderDraft, ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine,
+    SearchInfo, SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary, WaitingId,
+    WaitingMessage, Workspace, WorkspaceInfo,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -49,6 +49,12 @@ pub enum ClientRequest {
         how: HowToAnswer,
     },
     Interrupt(SessionId),
+    StartAside {
+        session: SessionId,
+        title: String,
+        text: String,
+        how: HowToAnswer,
+    },
     Choose {
         session: SessionId,
         choice: Choice,
@@ -100,6 +106,8 @@ pub enum ClientRequest {
     UpdateProvider(ProviderUpdate),
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
+    SaveOwnProvider(ProviderDraft),
+    RemoveOwnProvider(ProviderKind),
     ReadUsage,
     LockCommands(bool),
     UpdateSearch(SearchUpdate),
@@ -150,12 +158,17 @@ pub enum ServerEvent {
     Search(SearchInfo),
     Lock(CommandLock),
     SessionCreated(SessionSummary),
+    AsideStarted {
+        session: SessionId,
+        aside: SessionId,
+    },
     SessionChanged(SessionSummary),
     SessionDeleted(SessionId),
     SessionOpened {
         summary: SessionSummary,
         messages: Vec<Message>,
         details: SessionDetails,
+        letters: Vec<Letter>,
         asks: Vec<Ask>,
         waiting: Vec<WaitingMessage>,
         busy: BusyFor,
@@ -191,6 +204,10 @@ pub enum ServerEvent {
         message: MessageId,
         index: usize,
         block: Block,
+    },
+    LetterWritten {
+        session: SessionId,
+        letter: Letter,
     },
     AskOpened {
         session: SessionId,
@@ -244,6 +261,8 @@ pub enum ServerEvent {
         folder: Option<String>,
         servers: Vec<McpServer>,
     },
+    OwnProviderSaved(ProviderKind),
+    OwnProviderRefused(String),
     McpServerSaved(String),
     SignInPage(String),
     McpServerRefused(String),

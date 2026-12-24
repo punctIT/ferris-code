@@ -8,23 +8,14 @@ use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, TextField, submitted};
 use crate::views::ViewContext;
 use crate::views::settings::controls::keys::{key_field, key_link, saved_key};
-use crate::views::settings::controls::{hairline, note, section, setting};
+use crate::views::settings::controls::{note, section, setting};
+use crate::views::settings::providers::models::model_row;
 use crate::views::settings::providers::{is_set_up, models_of, set_enabled};
 
 pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) {
     let kind = info.kind;
     if is_set_up(info) {
-        setting(
-            ui,
-            &format!("Use {}", info.name),
-            "Turn it off to hide its models from the model picker. What you set here stays saved.",
-            60.0,
-            |ui| {
-                if widgets::toggle(ui, info.enabled, &info.name).clicked() {
-                    set_enabled(cx, info, !info.enabled);
-                }
-            },
-        );
+        turn_on_or_off(ui, cx, info);
     }
     ui.add_space(8.0);
 
@@ -46,9 +37,23 @@ pub(super) fn detail(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo)
         section(ui, "models");
         ui.spacing_mut().item_spacing.y = 0.0;
         for (i, model) in models.iter().enumerate() {
-            model_row(ui, model, i + 1 == models.len());
+            model_row(ui, model, &model.id, i + 1 == models.len());
         }
     }
+}
+
+pub(super) fn turn_on_or_off(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) {
+    setting(
+        ui,
+        &format!("Use {}", info.name),
+        "Turn it off to hide its models from the model picker. What you set here stays saved.",
+        60.0,
+        |ui| {
+            if widgets::toggle(ui, info.enabled, &info.name).clicked() {
+                set_enabled(cx, info, !info.enabled);
+            }
+        },
+    );
 }
 
 fn key_section(ui: &mut Ui, cx: &mut ViewContext<'_>, info: &ProviderInfo) -> bool {
@@ -152,7 +157,7 @@ pub(super) fn status(ui: &mut Ui, cx: &ViewContext<'_>, info: &ProviderInfo) {
     let mark = pos2(x + 7.0, rect.center().y);
     match &info.status {
         ProviderStatus::Checking => {
-            widgets::spinner(p, mark, 5.0, cx.time, cx.state.reduce_motion);
+            widgets::pulse(p, mark, cx.time, cx.state.reduce_motion);
             x += 22.0;
         }
         ProviderStatus::Connected { .. } => {
@@ -164,28 +169,4 @@ pub(super) fn status(ui: &mut Ui, cx: &ViewContext<'_>, info: &ProviderInfo) {
     }
     let line = widgets::truncated(p, &text, theme::sans(13.0), tint, rect.right() - x);
     p.galley(pos2(x, rect.center().y - line.size().y / 2.0), line, tint);
-}
-
-fn model_row(ui: &mut Ui, model: &ModelInfo, last: bool) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
-    if !ui.is_rect_visible(rect) {
-        return;
-    }
-    let p = ui.painter();
-    let room = (rect.width() - 16.0) / 2.0;
-    let cut = |text: &str, font, tint| widgets::truncated(p, text, font, tint, room);
-    let tint = if model.available {
-        color::text()
-    } else {
-        color::muted()
-    };
-    let name = cut(&model.name, theme::sans(13.5), tint);
-    let middle = rect.center().y;
-    p.galley(pos2(rect.left(), middle - name.size().y / 2.0), name, tint);
-    let id = cut(&model.id, theme::mono(12.0), color::muted());
-    let at = pos2(rect.right() - id.size().x, middle - id.size().y / 2.0);
-    p.galley(at, id, color::muted());
-    if !last {
-        hairline(p, rect);
-    }
 }

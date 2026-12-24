@@ -44,7 +44,7 @@ site it is as if you did it yourself, also when it sends, buys or deletes someth
 before the agent sees it. It never writes in fields for passwords, card numbers or codes: fill those in yourself and tell it to go on. In plan
 mode it only looks and scrolls.
 
-This works on Windows for now, with the engine of Microsoft Edge, which Windows 11 already has.
+This works with the engine of Microsoft Edge, which Windows 11 already has.
 
 ## Pages the agent reads
 

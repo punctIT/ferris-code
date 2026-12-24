@@ -9,15 +9,16 @@ use serde_json::{Value, json};
 
 use crate::context::Budget;
 use crate::mcp::{Offer, PREFIX, Servers};
+use crate::project::files::Seen;
 use crate::project::workspace::Boundary;
 use crate::prompts::markdown::shorten;
 use crate::prompts::skills::Skills;
 use crate::provider::{Call, ToolSpec};
-use crate::subagent::Crew;
+use crate::subagent::{Crew, Mailbox};
 use crate::tools::action::{Action, input, no_tool};
 use crate::tools::commands::{check_command, run_command};
 use crate::tools::extensions::use_mcp_tool::UseMcpTool;
-use crate::tools::extensions::{find_mcp_tools, spawn_agent, use_mcp_tool, use_skill};
+use crate::tools::extensions::{find_mcp_tools, spawn_agent, tell_agent, use_mcp_tool, use_skill};
 use crate::tools::files::changing::{edit_file, write_file};
 use crate::tools::files::looking::{list_files, read_file, search};
 use crate::tools::toolbox::allowed::Allowed;
@@ -26,6 +27,8 @@ use crate::tools::toolbox::role::Role;
 use crate::tools::user::{ask_user, propose_plan, update_tasks};
 use crate::tools::web::{read_web_page, search_web, see_page, show_page, use_page};
 use crate::web::{Engine, Shelf};
+
+const ONLY_LOOKS: &str = "In this side chat you can only look: list files, search, read files and read web pages. Answer from what you know, without this tool.";
 
 #[derive(Debug, Clone)]
 pub struct Toolbox {
@@ -37,7 +40,9 @@ pub struct Toolbox {
     turn: Arc<AtomicU64>,
     pub servers: Arc<Servers>,
     role: Role,
+    mail: Mailbox,
     budget: Budget,
+    only_looks: bool,
 }
 
 impl Toolbox {
@@ -51,7 +56,9 @@ impl Toolbox {
             turn: Arc::new(AtomicU64::new(turn)),
             servers: Arc::default(),
             role: Role::Alone,
+            mail: Mailbox::of_main(&[]),
             budget: Budget::new(None, None),
+            only_looks: false,
         }
     }
 
@@ -71,8 +78,18 @@ impl Toolbox {
     }
 
     pub fn leading(mut self, crew: Crew) -> Self {
+        self.mail = Mailbox::of_main(crew.former());
         self.role = Role::Lead(Arc::new(crew));
         self
+    }
+
+    pub fn only_looking(mut self) -> Self {
+        self.only_looks = true;
+        self
+    }
+
+    pub(crate) fn only_looks(&self) -> bool {
+        self.only_looks
     }
 
     pub(crate) fn for_helper(&self, allowed: Allowed, budget: Budget) -> Self {
@@ -88,8 +105,25 @@ impl Toolbox {
             turn: self.turn.clone(),
             servers: self.servers.clone(),
             role: Role::Helper(allowed),
+            mail: self.mail.clone(),
             budget,
+            only_looks: false,
         }
+    }
+
+    pub(crate) fn of_a_team(mut self, seen: Arc<Seen>, mail: Mailbox) -> Self {
+        self.kit.seen = seen;
+        self.mail = mail;
+        self
+    }
+
+    pub(crate) fn mail(&self) -> &Mailbox {
+        &self.mail
+    }
+
+    fn tells(&self) -> bool {
+        let always = self.crew().is_some() && !self.budget.is_tight();
+        always || self.mail.may_write()
     }
 
     pub(crate) fn turn(&self) -> u64 {
@@ -168,6 +202,9 @@ impl Toolbox {
             specs.push(spawn_agent::spec(&crew.names(only_plans), crew.models()));
         }
         specs.retain(|spec| self.role.may_use(&spec.name));
+        if self.tells() {
+            specs.push(tell_agent::spec(self.mail.is_main()));
+        }
         match self.offer() {
             Offer::Nothing => {}
             Offer::Each(tools) => specs.extend(tools.iter().map(|tool| tool.spec())),
@@ -179,12 +216,16 @@ impl Toolbox {
     }
 
     pub fn read(&self, call: &Call) -> Result<Action, String> {
+        if self.only_looks && !Allowed::looking().has(&call.name) {
+            return Err(ONLY_LOOKS.into());
+        }
         match call.name.as_str() {
             find_mcp_tools::NAME => input(call).map(Action::FindServed),
             use_mcp_tool::NAME => {
                 let UseMcpTool { name, input } = input(call)?;
                 self.served(&name, input)
             }
+            tell_agent::NAME if self.tells() => input(call).map(Action::Tell),
             search_web::NAME if self.engine.is_none() => Err(no_tool(search_web::NAME)),
             name if name.starts_with(PREFIX) => self.served(name, input(call)?),
             name if self.role.may_use(name) => Action::read(call),

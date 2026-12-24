@@ -3,8 +3,10 @@ use eframe::egui::{
     Vec2, WidgetInfo, pos2, scroll_area::ScrollBarVisibility,
 };
 
+use common::SessionKind;
+
 use crate::state::side_panels::site::Site;
-use crate::state::store::OpenSession;
+use crate::state::store::{OpenSession, Store};
 use crate::state::{Action, Pick, PreviewKind, PreviewTab};
 use crate::ui::icons::{self, Icon};
 use crate::ui::surfaces::glass;
@@ -75,7 +77,12 @@ fn whole(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     }
 }
 
-fn tab_label(open: &OpenSession, site: Option<&Site>, kind: &PreviewKind) -> (Icon, String) {
+fn tab_label(
+    store: &Store,
+    open: &OpenSession,
+    site: Option<&Site>,
+    kind: &PreviewKind,
+) -> (Icon, String) {
     match kind {
         PreviewKind::Changes => (Icon::Diff, "Changes".to_owned()),
         PreviewKind::File(path) => (
@@ -98,6 +105,13 @@ fn tab_label(open: &OpenSession, site: Option<&Site>, kind: &PreviewKind) -> (Ic
                 .map_or_else(|| "Agent".to_owned(), |agent| agent.title.clone()),
         ),
         PreviewKind::Agents => (Icon::List, "All agents".to_owned()),
+        PreviewKind::Team => (Icon::Chat, "Team".to_owned()),
+        PreviewKind::Aside(id) => (
+            Icon::Chat,
+            store
+                .session(*id)
+                .map_or_else(|| "Side chat".to_owned(), |aside| aside.title.clone()),
+        ),
         PreviewKind::Git => (Icon::Branch, "Git".to_owned()),
         PreviewKind::Site => (Icon::Globe, site.map(Site::name).unwrap_or_default()),
         PreviewKind::Board => (Icon::Palette, "Ferris Studio".to_owned()),
@@ -113,18 +127,7 @@ fn preview_tab(
     max_w: f32,
 ) {
     let site = cx.state.preview.sites.get(&tab.session);
-    let (icon, label) = tab_label(open, site, &tab.kind);
-    let running = match tab.kind {
-        PreviewKind::Process(id) => open.process(id).is_some_and(|p| p.status.is_running()),
-        PreviewKind::Agent(id) => open.agent(id).is_some_and(|agent| !agent.state.is_over()),
-        PreviewKind::Site => site.is_some_and(|site| site.busy),
-        PreviewKind::Changes
-        | PreviewKind::File(_)
-        | PreviewKind::Plan(_)
-        | PreviewKind::Agents
-        | PreviewKind::Git
-        | PreviewKind::Board => false,
-    };
+    let (icon, label) = tab_label(cx.store, open, site, &tab.kind);
     let text_max = max_w - 10.0 - 14.0 - 7.0 - 22.0;
     let galley = widgets::truncated(
         ui.painter(),
@@ -162,16 +165,12 @@ fn preview_tab(
         color::muted()
     };
     let icon_center = pos2(rect.left() + 10.0 + 7.0, rect.center().y);
-    if running {
-        widgets::spinner(p, icon_center, 5.5, cx.time, cx.state.reduce_motion);
-    } else {
-        icons::paint(
-            p,
-            Rect::from_center_size(icon_center, Vec2::splat(14.0)),
-            icon,
-            fg,
-        );
-    }
+    icons::paint(
+        p,
+        Rect::from_center_size(icon_center, Vec2::splat(14.0)),
+        icon,
+        fg,
+    );
     p.galley(
         pos2(
             rect.left() + 10.0 + 14.0 + 7.0,
@@ -196,7 +195,23 @@ fn preview_tab(
         .on_hover_text(label);
 }
 
+fn side_chats(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
+    if widgets::menu_item(ui, "New side chat", None).clicked() {
+        cx.act(Action::NewAside);
+    }
+    let store = cx.store;
+    for aside in store.asides(open.summary.id).into_iter().take(FEW) {
+        if widgets::menu_item(ui, &aside.title, Some("side chat")).clicked() {
+            cx.act(Action::OpenPreview(PreviewKind::Aside(aside.id)));
+        }
+    }
+}
+
 fn add_menu(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
+    if open.summary.kind == SessionKind::Chat {
+        side_chats(ui, cx, open);
+        return;
+    }
     let d = &open.details;
     if widgets::menu_item(ui, "Web page", None).clicked() {
         cx.act(Action::OpenPreview(PreviewKind::Site));
@@ -218,6 +233,8 @@ fn add_menu(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     if widgets::menu_item(ui, "New design…", None).clicked() {
         cx.act(Action::Write("/studio ".into()));
     }
+    widgets::menu_divider(ui);
+    side_chats(ui, cx, open);
     widgets::menu_divider(ui);
     if widgets::menu_item(ui, "All changes", Some(&counted(d.changes.len(), "file"))).clicked() {
         cx.act(Action::OpenPreview(PreviewKind::Changes));
@@ -246,6 +263,10 @@ fn add_menu(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
         let count = agents.len().to_string();
         if widgets::menu_item(ui, "All agents", Some(&count)).clicked() {
             cx.act(Action::OpenPreview(PreviewKind::Agents));
+        }
+        let letters = open.letters.len().to_string();
+        if widgets::menu_item(ui, "Messages in the team", Some(&letters)).clicked() {
+            cx.act(Action::OpenPreview(PreviewKind::Team));
         }
         for agent in agents.into_iter().take(FEW) {
             let note = words(agent.state).short;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::context::window::forgetting::OLD_PAGE;
+use crate::context::window::forgetting::{OLD_PAGE, OLD_REPORT};
 use crate::provider::Call;
 
 fn fit(most: u32, talk: &[ChatMessage]) -> Vec<ChatMessage> {
@@ -296,4 +296,19 @@ fn nothing_is_parted_while_it_fits_or_when_it_would_not_help() {
             .parting()
             .is_none()
     );
+}
+
+#[test]
+fn a_report_is_not_a_question_and_goes_before_one() {
+    let mut talk = vec![system(), ChatMessage::user("Look around")];
+    talk.extend(step("a", 50));
+    talk.push(ChatMessage::report("r".repeat(7000)));
+    talk.extend(step("b", 5000));
+    let sent = fit(4000, &talk);
+    assert_eq!(sent[1], talk[1]);
+    assert!(sent.contains(&ChatMessage::report(OLD_REPORT)));
+    talk.truncate(5);
+    let sent = fit(1000, &talk);
+    assert_eq!(sent.len(), talk.len());
+    assert!(sent[4].content().len() < 4000);
 }

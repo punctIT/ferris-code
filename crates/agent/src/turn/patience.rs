@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use common::{LimitOf, Sight};
+use common::Sight;
 use tokio::time::sleep;
 
 use crate::context::Window;
@@ -15,8 +15,6 @@ const MOST_SHRINKS: usize = 3;
 const MOST_LIMITS: usize = 20;
 const WAIT_IF_UNKNOWN: Duration = Duration::from_secs(20);
 const LONGEST_WAIT: Duration = Duration::from_secs(150);
-const FOR_ONE_AGENT: u64 = 30_000;
-const MOST_AT_ONCE: u64 = 4;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Pace(pub Duration);
@@ -48,28 +46,17 @@ fn another(tries: &mut usize, most: usize) -> bool {
     *tries <= most
 }
 
-pub(crate) fn agents_at_once(tokens_per_minute: Option<u64>) -> usize {
-    let agents = tokens_per_minute.unwrap_or_default() / FOR_ONE_AGENT;
-    agents.clamp(1, MOST_AT_ONCE) as usize
-}
-
 pub struct Patience {
     pace: Pace,
-    tokens_per_minute: Option<u64>,
     cant_see: bool,
 }
 
 impl Patience {
-    pub fn new(pace: Pace, tokens_per_minute: Option<u64>) -> Self {
+    pub fn new(pace: Pace) -> Self {
         Self {
             pace,
-            tokens_per_minute,
             cant_see: false,
         }
-    }
-
-    pub fn agents_at_once(&self) -> usize {
-        agents_at_once(self.tokens_per_minute)
     }
 
     pub async fn ask(
@@ -83,13 +70,9 @@ impl Patience {
         let mut troubles = Troubles::default();
         loop {
             let mut spoke = false;
-            let known = &mut self.tokens_per_minute;
             let mut hear = |heard: Heard| match heard {
                 Heard::Started { limits } => {
                     host.report(Progress::Thinking);
-                    let mut minutes = limits.iter();
-                    let minute = minutes.find(|limit| limit.of == LimitOf::TokensPerMinute);
-                    *known = minute.map(|limit| limit.most).or(*known);
                     if !limits.is_empty() {
                         host.report(Progress::Limits(limits));
                     }

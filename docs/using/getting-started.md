@@ -1,6 +1,30 @@
 # Getting started
 
-## Run it
+## Install it
+
+You need Windows 10 or 11, 64-bit. On [Releases](https://github.com/punctIT/ferris-code/releases) there are two files, and you need
+only one of them:
+
+| File                         | For whom                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| `ferris-code-…-setup.exe`    | For everybody: open it and press **Install**                                    |
+| `ferris-code-…-x64.msi`      | For those who install programs on many computers, with tools that want an MSI   |
+
+![The setup program: Ferris waves on a beach at sunset, next to the button Install](../images/installer.png)
+
+The app is installed only for you, in `%LOCALAPPDATA%\Programs\ferris-code`, so Windows doesn't ask for an administrator. You find
+it in the Start menu.
+
+**Windows may say that it protected your PC.** It does that for every new program without a paid signature. If you downloaded the
+file from the page above, press **More info**, then **Run anyway**. If you'd rather not, build it yourself, as below.
+
+**To update it**, open the setup program of the newer version. **To uninstall it**, go to **Settings → Apps → Installed apps** in
+Windows, or open the setup program again and press **Uninstall**. Your conversations and settings stay either way;
+[Your data](your-data.md#when-you-uninstall-it) says how to delete them too.
+
+If something goes wrong, the setup program shows what Windows said, and the whole story is in `%TEMP%\ferris-code-setup.log`.
+
+## Build it yourself
 
 You need [Rust](https://rust-lang.org/tools/install) 1.95 or newer. Get the code, then start the app:
 
@@ -13,7 +37,7 @@ cargo run --release -p ferris-code-gui
 The app starts everything else it needs, and closes it again when you quit. Closing the window can also
 hide the app in the tray, where it keeps working; use **Quit** in the tray menu to stop it.
 
-ferris-code is developed on Windows. Linux and macOS have not been tested yet.
+ferris-code is made for Windows and doesn't work on Linux or macOS. [Another system](../../CONTRIBUTING.md#another-system) says what is missing there, for who wants to help.
 
 ## Your first task
 

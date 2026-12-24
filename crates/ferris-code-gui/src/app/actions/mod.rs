@@ -1,11 +1,13 @@
+mod asides;
 mod commands;
 pub(super) mod file_picker;
 mod in_git;
 mod shortcuts;
+mod side_talks;
 
 use eframe::egui::{self, OpenUrl};
 
-use common::{Choice, ClientRequest, PermissionMode, SessionId, SessionKind, WaitingId};
+use common::{Choice, ClientRequest, PermissionMode, SessionId, SessionKind};
 
 use crate::app::FerrisCodeApp;
 use crate::app::window::panels::details_shown;
@@ -27,7 +29,8 @@ impl FerrisCodeApp {
     }
 
     pub(super) fn open_the_shown_agent(&mut self) {
-        let session = self.code_session().filter(|_| self.store.online());
+        let session = self.open_view_session();
+        let session = session.filter(|_| self.store.online());
         let shown = session.and_then(|session| self.state.preview.agent_of(session));
         if let Some(agent) = shown.filter(|_| self.agent_asked_for != shown) {
             self.agent_asked_for = shown;
@@ -117,10 +120,14 @@ impl FerrisCodeApp {
                     }
                 }
                 Action::TogglePreview => {
-                    let Some(session) = self.code_session() else {
+                    let Some(session) = self.open_view_session() else {
                         continue;
                     };
                     let known = self.state.preview.active_of(session).cloned();
+                    if known.is_none() && self.code_session().is_none() {
+                        self.open_aside();
+                        continue;
+                    }
                     if self.state.preview.is_shown_in(session) {
                         self.state.preview.open = false;
                         self.state.preview.whole_window = false;
@@ -131,7 +138,7 @@ impl FerrisCodeApp {
                     }
                 }
                 Action::OpenPreview(kind) => {
-                    let Some(session) = self.code_session() else {
+                    let Some(session) = self.open_view_session() else {
                         continue;
                     };
                     if let PreviewKind::File(path) = &kind {
@@ -214,6 +221,9 @@ impl FerrisCodeApp {
                     }
                 }
                 Action::StopAgent(id) => self.request(ClientRequest::Interrupt(id)),
+                Action::OpenAside => self.open_aside(),
+                Action::NewAside => self.start_aside(String::new()),
+                Action::SendInSide(id) => self.send_in_side(id),
                 Action::SetAgentModel { kind, model } => {
                     self.state.composer.agents.set(kind, model);
                 }
@@ -282,14 +292,26 @@ impl FerrisCodeApp {
                     self.request(ClientRequest::ForgetProviderKey(kind));
                 }
                 Action::TestProvider(kind) => self.request(ClientRequest::TestProvider(kind)),
-                Action::Send => match self.typed_command() {
-                    Some(command) => {
+                Action::SaveOwnProvider(draft) => {
+                    self.request(ClientRequest::SaveOwnProvider(draft));
+                }
+                Action::RemoveOwnProvider(kind) => {
+                    self.request(ClientRequest::RemoveOwnProvider(kind));
+                }
+                Action::Send => {
+                    if let Some(words) = self.words_aside() {
+                        if self.store.online() {
+                            self.state.composer.text.clear();
+                        }
+                        self.start_aside(words);
+                    } else if let Some(command) = self.typed_command() {
                         self.state.composer.text.clear();
                         let action = self.action_of(command);
                         self.handle(ctx, action.into_iter().collect());
+                    } else {
+                        self.send();
                     }
-                    None => self.send(),
-                },
+                }
                 Action::Run(command) => {
                     let action = self.action_of(command);
                     self.handle(ctx, action.into_iter().collect());
@@ -307,16 +329,14 @@ impl FerrisCodeApp {
                         self.request(ClientRequest::Interrupt(id));
                     }
                 }
-                Action::SendWaiting(message) => {
-                    if let Some(session) = self.open_view_session() {
-                        self.request(ClientRequest::SendWaiting { session, message });
-                    }
+                Action::SendWaiting { session, message } => {
+                    self.request(ClientRequest::SendWaiting { session, message });
                 }
-                Action::EditWaiting(message) => self.edit_waiting(ctx, message),
-                Action::DropWaiting(message) => {
-                    if let Some(session) = self.open_view_session() {
-                        self.request(ClientRequest::DropWaiting { session, message });
-                    }
+                Action::EditWaiting { session, message } => {
+                    self.edit_waiting(ctx, session, message);
+                }
+                Action::DropWaiting { session, message } => {
+                    self.request(ClientRequest::DropWaiting { session, message });
                 }
                 Action::Reply {
                     session,
@@ -382,7 +402,7 @@ impl FerrisCodeApp {
                     self.state.shows_thinking = !self.state.shows_thinking;
                 }
                 Action::Copy(text) => ctx.copy_text(text),
-                Action::Retry => self.retry(),
+                Action::Retry(session) => self.retry(session),
             }
         }
     }
@@ -454,20 +474,6 @@ impl FerrisCodeApp {
         }
     }
 
-    fn edit_waiting(&mut self, ctx: &egui::Context, message: WaitingId) {
-        let open = self.store.open.as_ref();
-        if let Some(waiting) = open.and_then(|open| open.waiting(message)) {
-            let pictures = waiting.pictures.iter();
-            let pictures = pictures.filter_map(|picture| pictures::path_of(ctx, picture));
-            let written = Written {
-                text: waiting.text.clone(),
-                pictures: pictures.map(|path| path.display().to_string()).collect(),
-            };
-            self.state.composer.take_back(written);
-            self.handle(ctx, vec![Action::DropWaiting(message)]);
-        }
-    }
-
     fn set_mode(&mut self, mode: PermissionMode, as_usual: bool) {
         if mode.never_asks() && !self.state.prefs.knows_full_auto {
             self.state.dialog = Some(Dialog::FullAuto { as_usual });
@@ -502,11 +508,10 @@ impl FerrisCodeApp {
         self.request(ClientRequest::Compact { session, how });
     }
 
-    fn retry(&mut self) {
-        if !self.store.online() {
-            return;
-        }
-        if let Some(session) = self.open_view_session().filter(|_| !self.busy()) {
+    fn retry(&mut self, session: SessionId) {
+        let known = self.store.session(session);
+        let rests = known.is_some_and(|known| !known.activity.is_busy());
+        if self.store.online() && rests {
             let how = self.state.how_to_answer(&self.store);
             self.connection.send(ClientRequest::Retry { session, how });
         }

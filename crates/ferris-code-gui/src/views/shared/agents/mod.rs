@@ -1,3 +1,5 @@
+pub(in crate::views) mod letters;
+
 use eframe::egui::{Color32, Painter, Pos2, Ui};
 
 use common::{Abilities, Subagent, SubagentKind, SubagentState};
@@ -33,7 +35,7 @@ pub(super) fn mark(p: &Painter, cx: &ViewContext<'_>, now: SubagentState, at: Po
     match now {
         SubagentState::Queued => widgets::waiting_badge(p, at, 5.5),
         SubagentState::Working => {
-            widgets::spinner(p, at, 5.5, cx.time, cx.state.reduce_motion);
+            widgets::pulse(p, at, cx.time, cx.state.reduce_motion);
         }
         SubagentState::NeedsInput => widgets::question_badge(p, at, 7.0),
         SubagentState::Done => widgets::check_badge(p, at, 7.0),

@@ -51,6 +51,12 @@ impl Hub {
             ClientRequest::Retry { session, how } => self.retry(app, session, &how),
             ClientRequest::Compact { session, how } => self.compact(app, session, &how),
             ClientRequest::Interrupt(id) => self.interrupt(id),
+            ClientRequest::StartAside {
+                session,
+                title,
+                text,
+                how,
+            } => self.start_aside(app, session, title, Asked::new(&text), &how),
             ClientRequest::Choose { session, choice } => self.choose(app, session, choice),
             ClientRequest::UndoChanges { session, message } => {
                 self.undo_changes(app, session, message);
@@ -103,6 +109,22 @@ impl Hub {
             ClientRequest::TestProvider(kind) => {
                 let check = self.providers.check(kind);
                 self.start(check.into_iter().collect());
+                self.publish_providers();
+            }
+            ClientRequest::SaveOwnProvider(draft) => match self.providers.save_own(draft) {
+                Ok((kind, check)) => {
+                    self.start(check.into_iter().collect());
+                    self.publish_providers();
+                    self.emit(To::Only(app), &ServerEvent::OwnProviderSaved(kind));
+                }
+                Err(problem) => {
+                    self.emit(To::Only(app), &ServerEvent::OwnProviderRefused(problem));
+                }
+            },
+            ClientRequest::RemoveOwnProvider(kind) => {
+                if let Err(problem) = self.providers.remove_own(kind) {
+                    self.complain(To::Only(app), None, problem);
+                }
                 self.publish_providers();
             }
             ClientRequest::UpdateSearch(update) => {

@@ -21,7 +21,7 @@ pub use failure::Failure;
 pub(crate) use message::without_calls;
 pub use message::{Call, ChatMessage, Original};
 pub(crate) use transport::endpoint::is_safe;
-pub use transport::endpoint::{Api, Endpoint, Key};
+pub use transport::endpoint::{Api, Endpoint, Key, is_near};
 
 const CONNECT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(300);
@@ -36,6 +36,21 @@ pub struct RemoteModel {
     pub efforts: Vec<Effort>,
     pub sight: Sight,
     pub draws: bool,
+}
+
+impl RemoteModel {
+    pub fn named(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: None,
+            context_window: None,
+            longest_answer: None,
+            thinking: chat_completions::thinking_of_local(id),
+            efforts: chat_completions::efforts_of_local(id),
+            sight: Sight::Unknown,
+            draws: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

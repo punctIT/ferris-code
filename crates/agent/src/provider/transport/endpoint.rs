@@ -57,7 +57,7 @@ impl Endpoint {
         is_safe(self.address(), self.key.is_some(), self.own_network)
     }
 
-    pub(in crate::provider) fn check(&self) -> Result<(), Failure> {
+    pub fn check(&self) -> Result<(), Failure> {
         if self.is_safe() {
             Ok(())
         } else {
@@ -85,7 +85,7 @@ pub(crate) fn is_safe(address: &str, with_key: bool, own_network: bool) -> bool 
     }
 }
 
-fn is_near(host: &str) -> bool {
+pub fn is_near(host: &str) -> bool {
     let address = host.trim_start_matches('[').trim_end_matches(']');
     match address.parse() {
         Ok(IpAddr::V4(address)) => address.is_private() || address.is_link_local(),

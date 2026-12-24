@@ -7,7 +7,7 @@ use eframe::egui::{
     Stroke, StrokeKind, Ui, Vec2,
 };
 
-use common::{Block, Message, Notice, Picture, Remedy};
+use common::{Block, Message, Notice, Picture, Remedy, SessionId};
 
 use crate::state::store::OpenSession;
 use crate::state::{Action, SettingsPage, ToolKey};
@@ -21,6 +21,7 @@ use crate::views::session::conversation::message::answer_text::{answer_text, cod
 use crate::views::session::conversation::message::task_list::task_list;
 use crate::views::session::conversation::message::tool_call::tool_call;
 use crate::views::session::conversation::thinking::thought;
+use crate::views::shared::agents::letters::letter;
 use crate::views::shared::pictures;
 
 pub fn task_label(ui: &mut Ui) {
@@ -133,13 +134,14 @@ pub fn assistant_message(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSessi
                 let time = going.then_some(cx.time);
                 task_list(ui, tasks, time, cx.state.reduce_motion);
             }
-            Block::Notice(what) => notice(ui, cx, what, last),
+            Block::Letter(written) => letter(ui, cx, written),
+            Block::Notice(what) => notice(ui, cx, what, last.then_some(session)),
         }
         i += 1;
     }
 }
 
-fn notice(ui: &mut Ui, cx: &mut ViewContext<'_>, notice: &Notice, last: bool) {
+fn notice(ui: &mut Ui, cx: &mut ViewContext<'_>, notice: &Notice, last_of: Option<SessionId>) {
     Frame::new()
         .fill(color::tasks_bg())
         .stroke(Stroke::new(1.0, color::border()))
@@ -156,7 +158,7 @@ fn notice(ui: &mut Ui, cx: &mut ViewContext<'_>, notice: &Notice, last: bool) {
                     .color(color::text_row());
                 selection::label(ui, Label::new(text).wrap());
             });
-            let Some(remedy) = notice.remedy.filter(|_| last) else {
+            let Some((remedy, session)) = notice.remedy.zip(last_of) else {
                 return;
             };
             ui.horizontal(|ui| {
@@ -171,7 +173,7 @@ fn notice(ui: &mut Ui, cx: &mut ViewContext<'_>, notice: &Notice, last: bool) {
                     .show(ui)
                     .clicked()
                 {
-                    cx.act(Action::Retry);
+                    cx.act(Action::Retry(session));
                 }
             });
         });

@@ -3,6 +3,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Popup};
 use crate::app::FerrisCodeApp;
 use crate::state::Action;
 use crate::ui::text::selection;
+use crate::views::side_panels::preview::side_input;
 
 impl FerrisCodeApp {
     pub(in crate::app) fn shortcuts(&self, ctx: &egui::Context, actions: &mut Vec<Action>) {
@@ -31,6 +32,19 @@ impl FerrisCodeApp {
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
         {
             actions.push(Action::AskToRename(id));
+        }
+        if let Some((talk, can_stop)) = self.side_talk_in_use(ctx)
+            && !self.state.settings.open
+            && !self.state.search.open
+            && self.state.dialog.is_none()
+            && !Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            if can_stop {
+                actions.push(Action::StopAgent(talk));
+            } else {
+                ctx.memory_mut(|m| m.surrender_focus(side_input(talk)));
+            }
         }
         if self.state.preview.whole_window
             && self.preview_shown()

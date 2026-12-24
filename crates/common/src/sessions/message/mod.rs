@@ -3,7 +3,7 @@ pub(super) mod picture;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{MessageId, Picture, Subagent, WaitingId};
+use crate::{Letter, MessageId, Picture, Subagent, WaitingId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Role {
@@ -55,6 +55,7 @@ pub struct WaitingMessage {
     pub id: WaitingId,
     pub text: String,
     pub pictures: Vec<Picture>,
+    pub now: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -65,6 +66,7 @@ pub enum Block {
     Code { lang: String, code: String },
     Tool(ToolCall),
     Agent(Subagent),
+    Letter(Letter),
     Tasks(Vec<Task>),
     Notice(Notice),
 }
@@ -108,6 +110,7 @@ pub enum ToolKind {
     See,
     Use,
     Draw,
+    Message,
 }
 
 impl ToolKind {
@@ -132,6 +135,7 @@ impl ToolKind {
             Self::See => "Look",
             Self::Use => "Use",
             Self::Draw => "Draw",
+            Self::Message => "Message",
         }
     }
 }

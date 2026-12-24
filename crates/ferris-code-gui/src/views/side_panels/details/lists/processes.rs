@@ -53,7 +53,7 @@ fn row(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, process: &Proc
     };
     let clicked = entry.show(ui, |p, at| match process.status {
         ProcessStatus::Running => {
-            widgets::spinner(p, at, 5.5, cx.time, cx.state.reduce_motion);
+            widgets::pulse(p, at, cx.time, cx.state.reduce_motion);
         }
         ProcessStatus::Exited(0) => widgets::check_badge(p, at, 7.0),
         ProcessStatus::Exited(_) => widgets::failed_badge(p, at, 7.0),

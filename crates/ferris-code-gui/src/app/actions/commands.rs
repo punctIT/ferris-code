@@ -2,7 +2,7 @@ use common::ClientRequest;
 
 use crate::app::FerrisCodeApp;
 use crate::state::composer::suggestions::AppCommand;
-use crate::state::{Action, Pick, SettingsPage, View};
+use crate::state::{Action, Pick, PreviewKind, SettingsPage, View};
 
 impl FerrisCodeApp {
     pub(super) fn action_of(&self, command: AppCommand) -> Option<Action> {
@@ -22,6 +22,8 @@ impl FerrisCodeApp {
                     pinned: !session.pinned,
                 }
             }
+            AppCommand::Btw => Action::OpenAside,
+            AppCommand::Team => Action::OpenPreview(PreviewKind::Team),
             AppCommand::Copy => {
                 let open = self.store.open.as_ref();
                 let open = open.filter(|open| Some(open.summary.id) == session.map(|s| s.id));

@@ -1,6 +1,9 @@
 use crate::prompts::markdown::shorten;
 use crate::provider::Failure;
+use crate::subagent::team::Returned;
 use crate::turn::{Done, Halt, Outcome};
+
+const WROTE: &str = ", after the user wrote to it";
 
 pub(super) fn report(result: &Result<Outcome, Failure>, most_bytes: usize) -> Done {
     let outcome = match result {
@@ -17,6 +20,29 @@ pub(super) fn report(result: &Result<Outcome, Failure>, most_bytes: usize) -> Do
     } else {
         format!("{why} This is the last thing it said:\n{said}")
     })
+}
+
+pub(super) fn reports_in_one(
+    returned: &[Returned],
+    still_away: usize,
+    most_bytes: usize,
+) -> String {
+    let whose = match returned.len() {
+        1 => "an agent that you sent is back",
+        _ => "agents that you sent are back",
+    };
+    let mut whole = format!("[This comes from the app, not from the user: {whose}.]");
+    let share = most_bytes / returned.len().max(1);
+    for back in returned {
+        let said = back.done.as_ref().map_or("", |done| &done.content);
+        let said = shorten(said, share);
+        let why = if back.for_the_user { WROTE } else { "" };
+        whole += &format!("\n\n[Report of \"{}\"{why}]\n{said}", back.title);
+    }
+    if still_away > 0 {
+        whole += &format!("\n\n[Still at work: {still_away}]");
+    }
+    whole
 }
 
 fn unfinished(halt: Halt) -> &'static str {

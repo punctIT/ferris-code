@@ -1,6 +1,7 @@
+use crate::turn::tests::project::changing::Bench;
 use crate::turn::tests::*;
 
-fn says(person: &Person, after: usize, turn: u64, text: &str) {
+pub(in crate::turn::tests) fn says(person: &Person, after: usize, turn: u64, text: &str) {
     let words = Words {
         turn,
         text: text.into(),
@@ -58,4 +59,35 @@ fn an_agent_can_be_named_while_it_works() {
     play(&task, &person).unwrap();
     let asked = last_asked(&model, 1);
     assert!(asked.contains("Send @explore too") && asked.contains("spawn_agent"));
+}
+
+#[test]
+fn a_command_goes_on_when_the_user_insists() {
+    for insists in [false, true] {
+        let name = if insists {
+            "listen-now"
+        } else {
+            "listen-later"
+        };
+        let bench = Bench::new(name, &[AskReply::AllowOnce]);
+        *bench.person.insists.lock().unwrap() = insists;
+        says(&bench.person, 1, 1, "Add a text too");
+        let slow = json!({ "command": "echo begun; sleep 1; echo whole" });
+        let model = FakeModel::start(vec![
+            Reply::calls(&[], &[("run_command", slow)]),
+            Reply::answer(&["Both"]),
+        ]);
+        play(&bench.task(&model), &bench.person).unwrap();
+        let sent = body(&model, 1)["messages"].clone();
+        let result = sent[2]["content"].as_str().unwrap();
+        let kept = bench.kit.commands.list().len();
+        assert!(last_asked(&model, 1).ends_with("Add a text too"));
+        if insists {
+            assert!(result.contains("goes on in the background as process 1"));
+            assert!(!result.contains("whole"));
+        } else {
+            assert!(result.contains("whole"));
+        }
+        assert_eq!(kept, usize::from(insists));
+    }
 }

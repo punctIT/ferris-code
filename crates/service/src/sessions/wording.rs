@@ -6,6 +6,10 @@ use agent::turn::{Halt, MOST_STEPS};
 use common::{Notice, Remedy};
 
 pub const NOT_STARTED: &str = "The agent can't be started.";
+pub const STOPPED: &str = "The user stopped this before it finished.";
+pub const STILL_GOING: &str = "This is still going on.";
+pub const AGENTS_STOPPED: &str = "[This comes from the app: the work was stopped here, together with the agents that were still at work. They won't report.]";
+pub const GONE: &str = "This agent is no longer there.";
 pub const NOT_SEEN: &str = "The page can't be seen now.";
 pub const NO_MODEL_FOR_AGENTS: &str = "The user chose another model for this kind of agent, but it can't be used right now. Tell the user to choose another one in Settings, and do this yourself only if it is small.";
 

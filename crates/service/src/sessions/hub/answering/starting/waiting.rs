@@ -21,6 +21,7 @@ impl Hub {
             id: WaitingId(self.waited),
             text: asked.text,
             pictures: asked.pictures,
+            now: false,
         };
         let how = how.clone();
         if let Some(session) = self.session_mut(id) {
@@ -50,9 +51,36 @@ impl Hub {
     }
 
     pub(in crate::sessions::hub) fn send_now(&mut self, id: SessionId, message: WaitingId) {
-        if let Some(Waiting { message, how }) = self.leave_line(id, message) {
-            self.interrupt(id);
+        if self.is_running(id) {
+            self.read_next(id, message);
+        } else if self.is_helper(id) {
+            self.call_helper(id);
+        } else if let Some(Waiting { message, how }) = self.leave_line(id, message) {
             self.answer(id, message.into(), &how);
+        }
+    }
+
+    fn read_next(&mut self, id: SessionId, message: WaitingId) {
+        let Some(session) = self.session_mut(id) else {
+            return;
+        };
+        let line = &mut session.waiting;
+        if let Some(waiting) = line.iter_mut().find(|w| w.message.id == message) {
+            waiting.message.now = true;
+            line.sort_by_key(|waiting| !waiting.message.now);
+            self.publish_waiting(id);
+        }
+    }
+
+    pub(in crate::sessions::hub::answering) fn nobody_listens(&mut self, id: SessionId) {
+        let Some(session) = self.session_mut(id) else {
+            return;
+        };
+        if session.line().is_urgent {
+            for waiting in &mut session.waiting {
+                waiting.message.now = false;
+            }
+            self.publish_waiting(id);
         }
     }
 
@@ -65,6 +93,7 @@ impl Hub {
         let (blocks, history) = (asked.blocks(), vec![asked.message()]);
         if let Some(message) = self.add_message(id, Role::User, blocks, history) {
             self.save_message(id, message);
+            self.user_wrote_to(id, &asked.text);
             let turn = message.0;
             let _ = heard.send(Words {
                 turn,
@@ -95,6 +124,9 @@ impl Hub {
 
     fn publish_waiting(&self, id: SessionId) {
         if let Some(session) = self.session(id) {
+            if let Some(run) = &session.run {
+                run.line.send_replace(session.line());
+            }
             let changed = ServerEvent::WaitingChanged {
                 session: id,
                 waiting: session.waiting(),

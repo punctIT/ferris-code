@@ -97,7 +97,7 @@ fn status(ui: &Ui, cx: &ViewContext<'_>, rect: Rect, activity: Activity) -> f32 
         p.circle_filled(at(4.0), 3.5, color::yellow());
         right - 17.0
     } else if activity.is_busy() {
-        widgets::spinner(p, at(6.0), 5.0, cx.time, cx.state.reduce_motion);
+        widgets::pulse(p, at(6.0), cx.time, cx.state.reduce_motion);
         right - 22.0
     } else {
         right
@@ -149,6 +149,7 @@ mod tests {
                 activity: Activity::Idle,
                 workspace: None,
                 parent: None,
+                aside: false,
                 choice: None,
             };
             let mut actions = Vec::new();

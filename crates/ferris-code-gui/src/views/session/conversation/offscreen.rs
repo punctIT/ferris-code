@@ -70,6 +70,7 @@ pub fn mark_of(message: &Message, others: usize) -> usize {
         Block::Tool(call) => call.status as usize + call.note.as_ref().map_or(0, String::len),
         Block::Tasks(tasks) => tasks.len(),
         Block::Notice(notice) => notice.text.len(),
+        Block::Letter(letter) => letter.text.len(),
         Block::Picture(_) | Block::Agent(_) => 1,
     };
     let sizes = message.blocks.iter().map(size);

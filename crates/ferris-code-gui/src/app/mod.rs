@@ -191,7 +191,7 @@ impl FerrisCodeApp {
     }
 
     pub(super) fn preview_shown(&self) -> bool {
-        let session = self.code_session();
+        let session = self.open_view_session();
         session.is_some_and(|session| self.state.preview.is_shown_in(session))
     }
 

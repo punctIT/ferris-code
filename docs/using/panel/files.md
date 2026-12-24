@@ -25,7 +25,7 @@ Every file has its own tab, and the tab shows the new version as soon as the age
 Above a document there is a button that opens it in its own program, and above code one that shows it in its folder.
 
 A Word document is shown for reading, not as it is printed: columns, headers, footers and exact places are left out. Text in a PDF can't be
-selected here, and one with a password needs its own program. PDF files are shown on Windows for now.
+selected here, and one with a password needs its own program.
 
 ## What the agent sees
 

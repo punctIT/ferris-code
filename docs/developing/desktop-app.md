@@ -24,7 +24,7 @@ src/
 | `service.rs`        | What happens when the service connects, answers or is lost          |
 | `notices.rs`        | Decides when to announce an answer and where                        |
 | `settings_file.rs`  | Reads and writes `settings.toml`; a file it can't understand is set aside |
-| `actions/`          | `handle` in `mod.rs` is the only place where an `Action` has an effect. `commands.rs` does what each `/` command of the app means, `shortcuts.rs` has the global keyboard shortcuts, `file_picker.rs` opens the system's windows for files, folders and saving a picture, without blocking the app, `in_git.rs` remembers what was clicked in the Git tab, until git is done |
+| `actions/`          | `handle` in `mod.rs` is the only place where an `Action` has an effect. `commands.rs` does what each `/` command of the app means, `shortcuts.rs` has the global keyboard shortcuts, `file_picker.rs` opens the system's windows for files, folders and saving a picture, without blocking the app, `in_git.rs` remembers what was clicked in the Git tab, until git is done, `asides.rs` starts and opens side chats, `side_talks.rs` sends what is written in the panel, to a side chat or to an agent |
 | `window/`           | Show, hide to tray, quit, and resizing from the window's edges. `layout.rs` places the title bar, the side panels and the current view, `panels.rs` says how wide each side panel may be, so the center keeps its room; the details step aside while the preview is open, and everything does when the preview fills the window |
 | `browsing/`         | The web page in the panel: starts it, puts it in its place, lets it rest and closes it; `glance.rs` lets the agent look at it; `stage.rs` does the same for the board of Ferris Studio, and saves what was changed by hand and where the pages lie |
 
@@ -42,8 +42,8 @@ the window:
 | `composer/`     | The message being written: text, files, folder, branch, model, mode, thinking, effort; `drafts.rs` keeps what was written in each session, `greeting.rs` is the line at the top of the New session screen, another one each time |
 | `composer/suggestions/` | The list that opens after `/` and `@`: `app_command.rs` has the commands of the app, `typed.rs` reads what is at the cursor, `entry.rs` finds what fits, `list.rs` remembers what is selected |
 | `questions/`    | `dialog.rs` is the dialog that is open: trust, rename, delete, remove a workspace, undo or “not implemented yet”; `reply.rs` the answer to a question of the agent, until it is sent |
-| `side_panels/`  | `panels.rs` has the side panels and their sizes, `preview.rs` the open tabs, `git.rs` what is chosen in the Git tab, `site.rs` the site of a session: address, title, whether it loads; `address_of` turns what was typed into an address or a search; `studio/` the board: `mod.rs` has its pages, `design.rs` is one of them, `markup.rs` finds its parts in the file, `style.rs` changes a `style`, `stage.rs` is what the app and the board say to each other |
-| `settings/`     | Settings and preferences; `mcp.rs` is the form for a server         |
+| `side_panels/`  | `panels.rs` has the side panels and their sizes, `preview.rs` the open tabs, `draft.rs` what is being written there to a side chat or an agent, `git.rs` what is chosen in the Git tab, `site.rs` the site of a session: address, title, whether it loads; `address_of` turns what was typed into an address or a search; `studio/` the board: `mod.rs` has its pages, `design.rs` is one of them, `markup.rs` finds its parts in the file, `style.rs` changes a `style`, `stage.rs` is what the app and the board say to each other |
+| `settings/`     | Settings and preferences; `mcp.rs` is the form for a server, `own_provider.rs` the one for a provider of the user |
 
 A card for a permission or a question takes the keyboard, so `ReplyState` ignores keys for a moment after it opens:
 an Enter meant for a message must not become a yes.
@@ -60,13 +60,13 @@ an Enter meant for a message must not become a yes.
 | `session/requests/`     | The cards that take the place of the composer when the agent asks: `permission.rs`, `question.rs`, `plan.rs` |
 | `workspaces/`           | The page with the folders you work in: `card.rs` is one of them, with its sessions, `head.rs` the row that is always seen, `menu.rs` what can be done with it |
 | `side_panels/details/`  | Panel with the environment and the lists of agents, MCP servers, processes and changed files, each one in `lists/`; in `parts/`, `section.rs` is a list with a name that hides and shows it, `entry.rs` a row, `more.rs` the *Show more* under them; `usage.rs` is the row with what is left for the chosen model |
-| `side_panels/preview/`  | Panel with tabs: `code/` for changes and git, `document/` for a file, one module for each kind, `studio/` for the board and what changes the chosen part, `plan.rs`, `process.rs`, `site.rs` for a web page, `agents/` for the conversation of an agent or the list of all; `tabs.rs` switches between them, `header.rs` is the row above each |
+| `side_panels/preview/`  | Panel with tabs: `code/` for changes and git, `document/` for a file, one module for each kind, `studio/` for the board and what changes the chosen part, `plan.rs`, `process.rs`, `site.rs` for a web page, `talks/` for who can be talked to: `agent.rs` one agent, `agents.rs` all of them, `aside.rs` a side chat, `team.rs` what the agents wrote to each other, `input.rs` the box they share; `tabs.rs` switches between them, `header.rs` is the row above each |
 | `popups/dialogs/`       | Trust a folder and turn on full auto, which share the list in `abilities.rs`; `picture.rs` shows one large, to copy or save; `session/` has rename, delete, undo and removing a workspace; `not_yet.rs` stands in for what isn't built |
 | `popups/copy_menu.rs`   | What a right click on a text offers |
 | `popups/notices/`       | “Answer ready” and “Needs your answer”: `card.rs` is one card, `window.rs` shows them over other programs |
 | `popups/search/`        | Session search; `matching.rs` ranks the results                |
 | `settings/`             | `app/` has the pages about the app itself, `providers/`, `mcp/` and `prompts/` (skills and agents) those of what the agent uses, `usage/` what was used and what is left, one `card.rs` for each provider, `web_search.rs` the search engine, `controls/` the switches and fields they share |
-| `shared/`               | What more than one of them draws: how an agent (`agents.rs`) or a plan (`plans.rs`) looks, diffs and terminal text (`output.rs`), pictures, files and folders (`files.rs`), `session_menu.rs`, the menu of a session, and `model_search.rs`, which finds a model in a long list |
+| `shared/`               | What more than one of them draws: how an agent (`agents/`), a letter between two (`agents/letters.rs`) or a plan (`plans.rs`) looks, diffs and terminal text (`output.rs`), pictures, files and folders (`files.rs`), `session_menu.rs`, the menu of a session, and `model_search.rs`, which finds a model in a long list |
 
 Everything that opens over the page is a little transparent, from a small menu to Settings: `ui/surfaces/glass.rs` says how much for each. egui can't blur what is
 behind a pane, so the page does its part: over the beach `Look::hush` makes it softer and darker as a dialog opens, and elsewhere the page fades
@@ -81,11 +81,14 @@ the list of actions.
 | ------------------ | -------------------------------------------------------------------- |
 | `theme/`           | Colours for the dark and light themes, fonts                         |
 | `widgets/controls/` | Buttons, inputs, menus                                              |
-| `widgets/display/` | Text, spinners, shimmering placeholders, `fold.rs` for what opens and closes |
+| `widgets/display/` | Text, shimmering placeholders, `fold.rs` for what opens and closes, `indicators.rs` for the signs of what works, waits or failed |
 | `surfaces/`        | `drawer.rs`: side panels that slide and resize; `floating_card.rs`: the detached cards they are drawn on; `glass.rs`: the transparent panes of dialogs, menus, search and Settings |
 | `motion/`          | Open and close timing; `frame_pacing.rs` says how often to redraw: `QUIET` is for what only moves in the background |
 | `text/`            | Markdown, syntax highlighting; `paths.rs` finds the names of files in an answer; `selection/` lets you select and copy, see below |
 | `icons.rs`, `pictures.rs`, `pdf.rs` | The icons; the pictures of a conversation and the pages of a PDF, each made on another thread |
+
+**What works has a dot.** `widgets::pulse` is the only sign for it: a small dot that grows brighter and fainter, once in 2.4 seconds. All of them breathe together, so several on the screen
+don't pull the eyes apart, and none is drawn when it can't be seen. A tab has none, because the row under it says the same.
 
 **Selecting text.** egui can select across labels, but not across a page that draws only what is on the screen. `selection/` adds what is missing: a text is drawn with `selection::label`, `words` or, for
 many lines, `rows`. As long as something is selected, `is_held` says so and everything is drawn, seen or not, so nothing drops out of what is copied. A `zone`, such as the conversation or a

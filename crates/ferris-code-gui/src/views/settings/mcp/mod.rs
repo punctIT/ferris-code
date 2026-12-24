@@ -74,7 +74,7 @@ pub fn mark(p: &Painter, cx: &ViewContext<'_>, status: &McpStatus, at: Pos2) {
         McpStatus::Resting => widgets::waiting_badge(p, at, 5.5),
         McpStatus::NeedsYes | McpStatus::NeedsSignIn => widgets::question_badge(p, at, 7.0),
         McpStatus::Starting | McpStatus::SigningIn => {
-            widgets::spinner(p, at, 5.5, cx.time, cx.state.reduce_motion);
+            widgets::pulse(p, at, cx.time, cx.state.reduce_motion);
         }
         McpStatus::Ready => widgets::check_badge(p, at, 7.0),
         McpStatus::Failed { .. } => widgets::failed_badge(p, at, 7.0),

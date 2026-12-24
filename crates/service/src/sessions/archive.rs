@@ -5,13 +5,18 @@ use std::time::SystemTime;
 
 use agent::pictures::Album;
 use agent::provider::ChatMessage;
-use common::{Choice, Message, MessageId, SessionId, SessionKind, SpentOn, Workspace, data};
+use common::{
+    Block, Choice, Letter, Message, MessageId, SessionId, SessionKind, SpentOn, SubagentState,
+    Workspace, data,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::log;
+use crate::sessions::wording;
 
 const FORMAT: u32 = 1;
 const ENDING: &str = "jsonl";
+const MOST_LETTERS: usize = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Header {
@@ -23,6 +28,8 @@ pub struct Header {
     pub pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<SessionId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub aside: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<Choice>,
 }
@@ -36,6 +43,7 @@ impl Header {
             workspace,
             pinned: false,
             parent: None,
+            aside: false,
             choice: None,
         }
     }
@@ -52,6 +60,7 @@ pub enum Record {
     Removed(MessageId),
     Context(f32),
     Spent(Vec<SpentOn>),
+    Letter(Letter),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -59,6 +68,7 @@ pub struct Talk {
     pub messages: Vec<(Message, Vec<ChatMessage>)>,
     pub context_used: f32,
     pub spent: Vec<SpentOn>,
+    pub letters: Vec<Letter>,
 }
 
 impl Talk {
@@ -66,12 +76,40 @@ impl Talk {
         match record {
             Record::Session(_) => {}
             Record::Message { message, history } => {
-                self.messages.retain(|(m, _)| m.id != message.id);
-                self.messages.push((message, history));
+                let mut known = self.messages.iter_mut();
+                match known.find(|(m, _)| m.id == message.id) {
+                    Some(known) => *known = (message, history),
+                    None => self.messages.push((message, history)),
+                }
             }
             Record::Removed(id) => self.messages.retain(|(m, _)| m.id != id),
             Record::Context(used) => self.context_used = used,
             Record::Spent(spent) => self.spent = spent,
+            Record::Letter(letter) => self.keep(letter),
+        }
+    }
+
+    pub fn keep(&mut self, letter: Letter) {
+        self.letters.push(letter);
+        let too_many = self.letters.len().saturating_sub(MOST_LETTERS);
+        self.letters.drain(..too_many);
+    }
+
+    fn end_what_was_cut_off(&mut self) {
+        let messages = self.messages.iter_mut();
+        let blocks = messages.flat_map(|(message, _)| &mut message.blocks);
+        let agents = blocks.filter_map(|block| match block {
+            Block::Agent(agent) if !agent.state.is_over() => Some(agent),
+            _ => None,
+        });
+        let mut any = false;
+        for agent in agents {
+            agent.state = SubagentState::Stopped;
+            agent.doing = None;
+            any = true;
+        }
+        if let Some((_, history)) = self.messages.last_mut().filter(|_| any) {
+            history.push(ChatMessage::report(wording::AGENTS_STOPPED));
         }
     }
 }
@@ -203,6 +241,7 @@ impl Archive {
                 talk.add(record);
             }
         }
+        talk.end_what_was_cut_off();
         Ok(talk)
     }
 }

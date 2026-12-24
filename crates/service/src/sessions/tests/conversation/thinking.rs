@@ -99,7 +99,7 @@ fn thoughts_end_when_it_is_stopped_or_starts_over() {
 #[test]
 fn everyone_thinks_as_hard_as_they_were_told() {
     let send = |kind: &str| {
-        let task = json!({ "kind": kind, "title": "Look", "task": "Look" });
+        let task = json!({ "kind": kind, "title": "Look", "task": "Look, please" });
         Reply::calls(&[], &[("spawn_agent", task)])
     };
     let answer = || Reply::answer(&["Ok"]);
@@ -118,6 +118,9 @@ fn everyone_thinks_as_hard_as_they_were_told() {
         answer(),
         answer(),
     ]);
+    let its = "\"content\":\"Look, please\"";
+    elsewhere.reply_to(its, answer());
+    elsewhere.reply_to(its, answer());
     elsewhere.offer(&["gpt-oss-20b"]);
     work.connect_elsewhere(&elsewhere, true);
     let say = |thinking: bool, effort: Option<Effort>| {
@@ -138,13 +141,18 @@ fn everyone_thinks_as_hard_as_they_were_told() {
     say(true, None);
     say(false, Some(Effort::High));
     let requests = elsewhere.requests();
-    let sent = requests.iter().map(|request| {
-        let body: serde_json::Value = serde_json::from_str(&request.body).unwrap();
-        body["reasoning_effort"].as_str().map(str::to_owned)
-    });
-    let sent: Vec<Option<String>> = sent.collect();
-    let sent: Vec<Option<&str>> = sent.iter().map(Option::as_deref).collect();
-    let (high, low) = (Some("high"), Some("low"));
-    assert_eq!(sent, [high, low, high, high, high, high, None, low]);
+    let efforts = |of_agents: bool| -> Vec<Option<String>> {
+        let requests = requests.iter();
+        let sent = requests.filter(|asked| asked.body.contains(its) == of_agents);
+        let efforts = sent.map(|asked| {
+            let body: serde_json::Value = serde_json::from_str(&asked.body).unwrap();
+            body["reasoning_effort"].as_str().map(str::to_owned)
+        });
+        efforts.collect()
+    };
+    let (high, low) = (Some("high".to_owned()), Some("low".to_owned()));
+    assert_eq!(efforts(true), [low.clone(), high.clone()]);
+    let own = [vec![high; 6], vec![None, low]].concat();
+    assert_eq!(efforts(false), own);
     work.app.quit();
 }

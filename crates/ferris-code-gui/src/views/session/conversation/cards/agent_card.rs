@@ -54,7 +54,7 @@ fn status(p: &Painter, cx: &ViewContext<'_>, now: SubagentState, end: Pos2) -> f
     if now != SubagentState::Working {
         return left;
     }
-    let spinner = pos2(left - 12.0, end.y);
-    widgets::spinner(p, spinner, 5.0, cx.time, cx.state.reduce_motion);
-    spinner.x - 8.0
+    let dot = pos2(left - 12.0, end.y);
+    widgets::pulse(p, dot, cx.time, cx.state.reduce_motion);
+    dot.x - 8.0
 }

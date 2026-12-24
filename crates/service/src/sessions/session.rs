@@ -4,17 +4,32 @@ use std::time::Instant;
 use agent::provider::ChatMessage;
 use agent::tools::Kit;
 use common::{
-    Activity, Ask, Block, BusyFor, ChangedBy, HowToAnswer, Message, MessageId, PageSeen,
-    ProviderKind, Role, SessionDetails, SessionId, SessionSummary, WaitingMessage,
+    Activity, Ask, Block, BusyFor, ChangedBy, HowToAnswer, Letter, Message, MessageId, PageSeen,
+    ProviderKind, Role, SessionDetails, SessionId, SessionSummary, Subagent, WaitingMessage,
 };
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::{Notify, oneshot, watch};
 use tokio::task::AbortHandle;
 
 use crate::sessions::archive::{Header, Talk};
 use crate::sessions::hub::Job;
+use crate::sessions::wording;
 
 pub type Answered = oneshot::Sender<common::AskReply>;
 pub type Looked = oneshot::Sender<Result<PageSeen, String>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Line {
+    pub anyone_waits: bool,
+    pub is_urgent: bool,
+}
+
+pub struct RunsOn {
+    pub provider: ProviderKind,
+    pub model: String,
+    pub most_tokens: u32,
+    pub how: HowToAnswer,
+}
 
 pub struct Run {
     pub number: u64,
@@ -30,12 +45,46 @@ pub struct Run {
     pub tool: Option<usize>,
     pub asks: Vec<(Ask, Answered)>,
     pub look: Option<Looked>,
+    pub line: watch::Sender<Line>,
+    pub calls: UnboundedSender<String>,
+    pub waits: bool,
     pub task: Option<AbortHandle>,
     pub stop: Arc<Notify>,
     pub began: Option<Instant>,
 }
 
 impl Run {
+    pub fn new(
+        number: u64,
+        job: Job,
+        runs_on: RunsOn,
+        line: Line,
+    ) -> (Self, UnboundedReceiver<String>) {
+        let (calls, called) = unbounded_channel();
+        let run = Self {
+            number,
+            job,
+            provider: runs_on.provider,
+            model: runs_on.model,
+            most_tokens: runs_on.most_tokens,
+            how: runs_on.how,
+            message: None,
+            history: Vec::new(),
+            unsaid: String::new(),
+            settled: 0,
+            tool: None,
+            asks: Vec::new(),
+            look: None,
+            line: watch::Sender::new(line),
+            calls,
+            waits: false,
+            task: None,
+            stop: Arc::default(),
+            began: None,
+        };
+        (run, called)
+    }
+
     pub fn stop(&self) {
         if let Some(task) = &self.task {
             task.abort();
@@ -71,6 +120,7 @@ impl Session {
                 activity: Activity::Idle,
                 workspace: header.workspace,
                 parent: header.parent,
+                aside: header.aside,
                 choice: header.choice,
             },
             talk,
@@ -105,12 +155,14 @@ impl Session {
             workspace,
             pinned,
             parent,
+            aside,
             choice,
             ..
         } = self.summary.clone();
         let mut header = Header::new(kind, title, workspace);
         header.pinned = pinned;
         header.parent = parent;
+        header.aside = aside;
         header.choice = choice;
         header
     }
@@ -148,14 +200,55 @@ impl Session {
         talk.map(|(message, _)| message.clone()).collect()
     }
 
+    pub fn letters(&self) -> &[Letter] {
+        self.talk.as_ref().map_or(&[], |talk| &talk.letters)
+    }
+
     pub fn waiting(&self) -> Vec<WaitingMessage> {
         let line = self.waiting.iter();
         line.map(|waiting| waiting.message.clone()).collect()
     }
 
+    pub fn line(&self) -> Line {
+        Line {
+            anyone_waits: !self.waiting.is_empty(),
+            is_urgent: self.waiting.iter().any(|waiting| waiting.message.now),
+        }
+    }
+
+    pub fn has_open_asks(&self) -> bool {
+        self.run.as_ref().is_some_and(|run| !run.asks.is_empty())
+    }
+
+    pub fn card_of(&self, helper: SessionId) -> Option<(MessageId, usize, Subagent)> {
+        let messages = self.talk.as_ref()?.messages.iter().rev();
+        messages.into_iter().find_map(|(message, _)| {
+            let blocks = message.blocks.iter().enumerate();
+            blocks.rev().find_map(|(place, block)| match block {
+                Block::Agent(agent) if agent.session == helper => {
+                    Some((message.id, place, agent.clone()))
+                }
+                _ => None,
+            })
+        })
+    }
+
     pub fn history(&self) -> Vec<ChatMessage> {
         let talk = self.talk.iter().flat_map(|t| &t.messages);
         talk.flat_map(|(_, history)| history.clone()).collect()
+    }
+
+    pub fn work_so_far(&self) -> Vec<ChatMessage> {
+        let going_on = self.run.as_ref().and_then(|run| run.message);
+        let talk = self.talk.iter().flat_map(|t| &t.messages);
+        let said = talk.filter(|(message, _)| Some(message.id) != going_on);
+        let mut work: Vec<_> = said.flat_map(|(_, history)| history.clone()).collect();
+        if let Some(run) = &self.run {
+            let mut now = run.history.clone();
+            answer_every_call(&mut now, wording::STILL_GOING);
+            work.extend(now);
+        }
+        work
     }
 
     pub fn has_more_than_a_summary(&self) -> bool {
@@ -201,9 +294,13 @@ impl Session {
     pub fn unfinished(&mut self) -> Option<(Message, Vec<ChatMessage>)> {
         let last = self.last_answer()?;
         let (message, history) = self.message_mut(last)?;
-        let steps = history
-            .iter()
-            .rposition(|m| matches!(m, ChatMessage::Tool { .. } | ChatMessage::Summary { .. }))?;
+        let is_kept = |m: &ChatMessage| {
+            matches!(
+                m,
+                ChatMessage::Tool { .. } | ChatMessage::Summary { .. } | ChatMessage::Report { .. }
+            )
+        };
+        let steps = history.iter().rposition(is_kept)?;
         let mut after = history.split_off(steps + 1);
         after.retain(|m| matches!(m, ChatMessage::User { .. }));
         history.append(&mut after);
@@ -220,7 +317,7 @@ impl Session {
     }
 }
 
-pub fn answer_every_call(history: &mut Vec<ChatMessage>) {
+pub fn answer_every_call(history: &mut Vec<ChatMessage>, how: &str) {
     let Some(last) = history.iter().rposition(|m| !m.calls().is_empty()) else {
         return;
     };
@@ -236,7 +333,7 @@ pub fn answer_every_call(history: &mut Vec<ChatMessage>) {
         .filter(|call| !answered.contains(&call.id))
         .map(|call| ChatMessage::Tool {
             call: call.id.clone(),
-            content: "The user stopped this before it finished.".into(),
+            content: how.into(),
             failed: true,
             pictures: Vec::new(),
         })
@@ -269,11 +366,11 @@ mod tests {
             original: None,
         };
         let mut history = vec![step(&["a"]), result("a"), step(&["b", "c"]), result("b")];
-        answer_every_call(&mut history);
+        answer_every_call(&mut history, wording::STOPPED);
         assert_eq!(history.len(), 5);
         assert!(matches!(&history[4], ChatMessage::Tool { call, failed: true, .. } if call == "c"));
         let whole = history.clone();
-        answer_every_call(&mut history);
+        answer_every_call(&mut history, wording::STOPPED);
         assert_eq!(history, whole);
     }
 }

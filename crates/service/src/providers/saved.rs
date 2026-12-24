@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use common::{Effort, Sight, Thinking};
+use common::{Effort, Sight, Speaks, Thinking};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,10 +23,21 @@ pub struct SavedModel {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedOwn {
+    pub name: String,
+    #[serde(default)]
+    pub speaks: Speaks,
+    #[serde(default)]
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedProvider {
     #[serde(default = "yes")]
     pub enabled: bool,
     pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<SavedOwn>,
     #[serde(default)]
     pub models: Vec<SavedModel>,
 }
@@ -40,6 +51,7 @@ impl Default for SavedProvider {
         Self {
             enabled: true,
             address: None,
+            own: None,
             models: Vec::new(),
         }
     }

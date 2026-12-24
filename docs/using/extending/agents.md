@@ -12,13 +12,37 @@ commands it ran. Drag the edge to make it wider, or very narrow to close it. You
 Type `@` in a message to ask for one yourself. You can also [write your own](#write-your-own), for a kind of work you need often.
 
 They use the model of the conversation unless you pick others in **Settings → Agents**, one for each kind. That model
-can be from another provider: Claude can lead while Gemini or a local model does the searching. How many work at the same time
-depends on the limit of that provider: one at a time on a free plan, or when it doesn't say what the limit is, and up to four
-on a large one. Only one of them changes files at any moment.
+can be from another provider: Claude can lead while Gemini or a local model does the searching. They all work at the
+same time, up to eight of them, next to the main agent, which can start another one while the first is still busy. Each one gets files of its own to change, and
+what it reports reaches the main agent as soon as it is ready. On a free plan they share a small limit, so they may take turns waiting for it.
 
 You can also say it in the message: "send an agent on Groq to look for the tests" or "ask Gemini to review this". The main agent
 knows which models you have connected and starts the one you named, whatever the settings say. The name of a provider is enough:
 then it takes the usual model of that provider. When several models fit, or none, no agent starts with another model behind your back.
+
+## Talk to one
+
+Click an agent, and there is a box under its conversation. What you write there goes only to that agent:
+
+- **While it works**, it reads your message before its next step, and nothing it does is stopped. Until then the message waits above
+  the box, where you can edit it, take it away or press *Send now*, which doesn't wait for a long command either.
+- **When it is done**, it goes on from where it was, with all it already knows. The main agent finds the new report with your next message.
+
+`Esc` in that box only takes you out of it. To stop the agent, press the red square at the top.
+
+## They work as a team
+
+Agents of the same conversation can write to each other. One writes the code, another one checks it; when the second finds a mistake it tells the
+first, which reads that before its next step and repairs it. If the first was already done, it goes on from where it was. The main agent
+can write to them too, instead of sending a new one that has to read everything again.
+
+Type `/team` to follow it: a tab opens on the right with who wrote to whom, and what. Click a name to see that agent. The same messages are
+in the conversations of the agents, at the place where they were read.
+
+- Each conversation has its own team. Its agents never see, and never reach, those of another one.
+- It costs little: a message goes along with the next step of the one it is for, so nothing is asked just to read it. They write only what changes
+  the work of the other, and there is a limit to how often, so they can't go on talking for ever.
+- An agent you stopped stays stopped until you or the main agent write to it.
 
 ## Write your own
 

@@ -18,8 +18,9 @@ crates/service/src/
 | ------------------------ | ---------------------------------------------------------------------------- |
 | `providers/mod.rs`       | Checks the providers and chooses the model                                   |
 | `providers/provider.rs`  | One provider                                                                 |
+| `providers/own.rs`       | Adds, changes and removes the providers of the user                          |
 | `providers/models/`      | `catalog.rs` has the providers we know, `wanted.rs` finds the model a file asks for, `asked.rs` the one the user names for an agent, and the list the main agent chooses from |
-| `providers/address.rs`   | Completes the address of a server in your network                            |
+| `providers/address.rs`   | Completes the address of a server in your network, or of a provider of the user |
 | `providers/saved.rs`     | What is in `providers.toml`                                                  |
 | `providers/usage.rs`     | What was used in the last 7 days and the newest limits, in `usage.toml`      |
 | `consent/folders.rs`     | Which folders the user trusts, in `trusted.toml`                             |
@@ -57,7 +58,8 @@ methods spread by subject:
 | `hub/publishing/`   | Sends events to one app, to the others or to all; `spending.rs` counts what an answer used, for the session and for the provider |
 | `hub/managing.rs`   | Open, create, rename, pin, delete                                           |
 | `hub/project/`      | What the app does in the folder: `lookups.rs` reads a folder, a file or the skills and agents, or saves a page, on another thread, `changing.rs` changes the mode while the agent works, stops a process and undoes changes, `in_git.rs` runs git on another thread, and refuses to change the branch where an agent works |
-| `hub/answering/`    | One answer: `mod.rs` starts it, `work.rs` runs the agent, `helpers.rs` keeps the agents it sends, `ending.rs` closes it |
+| `hub/answering/`    | One answer: `mod.rs` starts it, `work.rs` runs the agent, `helpers/` keeps the agents it sends, `asides.rs` starts a side chat, `ending.rs` closes it |
+| `hub/answering/helpers/`  | `hiring.rs` makes the session of a helper, `engine.rs` picks its model, `calling.rs` lets one that was done go on, `cards.rs` keeps its card in the conversation of the lead, `letters.rs` writes down who wrote what to whom |
 | `hub/answering/starting/` | `preparation.rs` gathers what the model needs, `waiting.rs` keeps what the user writes meanwhile |
 | `hub/answering/content/`  | What the message holds: `progress.rs` writes down what the agent reports, `blocks.rs` changes a message, `pictures.rs` keeps its pictures |
 | `hub/answering/asking/`   | `asks.rs` handles questions, `looking.rs` gets the page in the panel from the app |
@@ -70,9 +72,10 @@ A session without one follows what the app uses for new sessions. A model that i
 
 **Messages sent while the agent works.** A `SendPrompt` for a session that is busy goes in its line (`Session::waiting`), and
 the apps get the whole line with `WaitingChanged`. Before each step the agent asks `Host::words` for the next message
-(`turn/listen.rs`). The hub then closes the answer so far, adds the message to the conversation and starts a new answer
+(`turn/lead/listen.rs`). The hub then closes the answer so far, adds the message to the conversation and starts a new answer
 in the same run, so changes made after it are counted, and undone, with that message. What still waits when the answer ends
-starts the next one. `SendWaiting` stops the run and answers that message first. After a stop or a failure the line stays as
+starts the next one. `SendWaiting` stops nothing: it puts the message first
+in the line and marks it as urgent, so `Host::called` lets the agent leave even a long command in the background and read it. After a stop or a failure the line stays as
 it is. It isn't saved on disk.
 
 **Trusted folders.** The app starts with no folder. When the user picks one, `ReadFolder` answers with a
@@ -91,13 +94,29 @@ end. Headers are read at start, messages when a session is opened.
 
 **Helpers are sessions too.** An agent sent by another one gets a session of its own, with `parent` set to the one that sent it, so
 its conversation streams, is saved and is opened like any other. The conversation of the lead holds a `Block::Agent` for it, the
-card, which `helpers.rs` keeps in step with what the helper does. The apps get helpers in the list of sessions and leave them
+card, which `helpers/cards.rs` keeps in step with what the helper does. The apps get helpers in the list of sessions and leave them
 out of what they show. What belongs to both is kept once, with the lead: a question of a helper shows up in both conversations
 and can be answered in either, files it changes are undone from the lead, and what it used counts for both sessions but once for
 the provider. Stopping the lead stops its helpers, stopping a helper lets the lead go on, and deleting the lead deletes them all.
-Nobody writes to a helper, so the service refuses a prompt for one. In the app, `Store::open` is the conversation in the middle
+In the app, `Store::open` is the conversation in the middle
 and `Store::agent` the one of a helper next to it, in the preview panel; `open_the_shown_agent` asks for the second one whenever
 its tab comes to the front. Both show it with `conversation::thread`.
+
+**Writing to a helper.** A `SendPrompt` can name a helper too. While it works, the message goes in its line, like one for the lead. When it is done, the service calls it back:
+inside the answer of the lead if there is one, otherwise with a run of its own (`Job::Assist`), which asks only that helper. The model it was sent with is kept in its session,
+so it goes on with the same one, also after a restart.
+
+**Letters.** What the agents write to each other, and what the user writes to one, is a `Letter`: from whom, to whom, and the text. The session of the lead keeps the last 300, as `Record::Letter` in its file.
+An app gets them with `SessionOpened` and then one by one with `LetterWritten`. The one who reads a letter has it in its own conversation too, as a `Block::Letter`.
+
+**Side chats are sessions too.** `StartAside` makes one with `parent` set to the session it asks about and `aside` in its header. Before each of its answers, `Session::work_so_far`
+gives the conversation of the parent up to that moment, with an answer for every call that is still open, and the agent puts the words of the side chat after it. Only those words are saved with it, and
+nothing goes the other way. It runs next to the parent and doesn't count as a helper: `helpers_of` leaves it out, so stopping one doesn't stop the other. What it used counts for the
+parent too, and deleting the parent deletes it. The app that asked gets `AsideStarted` and opens its tab.
+
+**Providers of the user.** `SaveOwnProvider` brings what was written in Settings. `save_own` completes the address, keeps the key in the credential store under a name of its own (`own-` and the name
+of the provider), writes the rest in `providers.toml` and starts a check. The answer goes only to the app that asked: `OwnProviderSaved`, or `OwnProviderRefused` with a sentence. In
+`Providers` they stand in the same list as the known ones, so the rest of the service doesn't tell them apart. When the provider has no list of models, or the user wrote some, `with_typed` takes those.
 
 **Thoughts.** What a model thinks comes as `Progress::Thought` and is kept in a `Block::Thoughts`, in the place where it was thought. It is open, with
 no `seconds`, while the model thinks; the first word of the answer, a tool or the end of the run closes it. When an answer starts over, its thoughts go away with it.

@@ -30,10 +30,13 @@ impl Hub {
             reused: usage.reused.into(),
             answered: usage.answered.into(),
         };
-        for id in [Some(id), self.lead_of(id)].into_iter().flatten() {
+        for id in [Some(id), self.parent_of(id)].into_iter().flatten() {
             self.spent_in(id, provider, spent);
         }
-        self.usage.add(self.providers.slug(provider), spent);
+        let slug = self.providers.slug(provider);
+        if !slug.is_empty() {
+            self.usage.add(slug, spent);
+        }
         self.publish_usage(To::Everyone);
     }
 

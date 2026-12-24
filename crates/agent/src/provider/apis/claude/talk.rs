@@ -116,7 +116,7 @@ fn original(message: &ChatMessage) -> Option<&Original> {
 fn remember(message: &ChatMessage, hasher: &mut DefaultHasher) {
     let kind = match message {
         ChatMessage::System { .. } => return,
-        ChatMessage::User { .. } | ChatMessage::Summary { .. } => 1u8,
+        ChatMessage::User { .. } | ChatMessage::Summary { .. } | ChatMessage::Report { .. } => 1u8,
         ChatMessage::Assistant { .. } => 2,
         ChatMessage::Tool { .. } => 3,
     };
@@ -148,7 +148,7 @@ fn content(text: String, pictures: &[Seen]) -> Value {
 fn add(message: &ChatMessage, shown: Value, stale: bool, list: &mut Vec<Value>) {
     match message {
         ChatMessage::System { .. } => {}
-        ChatMessage::User { .. } | ChatMessage::Summary { .. } => {
+        ChatMessage::User { .. } | ChatMessage::Summary { .. } | ChatMessage::Report { .. } => {
             let blank = shown.as_str().is_some_and(|text| text.trim().is_empty());
             if !blank {
                 list.push(json!({ "role": "user", "content": shown }));

@@ -142,6 +142,7 @@ mod tests {
             activity,
             workspace: None,
             parent: None,
+            aside: false,
             choice: None,
         };
         let known = [session(1, Activity::Working), session(2, Activity::Done)];

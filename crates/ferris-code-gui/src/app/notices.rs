@@ -112,6 +112,7 @@ mod tests {
             activity: Activity::Working,
             workspace: None,
             parent: None,
+            aside: false,
             choice: None,
         });
         becomes(&mut store, Activity::Done);

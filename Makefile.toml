@@ -88,6 +88,11 @@ args = ["test", "--workspace"]
 description = "Everything a CI would run: fmt-check, clippy, build, test."
 dependencies = ["fmt-check", "clippy", "build", "test"]
 
+[tasks.installer]
+description = "Make the installers for Windows, an MSI and a setup program, in target/installer."
+command = "cargo"
+args = ["run", "-p", "installer"]
+
 [tasks.clean]
 description = "Delete the target/ folder."
 command = "cargo"

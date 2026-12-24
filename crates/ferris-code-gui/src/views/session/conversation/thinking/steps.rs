@@ -31,6 +31,7 @@ pub fn steps(ui: &mut Ui, blocks: &[Block]) {
             }
             Block::Tool(call) => step(ui, call.kind.label(), &call.target),
             Block::Agent(agent) => step(ui, "Agent", &agent.title),
+            Block::Letter(letter) => step(ui, "Message from", letter.from.name()),
             _ => {}
         }
     }

@@ -4,11 +4,13 @@ mod project;
 mod web;
 
 use std::collections::VecDeque;
+use std::future::pending;
 use std::sync::{Arc, Mutex};
 
 use common::{Concern, LimitOf, Sight, TaskState, ToolKind, ToolOutput, ToolStatus};
 use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
+use tokio::time::sleep;
 
 use super::*;
 use crate::context::Budget;
@@ -27,8 +29,10 @@ struct Person {
     asked: Arc<Mutex<Vec<AskAbout>>>,
     replies: Arc<Mutex<VecDeque<AskReply>>>,
     says: Arc<Mutex<VecDeque<(usize, Words)>>>,
+    insists: Arc<Mutex<bool>>,
     shows: Arc<Mutex<VecDeque<Result<PageSeen, String>>>>,
     wishes: Arc<Mutex<Vec<PageWish>>>,
+    wants: Arc<Mutex<VecDeque<String>>>,
     crew: Arc<Crew>,
 }
 
@@ -49,15 +53,32 @@ impl Host for Person {
         Assistant::hire(errand, self)
     }
 
+    async fn call_back(&self, title: &str) -> Result<Former<Assistant>, String> {
+        Assistant::called_back(title, self)
+    }
+
+    async fn wanted(&self) -> String {
+        let wanted = self.wants.lock().unwrap().pop_front();
+        match wanted {
+            Some(title) => title,
+            None => pending().await,
+        }
+    }
+
     async fn words(&self) -> Option<Words> {
-        let steps = self.seen().into_iter();
-        let steps = steps.filter(|p| matches!(p, Progress::Used(_))).count();
+        let steps = self.steps();
         let mut says = self.says.lock().unwrap();
         let ready = says.front().is_some_and(|(after, _)| *after <= steps);
         ready
             .then(|| says.pop_front())
             .flatten()
             .map(|(_, words)| words)
+    }
+
+    async fn called(&self, attention: Attention) {
+        while !self.is_called(attention) {
+            sleep(Duration::from_millis(2)).await;
+        }
     }
 
     async fn page(&self, wish: PageWish) -> Result<PageSeen, String> {
@@ -68,6 +89,17 @@ impl Host for Person {
 }
 
 impl Person {
+    fn is_called(&self, attention: Attention) -> bool {
+        let says = self.says.lock().unwrap();
+        let first = says.front().filter(|(after, _)| *after <= self.steps());
+        first.is_some() && (attention == Attention::Free || *self.insists.lock().unwrap())
+    }
+
+    fn steps(&self) -> usize {
+        let seen = self.seen().into_iter();
+        seen.filter(|p| matches!(p, Progress::Used(_))).count()
+    }
+
     fn who_says(replies: &[AskReply]) -> Self {
         Self {
             replies: Arc::new(Mutex::new(replies.iter().cloned().collect())),
@@ -130,7 +162,6 @@ fn task(api: Api, model: &FakeModel, history: Vec<ChatMessage>) -> Task {
             },
             name: "claude-opus-5-6".into(),
             budget: Budget::of(8000),
-            tokens_per_minute: None,
             longest_answer: None,
             thought: None,
             sight: Sight::Unknown,
@@ -139,6 +170,7 @@ fn task(api: Api, model: &FakeModel, history: Vec<ChatMessage>) -> Task {
         tools: None,
         painter: None,
         album: Arc::default(),
+        is_aside: false,
     }
 }
 

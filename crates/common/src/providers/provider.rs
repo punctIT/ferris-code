@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::ProviderKind;
+use crate::{OwnProvider, ProviderKind};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProviderStatus {
@@ -25,6 +25,7 @@ pub struct ProviderInfo {
     pub enabled: bool,
     pub key_hint: Option<String>,
     pub base_url: String,
+    pub own: Option<OwnProvider>,
     pub status: ProviderStatus,
 }
 

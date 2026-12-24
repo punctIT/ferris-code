@@ -35,7 +35,7 @@ pub(in crate::views::settings) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     setting(
         ui,
         "Reduce motion",
-        "Panels open instantly, spinners and Ferris stand still.",
+        "Panels open instantly, dots and Ferris stand still.",
         60.0,
         |ui| {
             let on = cx.state.reduce_motion;

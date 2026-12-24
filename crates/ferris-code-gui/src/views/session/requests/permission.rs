@@ -130,6 +130,7 @@ fn title(kind: ToolKind) -> &'static str {
         ToolKind::Use => "Can I do this on the page in the panel?",
         ToolKind::Draw
         | ToolKind::Check
+        | ToolKind::Message
         | ToolKind::Ask
         | ToolKind::Skill
         | ToolKind::Plan

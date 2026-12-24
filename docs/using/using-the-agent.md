@@ -21,7 +21,7 @@ also ask you a question of its own, with answers to pick from.
 
 ## Commands and the folder
 
-On Windows the commands of the agent can change files only in the project and in a temporary folder of their own; writing
+The commands of the agent can change files only in the project and in a temporary folder of their own; writing
 anywhere else, or in `.git`, is refused. Some need more: an install, a build that fills a shared cache, `git commit`. The agent then asks
 for that command to run without the limit, and the question says so. You can turn this off under **Settings → General → Keep commands
 in the project**.
@@ -33,8 +33,6 @@ What to know about it:
 - The first command in a big project waits a few seconds, once, while the folder is prepared. In its security settings you may see an
   entry called *Account Unknown*: that is the mark that lets those commands in, and it does nothing else.
 - Programs of Git Bash don't start inside the limit, so the agent asks to run those without it.
-
-On Linux and macOS there is no such limit yet: a command you approve runs with your rights.
 
 > **Read a command before you agree**, and more carefully before you always allow it. Without the limit it can change anything you
 > can.
@@ -134,10 +132,28 @@ Not every model tells its thoughts: [Providers](providers.md#who-shows-the-thoug
 
 ## Telling it something while it works
 
-You don't have to stop the agent to tell it something. Write and send as usual: the
-message waits above the text box, and the agent reads it before its next step. *Send now* stops only what it does at that
-moment and gives it the message at once. Until it is read you can also edit it or take it away. When you stop the agent, the
-messages that wait stay there, and you decide what to do with them.
+You don't have to stop the agent to tell it something. Write and send as usual: the message waits above the text box, and the agent
+reads it before its next step. Nothing it does is stopped: the message is added to the conversation, and the agent does that too and finishes what it
+had begun.
+
+When it only waits for its helpers, it reads the message at once, while they go on. So you can ask for one helper, then for another, and both work side by side.
+You can also [write to a helper](extending/agents.md#talk-to-one), in its own conversation.
+*Send now* puts a message before the others and doesn't wait for a long command either: the command goes on in the background, and the agent reads what you wrote.
+
+Until it is read you can also edit it or take it away. When you stop the agent, the messages that wait stay there, and you decide what to do with them.
+
+## Asking on the side
+
+Type `/btw` and a question, such as `/btw what does this function return?`, to ask something without disturbing the work. A small chat opens
+on the right and answers there, also while the agent is busy.
+
+- It **knows the conversation** up to the moment you ask, so you don't have to explain anything again.
+- **Nothing from it goes back**: the agent never sees your question or the answer, and its context stays as it was.
+- It **only looks**: it can read files, search and open web pages, with the same questions as always, but it changes nothing and runs no commands.
+
+Go on asking in the box at the bottom of that chat. The **+** next to its name starts another one, and the bin deletes it. To open one again later,
+press **+** in the row of tabs. Side chats are saved with the session, stay out of the list on the left, and are deleted with it. They use the model of the session and
+count towards your limit like any other question; `Esc` in the box stops only the side chat.
 
 ## Long conversations
 
@@ -195,7 +211,7 @@ It shows what goes on in the session: the environment, the providers, how full t
 servers, the processes and the files that changed. Click the name of a list to hide it, and again to show it. Drag the edge of
 the panel to make it wider, or very narrow to close it.
 
-When something opens next to the conversation, such as [a file](panel/files.md), [a design](panel/ferris-studio.md), a plan or a [web page](panel/web-pages.md), this panel closes to make room, and comes back when
+When something opens next to the conversation, such as [a file](panel/files.md), [a design](panel/ferris-studio.md), a plan, a [side chat](#asking-on-the-side) or a [web page](panel/web-pages.md), this panel closes to make room, and comes back when
 you close that. You can open it yourself in between.
 
 Everything that opens there can also fill the window: press the two arrows at the top right. The same button or `Esc` brings the

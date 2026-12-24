@@ -9,6 +9,7 @@
 | [crates/service](../../crates/service)             | The service: sessions, providers, consent, storage    |
 | [crates/agent](../../crates/agent)                 | The agent: talks to models, uses tools, finds skills  |
 | [crates/ferris-code-cui](../../crates/ferris-code-cui) | The terminal app (placeholder)                        |
+| [crates/installer](../../crates/installer)         | Makes the MSI and the setup program: [its page](installer.md) |
 | [assets](../../assets)                             | The icon, images and the folder for fonts             |
 
 [Architecture](architecture.md) explains how they work together, and has a page for each of them.
@@ -66,6 +67,9 @@ Say too how a picture goes in, and whether the thoughts of earlier answers have 
 
 **Add a search engine.** Add it to `SearchEngine` in `crates/common/src/web/search.rs`, say where its key comes from in `service/src/search/mod.rs`, and
 write its question in `web/search/request.rs` and its answer in `web/search/answers.rs`.
+
+**Make the installers.** Run `cargo make installer`, or `cargo run -p installer`: they end up in `target/installer`.
+[The installer](installer.md) says how it works and how to make a release.
 
 **Change the icon.** Edit `assets/icon/icon.svg`, and `icon-small.svg` for the small sizes, where there is no room for details. Then make the PNG files
 and `ferris-code.ico` from them.

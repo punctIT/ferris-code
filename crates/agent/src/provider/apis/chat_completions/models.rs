@@ -1,5 +1,6 @@
 use common::{Effort, Sight, Thinking};
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::provider::{Failure, RemoteModel};
 
@@ -16,8 +17,18 @@ const NOT_FOR_CHAT: [&str; 9] = [
 ];
 
 #[derive(Deserialize)]
-struct List {
-    data: Vec<Entry>,
+#[serde(untagged)]
+enum List {
+    Wrapped { data: Vec<Entry> },
+    Bare(Vec<Entry>),
+}
+
+impl List {
+    fn entries(self) -> Vec<Entry> {
+        match self {
+            Self::Wrapped { data } | Self::Bare(data) => data,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -25,9 +36,31 @@ struct Entry {
     id: String,
     #[serde(default = "yes")]
     active: bool,
-    context_window: Option<u32>,
     #[serde(default)]
-    owned_by: String,
+    context_window: Value,
+    #[serde(default)]
+    context_length: Value,
+    #[serde(default)]
+    max_model_len: Value,
+    #[serde(default)]
+    owned_by: Value,
+}
+
+impl Entry {
+    fn window(&self) -> Option<u32> {
+        let sizes = [
+            &self.context_window,
+            &self.context_length,
+            &self.max_model_len,
+        ];
+        let size = sizes.into_iter().find_map(Value::as_u64)?;
+        u32::try_from(size).ok().filter(|size| *size > 0)
+    }
+
+    fn embeds(&self) -> bool {
+        let owner = self.owned_by.as_str();
+        owner.is_some_and(|owner| owner.contains("embed"))
+    }
 }
 
 fn yes() -> bool {
@@ -43,17 +76,17 @@ pub(in crate::provider::apis) struct Known {
 pub(super) fn read(body: &[u8], known: Known) -> Result<Vec<RemoteModel>, Failure> {
     let list: List = serde_json::from_slice(body).map_err(|_| Failure::not_a_provider())?;
     let mut models: Vec<RemoteModel> = list
-        .data
+        .entries()
         .into_iter()
-        .filter(|entry| entry.active && can_chat(&entry.id) && !entry.owned_by.contains("embed"))
+        .filter(|entry| entry.active && can_chat(&entry.id) && !entry.embeds())
         .map(|entry| RemoteModel {
             draws: false,
             thinking: (known.thinking)(&entry.id),
             efforts: (known.efforts)(&entry.id),
             sight: (known.sight)(&entry.id),
+            context_window: entry.window(),
             id: entry.id,
             name: None,
-            context_window: entry.context_window,
             longest_answer: None,
         })
         .collect();
@@ -90,6 +123,18 @@ mod tests {
         let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["llama3.2:latest", "openai/gpt-oss-20b"]);
         assert_eq!(models[1].context_window, Some(131_072));
+    }
+
+    #[test]
+    fn lists_are_read_however_they_are_written() {
+        let body = br#"[
+            {"id":"a","context_length":32000,"owned_by":null},
+            {"id":"b","max_model_len":8192,"context_window":"big"},
+            {"id":"c","context_window":0}
+        ]"#;
+        let models = read(body, NOTHING).unwrap();
+        let sizes: Vec<_> = models.iter().map(|m| m.context_window).collect();
+        assert_eq!(sizes, [Some(32_000), Some(8192), None]);
     }
 
     #[test]

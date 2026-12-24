@@ -46,6 +46,9 @@ pub(super) fn what_is_left(
 }
 
 fn never_told(info: &ProviderInfo) -> Option<String> {
+    if info.own.is_some() {
+        return Some(format!("{} doesn't tell how much is left.", info.name));
+    }
     if !info.needs_key {
         return Some("It runs on your own computers, so there is no limit.".into());
     }

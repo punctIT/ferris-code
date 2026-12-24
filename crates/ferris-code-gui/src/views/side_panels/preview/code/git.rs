@@ -64,7 +64,7 @@ pub(in crate::views::side_panels::preview) fn git(
         let at = rect.min + vec2(SIDE, 0.0);
         if cx.state.git[folder].working.is_some() {
             let middle = pos2(at.x + 7.0, at.y + text.size().y / 2.0);
-            widgets::spinner(ui.painter(), middle, 5.5, cx.time, cx.state.reduce_motion);
+            widgets::pulse(ui.painter(), middle, cx.time, cx.state.reduce_motion);
         }
         ui.painter().galley(at, text, ink);
     }

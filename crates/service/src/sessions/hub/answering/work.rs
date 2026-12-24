@@ -1,16 +1,20 @@
+use std::future::pending;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
+use agent::project::files::Seen;
 use agent::provider::{Failure, Provider};
-use agent::subagent::{Errand, Helper};
-use agent::turn::{self, Host, Model, Outcome, Pace, Progress, Task, Words};
+use agent::subagent::{Errand, Former, Helper};
+use agent::turn::{self, Attention, Host, Model, Outcome, Pace, Progress, Task, Words};
 use common::{AskAbout, AskReply, PageSeen, PageWish, SessionId};
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::{Mutex, Notify, oneshot, watch};
 use tokio::task::spawn_blocking;
 
 use crate::sessions::hub::News;
 use crate::sessions::hub::answering::starting::preparation::Preparation;
 use crate::sessions::hub::answering::{Ending, Job};
+use crate::sessions::session::Line;
 use crate::sessions::wording;
 
 pub struct Desk {
@@ -20,9 +24,13 @@ pub struct Desk {
     pub model: Option<Model>,
     pub tell: Sender<News>,
     pub stop: Arc<Notify>,
+    pub line: watch::Receiver<Line>,
+    pub seen: Arc<Seen>,
+    pub calls: Mutex<UnboundedReceiver<String>>,
 }
 
 pub type Hired = Result<Desk, String>;
+pub type CalledBack = Result<Former<Desk>, String>;
 
 impl Desk {
     fn tell(&self, news: impl FnOnce(SessionId, u64) -> News) {
@@ -50,10 +58,35 @@ impl Host for Desk {
         desk.await.unwrap_or(Err(wording::NOT_STARTED.into()))
     }
 
+    async fn call_back(&self, title: &str) -> CalledBack {
+        let (ready, former) = oneshot::channel();
+        let title = title.to_owned();
+        self.tell(|session, run| News::HelperCalled(session, run, title, ready));
+        former.await.unwrap_or(Err(wording::NOT_STARTED.into()))
+    }
+
+    async fn wanted(&self) -> String {
+        match self.calls.lock().await.recv().await {
+            Some(title) => title,
+            None => pending().await,
+        }
+    }
+
     async fn words(&self) -> Option<Words> {
         let (heard, words) = oneshot::channel();
         self.tell(|session, run| News::Listening(session, run, heard));
         words.await.ok()
+    }
+
+    async fn called(&self, attention: Attention) {
+        let calls = |line: &Line| match attention {
+            Attention::Free => line.anyone_waits,
+            Attention::Busy => line.is_urgent,
+        };
+        let called = self.line.clone().wait_for(calls).await.is_ok();
+        if !called {
+            pending::<()>().await;
+        }
     }
 
     async fn page(&self, wish: PageWish) -> Result<PageSeen, String> {
@@ -66,6 +99,10 @@ impl Host for Desk {
 impl Helper for Desk {
     fn model(&self) -> Option<&Model> {
         self.model.as_ref()
+    }
+
+    fn seen(&self) -> Arc<Seen> {
+        self.seen.clone()
     }
 
     fn begins(&self) {
@@ -99,6 +136,7 @@ pub async fn work(
             task.tools = ready.tools;
             Ending::Finished(match desk.job {
                 Job::Answer => turn::run(&client, &task, pace, &desk).await,
+                Job::Assist => turn::assist(&client, &task, pace, &desk).await,
                 Job::Draw => turn::draw(&client, &task, pace, &desk).await,
                 Job::Summarize => turn::compact(&client, &task, pace, &desk).await,
             })

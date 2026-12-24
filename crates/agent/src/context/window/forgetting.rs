@@ -10,6 +10,7 @@ const LONG_PAGE: usize = 300;
 const LONG_RESULT: usize = 300;
 pub const AS_BEFORE: &str = "[Word for word what an earlier call gave, so it isn't repeated here.]";
 pub const AS_LATER: &str = "[Word for word what a later call gives, so it isn't repeated here.]";
+pub const OLD_REPORT: &str = "[Agents reported here. It was removed to save space.]";
 pub const NO_PICTURES: &str = "[The pictures that were here were removed to save space.]";
 pub const NO_ROOM: &str = "[There was no room for the picture that was here.]";
 

@@ -1,3 +1,4 @@
+mod asides;
 mod asking;
 mod content;
 mod ending;
@@ -5,12 +6,10 @@ mod helpers;
 mod starting;
 mod work;
 
-use std::sync::Arc;
-
+use agent::context::beside;
 use agent::provider::ChatMessage;
 use agent::turn::Task;
 use common::{Activity, Block, HowToAnswer, MessageId, Notice, Role, ServerEvent, SessionId};
-use tokio::sync::Notify;
 
 use crate::providers::Chosen;
 use crate::server::ClientId;
@@ -19,18 +18,19 @@ use crate::sessions::hub::Hub;
 use crate::sessions::hub::answering::starting::preparation::Preparation;
 use crate::sessions::hub::answering::work::{Desk, work};
 use crate::sessions::hub::publishing::To;
-use crate::sessions::session::{Run, Session};
+use crate::sessions::session::{Run, RunsOn, Session};
 use crate::sessions::wording;
 
 pub use content::pictures::Asked;
 pub use ending::Ending;
-pub use work::Hired;
+pub use work::{CalledBack, Hired};
 
 const MODELS_IN_CATALOG: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
     Answer,
+    Assist,
     Draw,
     Summarize,
 }
@@ -44,7 +44,11 @@ struct Begun {
 
 impl Hub {
     pub(super) fn prompt(&mut self, app: ClientId, id: SessionId, asked: Asked, how: &HowToAnswer) {
-        if asked.is_empty() || self.is_helper(id) || !self.load(app, id) {
+        if asked.is_empty() || !self.load(app, id) {
+            return;
+        }
+        if self.is_helper(id) {
+            self.tell_helper(id, asked, how);
             return;
         }
         self.now_answers(app, id, how);
@@ -91,7 +95,8 @@ impl Hub {
         let Some(session) = session.filter(|s| s.has_more_than_a_summary()) else {
             return;
         };
-        if let Some((message, history)) = session.unfinished() {
+        let goes_on = !session.summary.aside;
+        if goes_on && let Some((message, history)) = session.unfinished() {
             let begun = Begun {
                 message: Some(message.id),
                 settled: message.blocks.len(),
@@ -164,7 +169,7 @@ impl Hub {
             self.explain(id, begun.message, wording::not_trusted());
             return;
         }
-        if folder.is_some() && !chosen.uses_tools {
+        if folder.is_some() && !chosen.uses_tools && job != Job::Assist {
             let name = self.providers.short_name(chosen.kind, &chosen.model.name);
             let why = wording::no_tools(&name.unwrap_or(chosen.model.name));
             self.explain(id, begun.message, why);
@@ -180,6 +185,7 @@ impl Hub {
         let Some(session) = self.session(id) else {
             return;
         };
+        let is_aside = session.summary.aside;
         let permissions = &session.kit.permissions;
         permissions.set_mode(how.choice.mode);
         permissions.set_lock(self.lock.is_on());
@@ -195,8 +201,13 @@ impl Hub {
             question: session.last_question(),
             budget: chosen.model.budget,
             home: self.home.clone(),
-            typed: session.typed().filter(|_| job == Job::Answer),
-            talk: session.history(),
+            typed: session.typed().filter(|_| job == Job::Answer && !is_aside),
+            talk: match session.summary.parent.and_then(|id| self.session(id)) {
+                Some(lead) if is_aside => beside(lead.work_so_far(), session.history()),
+                _ => session.history(),
+            },
+            is_aside,
+            former: self.names_of_helpers(session.summary.parent.unwrap_or(id)),
             servers,
             engine: self.search.engine(),
             models: folder
@@ -222,41 +233,40 @@ impl Hub {
     ) -> Run {
         self.runs += 1;
         let model = chosen.model;
-        let (name, most_tokens) = (model.name.clone(), model.budget.most);
+        let runs_on = RunsOn {
+            provider: chosen.kind,
+            model: model.name.clone(),
+            most_tokens: model.budget.most,
+            how: how.clone(),
+        };
         let task = Task {
             model,
             history: Vec::new(),
             tools: None,
             painter: chosen.painter,
             album: preparation.kit.album.clone(),
+            is_aside: preparation.is_aside,
         };
-        let stop = Arc::new(Notify::new());
+        let line = self.session(id).map(Session::line).unwrap_or_default();
+        let (run, calls) = Run::new(self.runs, job, runs_on, line);
         let desk = Desk {
             session: id,
             run: self.runs,
             job,
             model: None,
             tell: self.tell.clone(),
-            stop: stop.clone(),
+            stop: run.stop.clone(),
+            line: run.line.subscribe(),
+            seen: preparation.kit.seen.clone(),
+            calls: calls.into(),
         };
         let work = work(self.client.clone(), self.pace, task, preparation, desk);
         Run {
-            number: self.runs,
-            job,
-            provider: chosen.kind,
-            model: name,
-            most_tokens,
-            how: how.clone(),
             message: begun.message,
             history: begun.history,
-            unsaid: String::new(),
             settled: begun.settled,
-            tool: None,
-            asks: Vec::new(),
-            look: None,
             task: Some(self.runtime.spawn(work).abort_handle()),
-            stop,
-            began: None,
+            ..run
         }
     }
 

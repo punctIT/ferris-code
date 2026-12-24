@@ -46,6 +46,10 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::Compact { session, how, .. } => {
             format!("summarize session {} with {}", session.0, how.choice.model)
         }
+        ClientRequest::StartAside { session, how, .. } => {
+            let model = &how.choice.model;
+            format!("side chat next to session {} for {model}", session.0)
+        }
         ClientRequest::Interrupt(id) => format!("stop the answer in session {}", id.0),
         ClientRequest::Choose { session, choice } => {
             let (model, mode) = (&choice.model, choice.mode.label());
@@ -82,6 +86,8 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::UpdateProvider(update) => format!("save provider {:?}", update.kind),
         ClientRequest::ForgetProviderKey(kind) => format!("remove the key of {kind:?}"),
         ClientRequest::TestProvider(kind) => format!("test provider {kind:?}"),
+        ClientRequest::SaveOwnProvider(_) => "save a provider of their own".into(),
+        ClientRequest::RemoveOwnProvider(kind) => format!("remove provider {kind:?}"),
         ClientRequest::UpdateSearch(update) => format!("save the web search, {:?}", update.engine),
         ClientRequest::ForgetSearchKey(engine) => format!("remove the key of {engine:?}"),
         ClientRequest::LockCommands(on) => format!("lock commands: {on}"),

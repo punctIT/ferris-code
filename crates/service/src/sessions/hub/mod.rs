@@ -26,7 +26,7 @@ use crate::search::Search;
 use crate::server::{ClientId, Input};
 use crate::sessions::Setup;
 use crate::sessions::archive::Archive;
-use crate::sessions::hub::answering::{Ending, Hired};
+use crate::sessions::hub::answering::{CalledBack, Ending, Hired};
 use crate::sessions::hub::publishing::To;
 use crate::sessions::session::{Answered, Looked, Session};
 
@@ -47,6 +47,7 @@ pub enum News {
     Asked(SessionId, u64, AskAbout, Answered),
     HelperWanted(SessionId, u64, Errand, oneshot::Sender<Hired>),
     HelperBegan(SessionId, u64),
+    HelperCalled(SessionId, u64, String, oneshot::Sender<CalledBack>),
     Finished(SessionId, u64, Ending),
     ProcessChanged(SessionId, Process),
     Checked(ProviderKind, u64, Result<Vec<RemoteModel>, Failure>),
@@ -135,7 +136,7 @@ impl Hub {
         let running: Vec<SessionId> = self
             .sessions
             .iter()
-            .filter(|s| s.run.is_some())
+            .filter(|s| s.run.is_some() && !s.summary.is_helper())
             .map(|s| s.summary.id)
             .collect();
         for id in running {
@@ -217,6 +218,11 @@ impl Hub {
                     self.helper_wanted(id, errand, ready);
                 }
             }
+            News::HelperCalled(id, number, title, ready) => {
+                if self.is_current(id, number) {
+                    self.helper_called(id, &title, ready);
+                }
+            }
             News::HelperBegan(id, number) => {
                 if self.is_current(id, number) {
                     self.helper_began(id);
@@ -228,7 +234,7 @@ impl Hub {
                 }
             }
             News::ProcessChanged(id, process) => {
-                for session in [id].into_iter().chain(self.helpers_of(id)) {
+                for session in [id].into_iter().chain(self.children_of(id)) {
                     let process = process.clone();
                     let updated = ServerEvent::ProcessUpdated { session, process };
                     self.emit(To::Everyone, &updated);
@@ -263,6 +269,11 @@ impl Hub {
     fn set_activity(&mut self, id: SessionId, activity: Activity) {
         let Some(session) = self.session_mut(id) else {
             return;
+        };
+        let activity = if activity.is_busy() && session.has_open_asks() {
+            Activity::NeedsInput
+        } else {
+            activity
         };
         session.rest_at = (activity == Activity::Done).then(|| Instant::now() + DONE_FOR);
         if session.summary.activity != activity {

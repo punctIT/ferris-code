@@ -21,11 +21,12 @@ use crate::views::session::conversation::answers::{
     changed_by, ends_an_answer, has_words, whole_answer,
 };
 use crate::views::session::conversation::cards::changed_files::changed_files;
-use crate::views::session::conversation::offscreen::{Offscreen, mark_of};
+use crate::views::session::conversation::offscreen::mark_of;
 use crate::views::session::conversation::thinking::status_line;
 use crate::views::session::{composer, requests};
 
 pub(in crate::views) use message::answer_text::{answer_text, piece};
+pub(in crate::views) use offscreen::Offscreen;
 
 pub const COLUMN: f32 = 760.0;
 
@@ -46,7 +47,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, id: SessionId) {
         }))
         .show(ui, |ui| {
             widgets::centered(ui, COLUMN, |ui| {
-                composer::waiting(ui, cx, &open.waiting);
+                composer::waiting(ui, cx, id, &open.waiting);
                 if let Some(ask) = open.asks.first() {
                     requests::show(ui, cx, id, ask);
                     return;
@@ -95,8 +96,12 @@ pub(in crate::views) fn loading(ui: &mut Ui, cx: &ViewContext<'_>) {
 
 pub(in crate::views) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let id = open.summary.id;
-    let of_an_agent = open.summary.parent.is_some();
-    let side = if of_an_agent { 14 } else { 24 };
+    let of_an_agent = open.summary.is_helper();
+    let side = if open.summary.parent.is_some() {
+        14
+    } else {
+        24
+    };
     let place = Id::unique(("end of the conversation", id.0));
     let mut area = ScrollArea::vertical();
     if let Some(end) = ui.data_mut(|d| d.remove_temp::<f32>(place)) {
@@ -210,7 +215,7 @@ fn answer_actions(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
             .size(32.0, 15.0)
             .color(color::muted());
         if ui.add(retry).clicked() {
-            cx.act(Action::Retry);
+            cx.act(Action::Retry(open.summary.id));
         }
     });
 }

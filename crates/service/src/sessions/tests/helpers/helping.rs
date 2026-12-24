@@ -15,11 +15,19 @@ fn send(errands: &[(&'static str, Value)]) -> Reply {
     Reply::calls(&[], errands)
 }
 
-fn slowly() -> Reply {
+fn asked_to(title: &str) -> String {
+    format!("\"content\":\"{title}, please\"")
+}
+
+pub(in crate::sessions::tests) fn done_in(pause: u64) -> Reply {
+    Reply::answer(&["Seen ", "all ", "of it"]).slowly(Duration::from_millis(pause))
+}
+
+pub(in crate::sessions::tests) fn slowly() -> Reply {
     Reply::answer(&["word "; 400]).slowly(Duration::from_millis(10))
 }
 
-fn cards(messages: &[(Role, Vec<Block>)]) -> Vec<Subagent> {
+pub(in crate::sessions::tests) fn cards(messages: &[(Role, Vec<Block>)]) -> Vec<Subagent> {
     let blocks = messages.iter().flat_map(|(_, blocks)| blocks);
     let cards = blocks.filter_map(|block| match block {
         Block::Agent(agent) => Some(agent.clone()),
@@ -29,7 +37,7 @@ fn cards(messages: &[(Role, Vec<Block>)]) -> Vec<Subagent> {
 }
 
 impl Work {
-    fn helper(&self) -> SessionSummary {
+    pub(in crate::sessions::tests) fn helper(&self) -> SessionSummary {
         self.app.wait_for(|event| match event {
             ServerEvent::Sessions(list) => list.into_iter().find(|s| s.parent.is_some()),
             _ => None,
@@ -62,7 +70,7 @@ impl Work {
         });
     }
 
-    fn files(&self) -> usize {
+    pub(in crate::sessions::tests) fn files(&self) -> usize {
         fs::read_dir(self.folder.path().join("data/sessions"))
             .unwrap()
             .count()
@@ -85,11 +93,13 @@ fn an_agent_has_its_own_conversation_even_after_a_restart() {
         "helper-talk",
         vec![
             send(&[errand("explore", "Read the file")]),
-            Reply::calls(&[], &[("read_file", json!({ "path": "a.txt" }))]),
-            Reply::answer(&["It says one"]),
+            Reply::answer(&["It reads"]),
             Reply::answer(&["One"]),
         ],
     );
+    let its = asked_to("Read the file");
+    work.model.reply_to(&its, read("a.txt"));
+    work.model.reply_to(&its, Reply::answer(&["It says one"]));
     work.say(PermissionMode::AskBeforeEdits);
     let helper = work.helper();
     assert_eq!(helper.parent, Some(work.session));
@@ -112,11 +122,15 @@ fn an_agent_has_its_own_conversation_even_after_a_restart() {
     assert_eq!(tools(&talk), [("a.txt".into(), ToolStatus::Passed)]);
     assert_eq!(talk[1].1.last(), Some(&Block::Text("It says one".into())));
     let requests = (work.requests_of(work.session), work.requests_of(helper.id));
-    assert_eq!(requests, (4, 2));
+    assert_eq!(requests, (5, 2));
 
-    work.app.say(helper.id, "And now?");
-    assert_eq!(work.app.messages(helper.id).len(), 2);
-    assert_eq!(work.model.requests().len(), 4);
+    let now = "And now?";
+    work.model.reply_to(now, Reply::answer(&["Still one"]));
+    work.app.say(helper.id, now);
+    work.is_now(work.session, Activity::Done);
+    let talk = work.app.messages(helper.id);
+    assert_eq!(talk[2..], [user(now), assistant("Still one")]);
+    assert_eq!(work.model.requests().len(), 6);
     work.app.quit();
 }
 
@@ -126,6 +140,7 @@ fn an_agent_can_use_the_model_of_another_provider() {
         "helper-elsewhere",
         vec![
             send(&[errand("explore", "Look here")]),
+            Reply::answer(&["It looks"]),
             Reply::answer(&["One"]),
             send(&[errand("explore", "Look again")]),
             Reply::answer(&["It is away"]),
@@ -154,18 +169,18 @@ fn an_agent_can_use_the_model_of_another_provider() {
     assert_eq!(asked.len(), 1);
     assert!(asked[0].body.contains("org/qwen-9.gguf"));
     assert!(!format!("{asked:?}").contains("gsk_"));
-    assert_eq!(work.model.requests().len(), 2);
+    assert_eq!(work.model.requests().len(), 3);
     let spent = work.details().spent;
     let spent = spent.iter().map(|on| (on.provider, on.spent.requests));
     let spent: Vec<_> = spent.collect();
     assert_eq!(
         spent,
-        [(ProviderKind::Groq, 2), (ProviderKind::AtomicChat, 1)]
+        [(ProviderKind::Groq, 3), (ProviderKind::AtomicChat, 1)]
     );
 
     work.connect_elsewhere(&elsewhere, false);
     say();
-    let last = &work.model.requests()[3].body;
+    let last = &work.model.requests()[4].body;
     assert!(last.contains("can't be used right now"));
     work.app.quit();
 }
@@ -216,10 +231,12 @@ fn an_agent_from_a_file_can_be_asked_for_by_its_name() {
         "helper-own",
         vec![
             send(&[errand("reviewer", "Review the file")]),
-            Reply::answer(&["It is short"]),
+            Reply::answer(&["It reviews"]),
             Reply::answer(&["Fine"]),
         ],
     );
+    let its = asked_to("Review the file");
+    work.model.reply_to(&its, Reply::answer(&["It is short"]));
     work.folder.write(
         "app/.claude/agents/reviewer.md",
         "---\ndescription: Reviews files\ntools: Read\nmodel: haiku\n---\nBe strict.",
@@ -247,8 +264,9 @@ fn an_agent_from_a_file_can_be_asked_for_by_its_name() {
     let requests = work.model.requests();
     assert!(requests[0].body.contains("- reviewer: Reviews files"));
     assert!(requests[0].body.contains("asks for the agent reviewer"));
-    assert!(requests[1].body.contains("Be strict."));
-    assert!(!requests[1].body.contains("edit_file"));
+    let its = requests.iter().find(|asked| asked.body.contains(&its));
+    let its = &its.unwrap().body;
+    assert!(its.contains("Be strict.") && !its.contains("edit_file"));
     work.app.quit();
 }
 
@@ -260,10 +278,11 @@ fn a_file_can_name_the_model_of_its_agent() {
             send(&[errand("scout", "Look")]),
             Reply::answer(&["It is away"]),
             send(&[errand("scout", "Look again")]),
-            Reply::answer(&["Seen"]),
+            Reply::answer(&["It looks"]),
             Reply::answer(&["Ok"]),
         ],
     );
+    work.model.reply_to(&asked_to("Look again"), done_in(0));
     work.folder.write(
         "app/.agents/agents/scout.md",
         "---\ndescription: Looks around\nmodel: qwen-9\n---\n",
@@ -286,7 +305,7 @@ fn a_file_can_name_the_model_of_its_agent() {
     assert!(requests[1].body.contains("asks for the model qwen-9"));
     let own = MODEL.to_owned();
     say(Some(&own));
-    assert_eq!(work.model.requests().len(), 5);
+    assert_eq!(work.model.requests().len(), 6);
     let cards = cards(&work.app.messages(work.session));
     assert_eq!(cards.last().unwrap().state, SubagentState::Done);
     work.app.quit();
@@ -303,11 +322,13 @@ fn a_question_of_an_agent_can_be_answered_from_both_conversations() {
             },
             vec![
                 send(&[errand("general", "Write it")]),
-                write("b.txt", "b\n"),
-                Reply::answer(&["Written"]),
+                Reply::answer(&["It writes"]),
                 Reply::answer(&["Done"]),
             ],
         );
+        let its = asked_to("Write it");
+        work.model.reply_to(&its, write("b.txt", "b\n"));
+        work.model.reply_to(&its, Reply::answer(&["Written"]));
         work.say(PermissionMode::AskBeforeEdits);
         let helper = work.helper().id;
         let ask = work.app.wait_for_ask();
@@ -354,27 +375,37 @@ fn stopping_the_answer_stops_its_agents() {
                 errand("explore", "Look there"),
             ]),
             slowly(),
+            slowly(),
         ],
     );
     work.say(PermissionMode::AskBeforeEdits);
-    let helper = work.helper().id;
-    work.is_now(helper, Activity::Working);
+    let mut working = 0;
+    work.app.wait_for(|event| {
+        if let ServerEvent::ActivityChanged {
+            session,
+            activity: Activity::Working,
+        } = event
+        {
+            working += usize::from(session != work.session);
+        }
+        (working == 2).then_some(())
+    });
     work.app.ask(ClientRequest::Interrupt(work.session));
     work.is_now(work.session, Activity::Idle);
     let states = cards(&work.app.messages(work.session));
     let states: Vec<SubagentState> = states.iter().map(|card| card.state).collect();
     assert_eq!(states, [SubagentState::Stopped; 2]);
     let end = Instant::now() + PATIENCE;
-    while work.model.hung_up() == 0 {
-        assert!(Instant::now() < end, "the agent still listens");
+    while work.model.hung_up() < 2 {
+        assert!(Instant::now() < end, "an agent still listens");
         thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!(work.model.requests().len(), 2);
+    assert_eq!(work.model.requests().len(), 3);
 
     work.model.reply(Reply::answer(&["Again"]));
     work.say(PermissionMode::AskBeforeEdits);
     work.is_now(work.session, Activity::Done);
-    let body = &work.model.requests()[2].body;
+    let body = &work.model.requests()[3].body;
     assert_eq!(body.matches("stopped this before it finished").count(), 2);
     work.app.quit();
 }
@@ -388,11 +419,11 @@ fn one_agent_can_be_stopped_alone() {
                 errand("explore", "Look here"),
                 errand("explore", "Look there"),
             ]),
-            slowly(),
-            Reply::answer(&["Seen"]),
             Reply::answer(&["One of them"]),
         ],
     );
+    work.model.reply_to(&asked_to("Look here"), slowly());
+    work.model.reply_to(&asked_to("Look there"), done_in(100));
     work.say(PermissionMode::AskBeforeEdits);
     let helper = work.helper().id;
     work.is_now(helper, Activity::Working);
@@ -412,11 +443,13 @@ fn the_wait_for_the_limit_is_shown_in_the_main_conversation() {
         "helper-limit",
         vec![
             send(&[errand("explore", "Look")]),
-            Reply::status(429, "{}").header("retry-after: 1"),
-            Reply::answer(&["Seen"]),
+            Reply::answer(&["It looks"]),
             Reply::answer(&["Ok"]),
         ],
     );
+    let full = Reply::status(429, "{}").header("retry-after: 1");
+    work.model.reply_to(&asked_to("Look"), full);
+    work.model.reply_to(&asked_to("Look"), done_in(0));
     work.say(PermissionMode::AskBeforeEdits);
     let helper = work.helper().id;
     let mut waited = Vec::new();
@@ -445,6 +478,7 @@ fn agents_are_deleted_together_with_their_session() {
                 errand("explore", "Look there"),
             ]),
             slowly(),
+            slowly(),
         ],
     );
     work.say(PermissionMode::AskBeforeEdits);
@@ -461,5 +495,93 @@ fn agents_are_deleted_together_with_their_session() {
     });
     assert_eq!(deleted.len(), 3);
     assert_eq!(work.files(), 0);
+    work.app.quit();
+}
+
+#[test]
+fn a_second_agent_joins_the_first_after_send_now() {
+    let work = Work::new(
+        "helper-joins",
+        vec![
+            send(&[errand("general", "Do X"), errand("explore", "Look")]),
+            send(&[errand("general", "Do Y")]),
+            Reply::answer(&["All three are done"]),
+        ],
+    );
+    work.model.reply_to(&asked_to("Do X"), done_in(250));
+    work.model.reply_to(&asked_to("Look"), done_in(0));
+    work.model.reply_to(&asked_to("Do Y"), done_in(50));
+    work.say(PermissionMode::AskBeforeEdits);
+    let first = work.helper().id;
+    work.is_now(first, Activity::Working);
+    let session = work.session;
+    work.app.say(session, "Start another one that does Y");
+    let message = work.app.wait_for(|event| match event {
+        ServerEvent::WaitingChanged { waiting, .. } => waiting.first().map(|w| w.id),
+        _ => None,
+    });
+    work.app
+        .ask(ClientRequest::SendWaiting { session, message });
+    let mut over = Vec::new();
+    work.app.wait_for(|event| {
+        if let ServerEvent::BlockUpdated {
+            block: Block::Agent(agent),
+            ..
+        } = &event
+            && agent.state.is_over()
+            && agent.title != "Look"
+        {
+            over.push((agent.title.clone(), agent.state));
+        }
+        let done = ServerEvent::ActivityChanged {
+            session,
+            activity: Activity::Done,
+        };
+        (event == done).then_some(())
+    });
+    let titles: Vec<&str> = over.iter().map(|(title, _)| title.as_str()).collect();
+    assert_eq!(titles, ["Do Y", "Do X"]);
+    assert!(over.iter().all(|(_, how)| *how == SubagentState::Done));
+
+    let work = work.start_again();
+    let messages = work.app.messages(session);
+    let roles: Vec<Role> = messages.iter().map(|(role, _)| *role).collect();
+    let both = [Role::User, Role::Assistant];
+    assert_eq!(roles, [both, both].concat());
+    assert_eq!(cards(&messages[..2]).len(), 2);
+    let cards = cards(&messages);
+    let states: Vec<_> = cards.iter().map(|c| (c.title.as_str(), c.state)).collect();
+    let done = SubagentState::Done;
+    assert_eq!(states, [("Do X", done), ("Look", done), ("Do Y", done)]);
+    assert_eq!(work.model.requests().len(), 6);
+    work.app.quit();
+}
+
+#[test]
+fn a_stop_is_remembered_when_agents_were_away() {
+    let work = Work::new(
+        "helper-stop-away",
+        vec![
+            send(&[errand("explore", "Look")]),
+            Reply::answer(&["It looks"]),
+        ],
+    );
+    work.model.reply_to(&asked_to("Look"), slowly());
+    work.say(PermissionMode::AskBeforeEdits);
+    let helper = work.helper().id;
+    work.is_now(helper, Activity::Working);
+    while work.model.requests().len() < 3 {
+        thread::sleep(Duration::from_millis(5));
+    }
+    thread::sleep(Duration::from_millis(150));
+    let work = work.start_again();
+    work.model.reply(Reply::answer(&["Again"]));
+    work.say(PermissionMode::AskBeforeEdits);
+    work.is_now(work.session, Activity::Done);
+    let messages = work.app.messages(work.session);
+    assert_eq!(cards(&messages)[0].state, SubagentState::Stopped);
+    let requests = work.model.requests();
+    let last = &requests.last().unwrap().body;
+    assert_eq!(last.matches("They won't report").count(), 1);
     work.app.quit();
 }

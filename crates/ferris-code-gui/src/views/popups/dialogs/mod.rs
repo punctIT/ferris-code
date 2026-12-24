@@ -70,7 +70,9 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
                 Dialog::Trust(workspace) => trust::ask(ui, workspace, mode),
                 Dialog::FullAuto { .. } => full_auto::ask(ui),
                 Dialog::Rename { title, focus, .. } => rename::ask(ui, title, focus),
-                Dialog::Delete { title, .. } => delete::ask(ui, title),
+                Dialog::Delete {
+                    title, is_aside, ..
+                } => delete::ask(ui, title, *is_aside),
                 Dialog::DeleteGroup {
                     name,
                     sessions,
