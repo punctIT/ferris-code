@@ -2,6 +2,7 @@ use eframe::egui::{Label, RichText, Sense, Ui, pos2, vec2};
 
 use common::Block;
 
+use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 
@@ -25,7 +26,7 @@ pub fn steps(ui: &mut Ui, blocks: &[Block]) {
                 for part in parts(&thoughts.text) {
                     let words = RichText::new(part.replace("**", ""));
                     let words = words.font(theme::sans(12.5)).color(color::secondary());
-                    ui.add(Label::new(words).wrap().selectable(true));
+                    selection::label(ui, Label::new(words).wrap());
                 }
             }
             Block::Tool(call) => step(ui, call.kind.label(), &call.target),

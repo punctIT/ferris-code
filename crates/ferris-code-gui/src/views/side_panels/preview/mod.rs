@@ -83,5 +83,5 @@ pub(super) fn loading(ui: &mut Ui, cx: &ViewContext<'_>) {
         theme::sans(13.5),
         color::note(),
     );
-    frame_pacing::next_frame(ui.ctx(), frame_pacing::LIVELY);
+    frame_pacing::next_frame(ui.ctx(), frame_pacing::CALM);
 }

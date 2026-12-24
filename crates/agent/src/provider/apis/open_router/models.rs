@@ -1,9 +1,10 @@
-use common::{Effort, Thinking};
+use common::{Effort, Sight, Thinking};
 use serde::{Deserialize, Deserializer};
 
 use crate::provider::{Failure, RemoteModel};
 
 const ANSWERS_LATER: &str = ":batch";
+const FOR_PICTURES: [&str; 2] = ["image", "banana"];
 
 #[derive(Deserialize)]
 struct List {
@@ -78,9 +79,13 @@ impl Entry {
     }
 }
 
-pub(super) fn read(body: &[u8]) -> Result<Vec<RemoteModel>, Failure> {
-    let list: List = serde_json::from_slice(body).map_err(|_| Failure::not_a_provider())?;
-    let usable = |entry: &Entry| entry.can("tools") && !entry.id.ends_with(ANSWERS_LATER);
+pub(super) fn read(writing: &[u8], drawing: &[u8]) -> Result<Vec<RemoteModel>, Failure> {
+    let list: List = serde_json::from_slice(writing).map_err(|_| Failure::not_a_provider())?;
+    let painters = painters(drawing);
+    let usable = |entry: &Entry| {
+        let draws = painters.iter().any(|painter| painter.id == entry.id);
+        entry.can("tools") && !entry.id.ends_with(ANSWERS_LATER) && !draws
+    };
     let usable = list.data.into_iter().filter(usable);
     let mut models: Vec<RemoteModel> = usable
         .map(|entry| RemoteModel {
@@ -96,16 +101,36 @@ pub(super) fn read(body: &[u8]) -> Result<Vec<RemoteModel>, Failure> {
             name: entry.name.filter(|name| !name.trim().is_empty()),
             context_window: entry.context_length,
             id: entry.id,
+            draws: false,
         })
         .collect();
     models.sort_by_cached_key(|model| model.name.as_ref().unwrap_or(&model.id).to_lowercase());
+    models.extend(painters);
     Ok(models)
+}
+
+fn painters(body: &[u8]) -> Vec<RemoteModel> {
+    let list: Option<List> = serde_json::from_slice(body).ok();
+    let entries = list.into_iter().flat_map(|list| list.data);
+    let usable = entries.filter(|entry| {
+        let named = |part: &&str| entry.id.contains(part);
+        FOR_PICTURES.iter().any(named) && !entry.id.ends_with(ANSWERS_LATER)
+    });
+    let models = usable.map(|entry| RemoteModel {
+        name: entry.name.filter(|name| !name.trim().is_empty()),
+        id: entry.id,
+        context_window: None,
+        longest_answer: None,
+        thinking: Thinking::Never,
+        efforts: Vec::new(),
+        sight: Sight::Yes,
+        draws: true,
+    });
+    models.collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use common::Sight;
-
     use super::*;
 
     #[test]
@@ -124,15 +149,23 @@ mod tests {
             {"id":"some/plain","supported_parameters":["tools"]},
             {"id":"some/thinker","supported_parameters":["tools"],"reasoning":{"mandatory":true}}
         ]}"#;
-        let models = read(body).unwrap();
+        let drawing = br#"{"data":[
+            {"id":"some/image-2","name":"Some: Image 2"},
+            {"id":"some/image-2:batch"},
+            {"id":"some/thinker"}
+        ]}"#;
+        let models = read(body, drawing).unwrap();
         let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
         let expected = [
             "anthropic/claude-opus-5.6",
             "qwen/qwen3.8-27b",
             "some/plain",
             "some/thinker",
+            "some/image-2",
         ];
         assert_eq!(ids, expected);
+        assert!(models[4].draws && !models[3].draws);
+        assert_eq!(read(body, b"").unwrap().len(), 4);
         assert_eq!(models[0].thinking, Thinking::Always);
         assert_eq!(models[0].efforts, [Effort::Low, Effort::High]);
         assert_eq!(models[1].efforts.len(), 5);

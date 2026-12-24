@@ -1,6 +1,6 @@
-use eframe::egui::{Align2, ScrollArea, Sense, Ui, pos2, vec2};
+use eframe::egui::{Align2, Id, ScrollArea, Ui, pos2, vec2};
 
-use crate::ui::text::syntax;
+use crate::ui::text::{selection, syntax};
 use crate::ui::theme::{self, color};
 use crate::views::side_panels::preview::ROW;
 
@@ -24,25 +24,26 @@ where
     ScrollArea::both()
         .id_salt(("preview-file", path))
         .auto_shrink([false, false])
-        .show_rows(ui, ROW, count, |ui, range| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let width = ui.available_width().max(whole);
-            for i in range {
-                let (rect, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
-                let p = ui.painter();
-                let middle = rect.center().y;
-                p.text(
-                    pos2(rect.left() + gutter - 10.0, middle),
-                    Align2::RIGHT_CENTER,
-                    i + 1,
-                    theme::mono(SIZE),
-                    color::disabled(),
-                );
-                let spans = spans.get(i).map_or(&[][..], |spans| spans);
-                let line = syntax::line_job(lines_in_order[i], spans, SIZE, 1.0);
-                let line = p.layout_job(line);
-                let at = pos2(rect.left() + gutter + 8.0, middle - line.size().y / 2.0);
-                p.galley(at, line, color::code_text());
-            }
+        .show(ui, |ui| {
+            let zone = Id::unique(("file", path));
+            selection::zone(ui, zone, |ui| {
+                let size = vec2(ui.available_width().max(whole), ROW);
+                selection::rows(ui, count, size, |ui, i, rect| {
+                    let middle = rect.center().y;
+                    ui.painter().text(
+                        pos2(rect.left() + gutter - 10.0, middle),
+                        Align2::RIGHT_CENTER,
+                        i + 1,
+                        theme::mono(SIZE),
+                        color::disabled(),
+                    );
+                    let spans = spans.get(i).map_or(&[][..], |spans| spans);
+                    let line = syntax::line_job(lines_in_order[i], spans, SIZE, 1.0);
+                    let line = ui.painter().layout_job(line);
+                    let area = rect.with_min_x(rect.left() + gutter + 8.0);
+                    let at = pos2(area.left(), middle - line.size().y / 2.0);
+                    selection::words(ui, zone.with(i), area, at, line, color::code_text());
+                });
+            });
         });
 }

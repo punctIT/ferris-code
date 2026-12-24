@@ -4,7 +4,7 @@ use common::{LimitOf, Sight};
 use tokio::time::sleep;
 
 use crate::context::Window;
-use crate::provider::{Answer, Failure, Heard, Provider, ToolSpec};
+use crate::provider::{Answer, Drawing, Endpoint, Failure, Heard, Provider, ToolSpec, Wish};
 use crate::turn::{Host, Progress, Task};
 
 const PAUSES: [u32; 5] = [1, 2, 4, 8, 15];
@@ -117,19 +117,34 @@ impl Patience {
                 self.cant_see = true;
                 continue;
             }
-            let wait = self.wait(&failure, &mut troubles, window);
+            let wait = self.wait(&failure, &mut troubles, Some(window));
             if spoke && (wait.is_some() || failure == Failure::Declined) {
                 host.report(Progress::StartedOver);
             }
             let Some(wait) = wait else {
                 return Err(failure);
             };
-            match failure {
-                Failure::Unreachable => host.report(Progress::Offline),
-                Failure::LimitReached { .. } => host.report(Progress::LimitReached(wait)),
-                _ => {}
-            }
-            sleep(wait).await;
+            rest(&failure, wait, host).await;
+        }
+    }
+
+    pub async fn draw(
+        &self,
+        provider: &Provider,
+        endpoint: &Endpoint,
+        wish: Wish<'_>,
+        host: &impl Host,
+    ) -> Result<Drawing, Failure> {
+        let mut troubles = Troubles::default();
+        loop {
+            let failure = match provider.draw(endpoint, wish).await {
+                Ok(drawing) => return Ok(drawing),
+                Err(failure) => failure,
+            };
+            let Some(wait) = self.wait(&failure, &mut troubles, None) else {
+                return Err(failure);
+            };
+            rest(&failure, wait, host).await;
         }
     }
 
@@ -137,7 +152,7 @@ impl Patience {
         &self,
         failure: &Failure,
         troubles: &mut Troubles,
-        window: &mut Window,
+        window: Option<&mut Window>,
     ) -> Option<Duration> {
         let pause = |tries: usize| self.pace.pause(tries);
         let (wait, again) = match failure {
@@ -158,7 +173,8 @@ impl Patience {
                 (Duration::ZERO, again)
             }
             Failure::TooLarge => {
-                let again = window.shrink() && another(&mut troubles.shrinks, MOST_SHRINKS);
+                let shrunk = window.is_some_and(Window::shrink);
+                let again = shrunk && another(&mut troubles.shrinks, MOST_SHRINKS);
                 (Duration::ZERO, again)
             }
             Failure::LimitReached { wait } => {
@@ -173,4 +189,13 @@ impl Patience {
         };
         again.then_some(wait)
     }
+}
+
+async fn rest(failure: &Failure, wait: Duration, host: &impl Host) {
+    match failure {
+        Failure::Unreachable => host.report(Progress::Offline),
+        Failure::LimitReached { .. } => host.report(Progress::LimitReached(wait)),
+        _ => {}
+    }
+    sleep(wait).await;
 }

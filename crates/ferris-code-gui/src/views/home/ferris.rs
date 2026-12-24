@@ -150,11 +150,11 @@ pub(super) fn toy(ui: &mut Ui, home: Rect, obstacles: &[Rect], resting: MascotSt
         mascot::draw(&painter, rect, cue, id, reduce);
     }
     if toy.trip != Trip::Home {
-        ctx.request_repaint();
-    } else if resting == MascotState::Sleeping && poke.is_none() && !reduce {
-        frame_pacing::next_frame(&ctx, frame_pacing::CALM);
-    } else if !reduce || poke.is_some() {
         frame_pacing::next_frame(&ctx, frame_pacing::LIVELY);
+    } else if resting == MascotState::Sleeping && poke.is_none() && !reduce {
+        frame_pacing::next_frame(&ctx, frame_pacing::QUIET);
+    } else if !reduce || poke.is_some() {
+        frame_pacing::next_frame(&ctx, frame_pacing::CALM);
     }
     ctx.data_mut(|d| d.insert_temp(id, toy));
 }

@@ -1,3 +1,4 @@
+mod drawing;
 mod listening;
 mod pictures;
 mod providers;

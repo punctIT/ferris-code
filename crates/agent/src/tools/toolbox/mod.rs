@@ -140,12 +140,10 @@ impl Toolbox {
             specs.push(search_web::spec());
         }
         if talks {
-            specs.extend([
-                show_page::spec(),
-                see_page::spec(),
-                update_tasks::spec(),
-                ask_user::spec(),
-            ]);
+            specs.extend([show_page::spec(), see_page::spec(), update_tasks::spec()]);
+            if !self.kit.permissions.never_asks() {
+                specs.push(ask_user::spec());
+            }
         }
         let is_tight = self.budget.is_tight();
         if talks && !only_plans && (!is_tight || self.kit.panel.is_known()) {

@@ -1,4 +1,5 @@
 mod apis;
+mod drawing;
 mod failure;
 mod message;
 mod transport;
@@ -15,7 +16,9 @@ use crate::pictures::Album;
 use crate::provider::apis::{
     chat_completions, claude, deepseek, gemini, groq, mistral, open_router, responses,
 };
+pub use drawing::{Drawing, Wish};
 pub use failure::Failure;
+pub(crate) use message::without_calls;
 pub use message::{Call, ChatMessage, Original};
 pub(crate) use transport::endpoint::is_safe;
 pub use transport::endpoint::{Api, Endpoint, Key};
@@ -32,6 +35,7 @@ pub struct RemoteModel {
     pub thinking: Thinking,
     pub efforts: Vec<Effort>,
     pub sight: Sight,
+    pub draws: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +185,16 @@ impl Provider {
             Api::Mistral => mistral::ask(&self.http, endpoint, question, hear).await,
             Api::DeepSeek => deepseek::ask(&self.http, endpoint, question, hear).await,
             Api::OpenRouter => open_router::ask(&self.http, endpoint, question, hear).await,
+        }
+    }
+
+    pub async fn draw(&self, endpoint: &Endpoint, wish: Wish<'_>) -> Result<Drawing, Failure> {
+        endpoint.check()?;
+        match endpoint.api {
+            Api::Responses => responses::draw(&self.http, endpoint, wish).await,
+            Api::Gemini => gemini::draw(&self.http, endpoint, wish).await,
+            Api::OpenRouter => open_router::draw(&self.http, endpoint, wish).await,
+            _ => Err(Failure::Refused("This provider makes no pictures.".into())),
         }
     }
 }

@@ -171,6 +171,13 @@ impl Store {
         self.providers.iter().find(|p| p.kind == kind)
     }
 
+    pub fn usage_of(&self, kind: ProviderKind) -> Option<&ProviderUsage> {
+        self.usage
+            .iter()
+            .flatten()
+            .find(|used| used.provider == kind)
+    }
+
     pub fn model(&self, id: &str) -> Option<&ModelInfo> {
         self.models.iter().find(|m| m.id == id)
     }

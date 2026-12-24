@@ -15,6 +15,7 @@ fn model(id: &str) -> RemoteModel {
         longest_answer: None,
         thinking: Thinking::Never,
         efforts: Vec::new(),
+        draws: false,
         sight: Sight::Unknown,
     }
 }

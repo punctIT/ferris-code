@@ -196,6 +196,27 @@ fn accepting_edits_answers_the_one_that_waits() {
 }
 
 #[test]
+fn turning_full_auto_on_answers_what_was_waiting() {
+    let work = Work::new(
+        "hub-full-auto",
+        vec![
+            run(json!({ "command": "echo ready" })),
+            write("b.txt", "b"),
+            Reply::answer(&["Done"]),
+        ],
+    );
+    work.say(PermissionMode::AskBeforeEdits);
+    work.app.wait_for_ask();
+    work.app.ask(ClientRequest::Choose {
+        session: work.session,
+        choice: how(PermissionMode::FullAuto).choice,
+    });
+    work.app.wait_until(Activity::Done);
+    assert_eq!(work.text("b.txt").as_deref(), Some("b"));
+    work.app.quit();
+}
+
+#[test]
 fn a_command_in_the_background_is_followed_and_stopped() {
     let work = Work::new(
         "hub-background",

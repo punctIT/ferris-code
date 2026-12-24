@@ -1,3 +1,5 @@
+mod abilities;
+mod full_auto;
 mod not_yet;
 mod picture;
 mod session;
@@ -41,11 +43,14 @@ pub fn openness(ctx: &egui::Context, cx: &ViewContext<'_>) -> f32 {
 pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
     let t = openness(ctx, cx);
     let scenic = cx.state.view == View::NewSession;
+    let mode = cx.choice().mode;
     let Some(dialog) = &mut cx.state.dialog else {
         return;
     };
     if let Dialog::Picture(shown) = dialog {
-        if picture::show(ctx, shown, scenic, t) {
+        let shown = picture::show(ctx, shown, scenic, t);
+        cx.actions.extend(shown.wish);
+        if shown.is_over {
             cx.state.dialog = None;
         }
         return;
@@ -62,7 +67,8 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
             ui.set_width(WIDTH.min(ctx.content_rect().width() - 96.0));
             ui.spacing_mut().item_spacing.y = 0.0;
             match dialog {
-                Dialog::Trust(workspace) => trust::ask(ui, workspace),
+                Dialog::Trust(workspace) => trust::ask(ui, workspace, mode),
+                Dialog::FullAuto { .. } => full_auto::ask(ui),
                 Dialog::Rename { title, focus, .. } => rename::ask(ui, title, focus),
                 Dialog::Delete { title, .. } => delete::ask(ui, title),
                 Dialog::DeleteGroup {
@@ -95,6 +101,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
     {
         cx.act(match dialog {
             Dialog::Trust(workspace) => Action::TrustFolder(workspace),
+            Dialog::FullAuto { as_usual } => Action::AllowFullAuto { as_usual },
             Dialog::Rename { session, title, .. } => Action::Rename { session, title },
             Dialog::Delete { session, .. } => Action::Delete(vec![session]),
             Dialog::DeleteGroup { sessions, .. } => Action::Delete(sessions),

@@ -44,7 +44,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     ui.add_space(8.0);
     words(
         ui,
-        "The line with tools keeps an agent to those tools; without it, the agent can also change files and run commands, and you are asked as usual. A line such as model: opus gives it a model of its own. Agents you already have in .claude/agents work too.",
+        "The line with tools keeps an agent to those tools; without it, the agent can also change files and run commands, and you are asked as usual. A line such as model: opus gives it a model of its own. Agents you already have in .claude/agents work too. A file without the part at the top is an agent too: its first sentence says what it is for.",
     );
 }
 

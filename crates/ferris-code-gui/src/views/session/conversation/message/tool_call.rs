@@ -9,6 +9,7 @@ use common::{FileView, ToolCall, ToolKind, ToolOutput, ToolStatus};
 
 use crate::state::{Action, PlanId, ToolKey};
 use crate::ui::icons::{self, Icon};
+use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
@@ -63,6 +64,12 @@ pub(super) fn tool_call(ui: &mut Ui, cx: &mut ViewContext<'_>, key: ToolKey, cal
         ));
         put(p, after, rect, target);
     });
+    let named = match call.kind {
+        ToolKind::Command | ToolKind::Check => "Copy command",
+        kind if names_a_file(kind) => "Copy path",
+        _ => "Copy text",
+    };
+    selection::offer(ui, row.rect, named, || call.target.clone());
     let opens = name.filter(|_| names_a_file(call.kind));
     if opens.is_some_and(|name| file_name(ui, row.id, name, &call.target)) {
         cx.act(Action::ShowFile(call.target.clone()));
@@ -72,8 +79,14 @@ pub(super) fn tool_call(ui: &mut Ui, cx: &mut ViewContext<'_>, key: ToolKey, cal
     if open {
         match &call.output {
             ToolOutput::Diff(diff) => diff_box(ui, diff, &FileView::lang_of(&call.target)),
-            ToolOutput::Terminal(lines) => terminal_box(ui, Id::unique(("terminal", key)), lines),
-            ToolOutput::Text(lines) => text_box(ui, lines),
+            ToolOutput::Terminal(lines) => {
+                let area = terminal_box(ui, Id::unique(("terminal", key)), lines);
+                selection::offer(ui, area, "Copy output", || lines.join("\n"));
+            }
+            ToolOutput::Text(lines) => {
+                let area = text_box(ui, lines);
+                selection::offer(ui, area, "Copy output", || lines.join("\n"));
+            }
             ToolOutput::Markdown(text) => {
                 ui.push_id(key, |ui| markdown_box(ui, cx, text));
             }
@@ -84,7 +97,13 @@ pub(super) fn tool_call(ui: &mut Ui, cx: &mut ViewContext<'_>, key: ToolKey, cal
                     ..Margin::ZERO
                 };
                 Frame::new().outer_margin(margin).show(ui, |ui| {
-                    ui.push_id(key, |ui| pictures::show(ui, cx, &[picture], Align::Min));
+                    ui.push_id(key, |ui| {
+                        if call.kind == ToolKind::Draw {
+                            pictures::show_made(ui, cx, picture);
+                        } else {
+                            pictures::show(ui, cx, &[picture], Align::Min);
+                        }
+                    });
                 });
             }
             ToolOutput::None => {}

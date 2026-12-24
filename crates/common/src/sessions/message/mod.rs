@@ -107,6 +107,7 @@ pub enum ToolKind {
     Show,
     See,
     Use,
+    Draw,
 }
 
 impl ToolKind {
@@ -130,6 +131,7 @@ impl ToolKind {
             Self::Show => "Show",
             Self::See => "Look",
             Self::Use => "Use",
+            Self::Draw => "Draw",
         }
     }
 }

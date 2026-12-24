@@ -6,14 +6,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use common::{PICTURE_ENDINGS, data};
 use eframe::egui::{ColorImage, Context, ViewportId};
-use image::{ExtendedColorType, save_buffer};
+use image::{ExtendedColorType, ImageReader, ImageResult, save_buffer};
 use rfd::FileDialog;
 
 use crate::state::Pick;
 
-pub struct Answer {
-    pub pick: Option<Pick>,
-    pub paths: Vec<PathBuf>,
+pub enum Answer {
+    Picked(Pick, Vec<PathBuf>),
+    Saved,
+    Pasted(PathBuf),
+    Copied(ColorImage),
+    Failed(&'static str),
 }
 
 pub struct FilePicker {
@@ -45,21 +48,48 @@ impl FilePicker {
         }
         let (reply, ctx) = (self.reply.clone(), ctx.clone());
         let ask = move || {
-            let paths = ask(dialog, pick);
-            let pick = Some(pick);
-            let _ = reply.send(Answer { pick, paths });
+            let _ = reply.send(Answer::Picked(pick, ask(dialog, pick)));
             ctx.request_repaint_of(ViewportId::ROOT);
         };
-        if cfg!(target_os = "macos") {
-            ask();
-        } else {
-            std::thread::spawn(ask);
+        show(ask);
+    }
+
+    pub fn save(&mut self, ctx: &Context, frame: &eframe::Frame, from: PathBuf, name: &str) {
+        if self.open {
+            return;
         }
+        self.open = true;
+        let ending = from.extension().unwrap_or_default().to_string_lossy();
+        let dialog = FileDialog::new()
+            .set_title("Save the picture")
+            .set_parent(frame)
+            .add_filter("Picture", &[&*ending])
+            .set_file_name(file_name(name, &ending));
+        let (reply, ctx) = (self.reply.clone(), ctx.clone());
+        show(move || {
+            let saved = dialog.save_file().map(|to| fs::copy(&from, to));
+            let _ = reply.send(match saved {
+                Some(Err(_)) => Answer::Failed("The picture can't be saved there."),
+                Some(Ok(_)) | None => Answer::Saved,
+            });
+            ctx.request_repaint_of(ViewportId::ROOT);
+        });
+    }
+
+    pub fn copy(&self, ctx: &Context, from: PathBuf) {
+        let (reply, ctx) = (self.reply.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = reply.send(match read(&from) {
+                Ok(picture) => Answer::Copied(picture),
+                Err(_) => Answer::Failed("The picture can't be opened."),
+            });
+            ctx.request_repaint_of(ViewportId::ROOT);
+        });
     }
 
     pub fn answer(&mut self) -> Option<Answer> {
         let answer = self.answers.try_recv().ok()?;
-        self.open &= answer.pick.is_none();
+        self.open &= matches!(answer, Answer::Pasted(_) | Answer::Copied(_));
         Some(answer)
     }
 
@@ -69,14 +99,42 @@ impl FilePicker {
         };
         let (reply, ctx) = (self.reply.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let paths = save(&folder, &image).into_iter().collect();
-            let _ = reply.send(Answer { pick: None, paths });
+            let kept = keep(&folder, &image);
+            let _ = reply.send(kept.map_or(
+                Answer::Failed("The picture can't be added."),
+                Answer::Pasted,
+            ));
             ctx.request_repaint_of(ViewportId::ROOT);
         });
     }
 }
 
-fn save(folder: &Path, image: &ColorImage) -> Option<PathBuf> {
+fn show(ask: impl FnOnce() + Send + 'static) {
+    if cfg!(target_os = "macos") {
+        ask();
+    } else {
+        std::thread::spawn(ask);
+    }
+}
+
+fn file_name(name: &str, ending: &str) -> String {
+    let words = name.split(|c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c));
+    let words: Vec<&str> = words.map(str::trim).filter(|w| !w.is_empty()).collect();
+    let whole = words.join(" ");
+    let same = whole.strip_suffix(ending).and_then(|w| w.strip_suffix('.'));
+    let name = same.unwrap_or(&whole).trim_end_matches(['.', '…', ' ']);
+    let name = if name.is_empty() { "picture" } else { name };
+    format!("{name}.{ending}")
+}
+
+fn read(path: &Path) -> ImageResult<ColorImage> {
+    let picture = ImageReader::open(path)?.with_guessed_format()?.decode()?;
+    let picture = picture.into_rgba8();
+    let size = [picture.width() as usize, picture.height() as usize];
+    Ok(ColorImage::from_rgba_unmultiplied(size, picture.as_raw()))
+}
+
+fn keep(folder: &Path, image: &ColorImage) -> Option<PathBuf> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
     let path = folder.join(format!("pasted-{}.png", now.as_millis()));
     let size = image.resolution().map(u32::try_from);
@@ -123,10 +181,20 @@ mod tests {
         let name = format!("ferris-code-pasted-{}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         let image = ColorImage::filled([3, 2], Color32::from_rgb(200, 90, 10));
-        let path = save(&folder, &image).unwrap();
-        let read = image::open(&path).unwrap().to_rgb8();
-        assert_eq!(read.dimensions(), (3, 2));
-        assert_eq!(read.get_pixel(2, 1).0, [200, 90, 10]);
+        let path = keep(&folder, &image).unwrap();
+        assert_eq!(read(&path).unwrap(), image);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_picture_gets_a_name_that_a_file_can_have() {
+        for (name, file) in [
+            ("A crab: \"hello/bye\"", "A crab hello bye.png"),
+            ("shot.png", "shot.png"),
+            ("A very long wish…", "A very long wish.png"),
+            ("??", "picture.png"),
+        ] {
+            assert_eq!(file_name(name, "png"), file);
+        }
     }
 }

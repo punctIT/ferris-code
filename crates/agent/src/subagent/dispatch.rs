@@ -153,6 +153,7 @@ impl<H: Host> Dispatch<'_, H> {
             ],
             model,
             tools: Some(self.tools.for_helper(allowed.clone(), budget)),
+            painter: None,
             album: self.task.album.clone(),
         };
         work(self.provider, &task, self.pace, helper).await

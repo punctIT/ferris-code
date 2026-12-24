@@ -27,7 +27,7 @@ impl FerrisCodeApp {
         } else if self.is_covered(ctx) {
             frame_pacing::RARE
         } else {
-            frame_pacing::CALM
+            frame_pacing::QUIET
         };
         frame_pacing::at_most(ctx, ceiling);
     }

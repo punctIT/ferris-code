@@ -5,7 +5,7 @@ use eframe::egui::{
     StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
-use common::{Activity, Block};
+use common::{Activity, Block, ToolKind, ToolStatus};
 
 use crate::mascot::{Mascot, MascotState};
 use crate::state::Action;
@@ -130,11 +130,27 @@ fn doing(cx: &ViewContext<'_>, open: &OpenSession) -> String {
     match open.seconds_to_wait(cx.time) {
         Some(0) => "Continuing…".into(),
         Some(secs) => format!("Limit reached, continuing in {}", elapsed(secs.into())),
+        None if draws(cx, open) => "Drawing…".into(),
         None if cx.state.reduce_motion => THINKING.into(),
         None => {
             let secs = open.busy_since.map_or(0.0, |since| cx.time - since);
             let answer = open.messages.last().map_or(0, |message| message.id.0);
             busy_words(secs, answer).into()
+        }
+    }
+}
+
+fn draws(cx: &ViewContext<'_>, open: &OpenSession) -> bool {
+    let last = open.messages.last();
+    let answer = last.filter(|message| message.role == common::Role::Assistant);
+    match answer.and_then(|message| message.blocks.last()) {
+        Some(Block::Tool(call)) => {
+            call.kind == ToolKind::Draw && call.status == ToolStatus::Running
+        }
+        Some(_) => false,
+        None => {
+            let model = cx.store.model(&cx.choice().model);
+            model.is_some_and(|model| model.draws)
         }
     }
 }

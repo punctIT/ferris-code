@@ -30,7 +30,7 @@ const FERRIS_ROOM: f32 = 95.0;
 pub fn arrived(ui: &Ui, cx: &ViewContext<'_>) -> f32 {
     let ready = cx.store.ready();
     if !ready {
-        frame_pacing::next_frame(ui.ctx(), frame_pacing::LIVELY);
+        frame_pacing::next_frame(ui.ctx(), frame_pacing::CALM);
     }
     let still = cx.state.reduce_motion;
     motion::arrival(ui.ctx(), Id::unique("anim-arrival"), ready, still)
@@ -187,7 +187,7 @@ pub fn notice(ctx: &egui::Context, cx: &ViewContext<'_>) {
     }
     let lost = cx.store.link == Link::Lost;
     if lost {
-        frame_pacing::next_frame(ctx, frame_pacing::LIVELY);
+        frame_pacing::next_frame(ctx, frame_pacing::CALM);
     } else {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }

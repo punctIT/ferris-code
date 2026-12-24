@@ -1,4 +1,5 @@
 mod connect;
+mod draw;
 mod guard;
 mod listen;
 mod patience;
@@ -12,13 +13,15 @@ mod tests;
 use std::future::Future;
 use std::time::Duration;
 
-use common::{AskAbout, AskReply, Limit, PageSeen, PageWish, ToolCall};
+use common::{AskAbout, AskReply, Limit, PageSeen, PageWish, Picture, ToolCall};
 
 use crate::context::Window;
 use crate::provider::{Call, ChatMessage, Failure, Provider, Usage};
 use crate::subagent::{Dispatch, Errand, Helper};
-use crate::tools::{SPAWN_AGENT, Toolbox};
+use crate::tools::{MAKE_PICTURE, SPAWN_AGENT};
 use crate::turn::connect::connect;
+use crate::turn::draw::Easel;
+pub use crate::turn::draw::{Painter, draw};
 use crate::turn::guard::Guard;
 pub use crate::turn::listen::Words;
 use crate::turn::listen::listen;
@@ -44,6 +47,7 @@ pub enum Progress {
     Said(ChatMessage),
     Completed(ChatMessage),
     Tasks(Vec<common::Task>),
+    Picture(Picture),
     ToolStarted(ToolCall),
     ToolChanged(ToolCall),
 }
@@ -81,13 +85,18 @@ pub async fn run<H: Host>(
     host: &H,
 ) -> Result<Outcome, Failure> {
     let tools = task.tools.as_ref();
-    let mut history = task.history.clone();
+    let mut history = task.talk();
     if let Some(tools) = tools {
         connect(tools, &mut history, host).await;
     }
-    let specs_now = || tools.map(Toolbox::specs).unwrap_or_default();
-    let mut specs = specs_now();
+    let mut specs = task.specs();
     let budget = task.model.budget;
+    let easel = task.painter.as_ref().map(|painter| Easel {
+        provider,
+        painter,
+        album: &task.album,
+        host,
+    });
     let mut window = Window::new(history, budget, &specs);
     let mut patience = Patience::new(pace, task.model.tokens_per_minute);
     let mut guard = Guard::default();
@@ -102,7 +111,7 @@ pub async fn run<H: Host>(
             steps = 1;
             guard = Guard::default();
         }
-        let now = specs_now();
+        let now = task.specs();
         if now != specs {
             window.set_tools(&now);
             specs = now;
@@ -165,7 +174,15 @@ pub async fn run<H: Host>(
                     };
                     dispatch.send(group, patience.agents_at_once()).await
                 }
-                None => vec![step::take(&group[0], tools, budget, host).await],
+                None => vec![
+                    match easel.as_ref().filter(|_| group[0].name == MAKE_PICTURE) {
+                        Some(easel) => {
+                            let talk = window.messages();
+                            easel.take(&group[0], talk, &mut patience).await
+                        }
+                        None => step::take(&group[0], tools, budget, host).await,
+                    },
+                ],
             };
             for (call, done) in group.iter().zip(results) {
                 understood |= done.understood;
@@ -194,8 +211,8 @@ pub async fn compact<H: Host>(
     pace: Pace,
     host: &H,
 ) -> Result<Outcome, Failure> {
-    let specs = task.tools.as_ref().map(Toolbox::specs).unwrap_or_default();
-    let mut window = Window::new(task.history.clone(), task.model.budget, &specs);
+    let specs = task.specs();
+    let mut window = Window::new(task.talk(), task.model.budget, &specs);
     let mut patience = Patience::new(pace, task.model.tokens_per_minute);
     let all = window.all();
     let done = summarize(provider, task, &mut patience, &mut window, all, host).await?;

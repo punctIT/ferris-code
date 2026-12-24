@@ -74,10 +74,27 @@ A new model that the app doesn't know yet may have no levels until the app learn
 
 You pay for the thoughts of a model whether you see them or not, so the menu costs nothing more.
 
+## Who makes pictures
+
+| Provider       | Models that make pictures                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| **OpenAI**     | GPT Image. Your organization may have to be verified first                                 |
+| **Gemini**     | Those with *image* or *banana* in their name                                               |
+| **OpenRouter** | Those in its list of picture models, from several makers                                  |
+
+The others only write. In the list of models they are marked *makes pictures*; [Pictures the model makes](using-the-agent.md#pictures-the-model-makes) says how to
+use them. A picture is paid for like any other request, and usually costs more than an answer in words, so look at the price first.
+
 ## What it costs
 
 **Settings → Usage**, or `/usage`, shows for each provider how many tokens and requests went into this session, today and
-the last 7 days, and how much of your limits is left. The app counts what providers report at the end of an answer, so
+the last 7 days, and how much of your limits is left. The model you use comes first, and *Show more* opens the others. Click the name of a provider to fold its
+card, or the eye to put it under *Show more* at the end of the page; the app remembers both.
+
+The panel on the right has the short form for the model you chose: what is left of its limit, or the tokens of this session when the provider doesn't
+say. Point at it for the rest, click it for the whole page.
+
+The app counts what providers report at the end of an answer, so
 an answer you stop halfway may be missing, and so is anything you use outside ferris-code.
 
 What is left comes from the provider too. Groq reports your requests for the day and your tokens for the minute, but not

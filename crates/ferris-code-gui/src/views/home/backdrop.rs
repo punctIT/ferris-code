@@ -9,7 +9,7 @@ const SHADER: &str = include_str!("beach.wgsl");
 const SKETCH: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const POINTS_PER_PIXEL: f32 = 2.0;
 const LOOP_SECS: f64 = 3600.0;
-const SAME_MOMENT: f32 = 0.8 / frame_pacing::CALM;
+const SAME_MOMENT: f32 = 0.8 / frame_pacing::QUIET;
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
@@ -313,8 +313,8 @@ mod tests {
             hush: 0.0,
         };
         let drawn = scene(5.0, 1.0);
-        assert!(scene(5.0 + 1.0 / 60.0, 1.0).looks_like(&drawn));
-        assert!(!scene(5.0 + 2.0 / 60.0, 1.0).looks_like(&drawn));
+        assert!(scene(5.0 + 1.0 / 30.0, 1.0).looks_like(&drawn));
+        assert!(!scene(5.0 + 2.0 / 30.0, 1.0).looks_like(&drawn));
         assert!(!scene(0.0, 1.0).looks_like(&drawn));
         assert!(!scene(5.0, 0.9).looks_like(&drawn));
         let wider = Scene {

@@ -9,9 +9,11 @@ use base64::engine::general_purpose::STANDARD;
 use common::Picture;
 use sha2::{Digest, Sha256};
 
-use crate::pictures::prepare::prepare;
+use crate::pictures::prepare::{Prepared, prepare, prepare_whole};
 
 const BIGGEST_FILE: u64 = 50 * 1024 * 1024;
+const SMALL: &str = "-small";
+const ENDINGS: [&str; 2] = ["jpg", "png"];
 
 #[derive(Debug, Default)]
 pub struct Album {
@@ -40,20 +42,39 @@ impl Album {
     }
 
     pub fn keep(&self, name: &str, bytes: &[u8]) -> Result<Picture, String> {
-        let refused = |why: &str| format!("{name} can't be shown: {why}.");
+        let ready = prepare(bytes).map_err(|why| refused(name, why))?;
+        self.store(name, &ready, None)
+    }
+
+    pub fn keep_whole(&self, name: &str, bytes: &[u8]) -> Result<Picture, String> {
+        let (whole, small) = prepare_whole(bytes).map_err(|why| refused(name, why))?;
+        self.store(name, &whole, small.as_ref())
+    }
+
+    fn store(
+        &self,
+        name: &str,
+        ready: &Prepared,
+        small: Option<&Prepared>,
+    ) -> Result<Picture, String> {
         let folder = self.folder.as_ref();
-        let folder = folder.ok_or_else(|| refused("there is no place to keep it"))?;
-        let ready = prepare(bytes).map_err(refused)?;
+        let folder = folder.ok_or_else(|| refused(name, "there is no place to keep it"))?;
         let mut mark = String::new();
         for byte in &Sha256::digest(&ready.bytes)[..12] {
             let _ = write!(mark, "{byte:02x}");
         }
         let file = format!("{}/{mark}.{}", self.session, ready.ending);
-        let path = folder.join(&file);
-        if !path.is_file() {
-            fs::create_dir_all(folder.join(&self.session))
-                .and_then(|()| fs::write(&path, &ready.bytes))
-                .map_err(|err| refused(&err.to_string()))?;
+        let small = small.map(|small| {
+            let file = format!("{}/{mark}{SMALL}.{}", self.session, small.ending);
+            (file, &small.bytes)
+        });
+        for (file, bytes) in small.into_iter().chain([(file.clone(), &ready.bytes)]) {
+            let path = folder.join(file);
+            if !path.is_file() {
+                fs::create_dir_all(folder.join(&self.session))
+                    .and_then(|()| fs::write(&path, bytes))
+                    .map_err(|err| refused(name, &err.to_string()))?;
+            }
         }
         Ok(Picture {
             file,
@@ -75,8 +96,15 @@ impl Album {
     }
 
     pub fn open(&self, picture: &Picture) -> Option<Seen> {
-        let path = self.folder.as_ref()?.join(&picture.file);
-        let kind = if picture.file.ends_with(".png") {
+        let folder = self.folder.as_ref()?;
+        let start = picture.file.rsplit_once('.').map_or("", |(start, _)| start);
+        let mut small = ENDINGS
+            .map(|ending| format!("{start}{SMALL}.{ending}"))
+            .into_iter();
+        let small = small.find(|file| folder.join(file).is_file());
+        let file = small.as_ref().unwrap_or(&picture.file);
+        let path = folder.join(file);
+        let kind = if file.ends_with(".png") {
             "image/png"
         } else {
             "image/jpeg"
@@ -84,6 +112,10 @@ impl Album {
         let data = STANDARD.encode(fs::read(path).ok()?);
         Some(Seen { kind, data })
     }
+}
+
+fn refused(name: &str, why: &str) -> String {
+    format!("{name} can't be shown: {why}.")
 }
 
 #[cfg(test)]
@@ -110,6 +142,18 @@ mod tests {
 
         fs::remove_dir_all(folder.path().join("7")).unwrap();
         assert_eq!(album.open(&kept), None);
+    }
+
+    #[test]
+    fn a_model_gets_the_small_one_of_a_big_picture() {
+        let folder = TestFolder::new("album-whole");
+        let album = Album::new(Some(folder.path().to_owned()), 7);
+        let whole = picture(1700, 40);
+        let kept = album.keep_whole("beach", &whole).unwrap();
+        assert_eq!((kept.width, kept.height), (1700, 40));
+        assert_eq!(fs::read(folder.path().join(&kept.file)).unwrap(), whole);
+        let seen = STANDARD.decode(album.open(&kept).unwrap().data).unwrap();
+        assert_eq!(image::load_from_memory(&seen).unwrap().width(), 1568);
     }
 
     #[test]

@@ -63,6 +63,7 @@ pub(in crate::provider) async fn models(
         .into_iter()
         .filter(|model| !matches!(model.lifecycle, ModelInfoLifecycle::Retired))
         .map(|model| RemoteModel {
+            draws: false,
             thinking: thinking(&model),
             efforts: efforts(&model),
             sight: sight(&model),

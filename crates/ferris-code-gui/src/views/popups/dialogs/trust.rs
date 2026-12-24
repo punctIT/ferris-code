@@ -1,25 +1,22 @@
 use eframe::egui::{Margin, Pos2, Rect, Sense, Ui, Vec2, vec2};
 
-use common::Workspace;
+use common::{Concern, PermissionMode, Workspace};
 
 use crate::ui::icons::{self, Icon};
 use crate::ui::surfaces::glass::inset;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, Button};
+use crate::views::popups::dialogs::abilities::ability;
 use crate::views::popups::dialogs::{Choice, answers, heading, meaning};
 
 const FOLDER: f32 = 40.0;
-const ABILITY: f32 = 30.0;
 
-const ABILITIES: [(Icon, &str, &str); 3] = [
-    (Icon::Eye, "Read its files", "by itself"),
-    (Icon::Pencil, "Change its files", "asks you first"),
-    (Icon::Terminal, "Run commands in it", "asks you first"),
-];
+const BY_ITSELF: &str = "by itself";
+const ASKS: &str = "asks you first";
 
 const ADVICE: &str = "Trust it only if you know where its files come from.";
 
-pub(super) fn ask(ui: &mut Ui, workspace: &Workspace) -> Option<Choice> {
+pub(super) fn ask(ui: &mut Ui, workspace: &Workspace, mode: PermissionMode) -> Option<Choice> {
     let tint = color::accent_text();
     heading(ui, Icon::Shield, tint, "Do you trust this folder?");
     ui.add_space(6.0);
@@ -30,9 +27,17 @@ pub(super) fn ask(ui: &mut Ui, workspace: &Workspace) -> Option<Choice> {
         folder(ui, workspace);
     });
     ui.add_space(16.0);
-    for (icon, what, how) in ABILITIES {
-        ability(ui, icon, what, how);
-    }
+    let how = |concern| {
+        if mode.allows(concern) {
+            BY_ITSELF
+        } else {
+            ASKS
+        }
+    };
+    let (edits, commands) = (how(Concern::ChangesFiles), how(Concern::RunsCommand));
+    ability(ui, Icon::Eye, "Read its files", BY_ITSELF);
+    ability(ui, Icon::Pencil, "Change its files", edits);
+    ability(ui, Icon::Terminal, "Run commands in it", commands);
     answers(ui, |ui, size| {
         Button::accent("Trust folder").size(size).show(ui).clicked()
     })
@@ -72,25 +77,6 @@ fn ends_of(path: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
     let last = shorter.clone().next_back().unwrap_or_default();
     let mut fitting = shorter.filter(|text| width(text) <= room);
     fitting.next().unwrap_or(last)
-}
-
-fn ability(ui: &mut Ui, icon: Icon, what: &str, how: &str) {
-    let row = vec2(ui.available_width(), ABILITY);
-    let (rect, _) = ui.allocate_exact_size(row, Sense::hover());
-    let p = ui.painter();
-    let mark = Rect::from_center_size(
-        Pos2::new(rect.left() + 32.0, rect.center().y),
-        Vec2::splat(16.0),
-    );
-    icons::paint(p, mark, icon, color::secondary());
-    let text = |text: &str, tint| p.layout_no_wrap(text.to_owned(), theme::sans(13.5), tint);
-    let what = text(what, color::text());
-    let how = text(how, color::secondary());
-    let top = |height: f32| rect.center().y - height / 2.0;
-    let right = Pos2::new(rect.right() - 12.0 - how.size().x, top(how.size().y));
-    p.galley(right, how, color::secondary());
-    let left = Pos2::new(rect.left() + 64.0, top(what.size().y));
-    p.galley(left, what, color::text());
 }
 
 #[cfg(test)]

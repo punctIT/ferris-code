@@ -1,3 +1,4 @@
+mod answers;
 mod cards;
 mod message;
 mod offscreen;
@@ -6,15 +7,19 @@ mod thinking;
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{CentralPanel, Frame, Id, Margin, Panel, Rect, ScrollArea, Ui, pos2, vec2};
 
-use common::{Block, ChangedBy, Message, MessageId, Role, SessionId, SessionKind, ToolKind};
+use common::{Message, Role, SessionId, SessionKind};
 
 use crate::state::Action;
 use crate::state::store::OpenSession;
 use crate::ui::icons::Icon;
-use crate::ui::motion::frame_pacing::{self, LIVELY};
+use crate::ui::motion::frame_pacing;
+use crate::ui::text::selection;
 use crate::ui::theme::color;
 use crate::ui::widgets::{self, IconButton, Shimmer};
 use crate::views::ViewContext;
+use crate::views::session::conversation::answers::{
+    changed_by, ends_an_answer, has_words, whole_answer,
+};
 use crate::views::session::conversation::cards::changed_files::changed_files;
 use crate::views::session::conversation::offscreen::{Offscreen, mark_of};
 use crate::views::session::conversation::thinking::status_line;
@@ -85,7 +90,7 @@ pub(in crate::views) fn loading(ui: &mut Ui, cx: &ViewContext<'_>) {
     for (i, w) in [0.9, 0.63].into_iter().enumerate() {
         bar(0.0, 388.0 + 27.0 * i as f32, w, 12.0);
     }
-    frame_pacing::next_frame(ui.ctx(), LIVELY);
+    frame_pacing::next_frame(ui.ctx(), frame_pacing::CALM);
 }
 
 pub(in crate::views) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
@@ -102,54 +107,67 @@ pub(in crate::views) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &Ope
         .auto_shrink([false, false])
         .stick_to_bottom(true)
         .show(ui, |ui| {
-            Frame::new()
-                .inner_margin(Margin {
-                    left: side,
-                    right: side,
-                    top: 16,
-                    bottom: 12,
-                })
-                .show(ui, |ui| {
-                    widgets::centered(ui, COLUMN, |ui| {
-                        ui.spacing_mut().item_spacing.y = 18.0;
-                        if of_an_agent && !open.messages.is_empty() {
-                            message::task_label(ui);
-                        }
-                        let offscreen = Offscreen::new(ui);
-                        let count = open.messages.len();
-                        let mut asked = None;
-                        for (i, msg) in open.messages.iter().enumerate() {
-                            if msg.role == Role::User {
-                                asked = Some(msg.id);
+            selection::zone(ui, place, |ui| {
+                Frame::new()
+                    .inner_margin(Margin {
+                        left: side,
+                        right: side,
+                        top: 16,
+                        bottom: 12,
+                    })
+                    .show(ui, |ui| {
+                        widgets::centered(ui, COLUMN, |ui| {
+                            ui.spacing_mut().item_spacing.y = 18.0;
+                            if of_an_agent && !open.messages.is_empty() {
+                                message::task_label(ui);
                             }
-                            let newest = i + 1 == count;
-                            let working = open.is_busy() && newest;
-                            let done = !working && ends_an_answer(&open.messages[i..]);
-                            let changed = asked.filter(|_| done);
-                            let changed = changed.and_then(|asked| changed_by(open, asked));
-                            let others = usize::from(newest) + 2 * usize::from(changed.is_some());
-                            let mark = (!working).then(|| mark_of(msg, others));
-                            offscreen.show(ui, ("message", msg.id.0), mark, |ui| {
+                            let offscreen = Offscreen::new(ui);
+                            let count = open.messages.len();
+                            let mut asked = None;
+                            for (i, msg) in open.messages.iter().enumerate() {
+                                if msg.role == Role::User {
+                                    asked = Some(msg.id);
+                                }
+                                let newest = i + 1 == count;
+                                let working = open.is_busy() && newest;
+                                let done = !working && ends_an_answer(&open.messages[i..]);
+                                let changed = asked.filter(|_| done);
+                                let changed = changed.and_then(|asked| changed_by(open, asked));
+                                let others =
+                                    usize::from(newest) + 2 * usize::from(changed.is_some());
+                                let mark = (!working).then(|| mark_of(msg, others));
+                                let shown = offscreen.show(ui, ("message", msg.id.0), mark, |ui| {
+                                    match msg.role {
+                                        Role::User => message::user_message(ui, cx, msg),
+                                        Role::Assistant => {
+                                            message::assistant_message(ui, cx, open, msg)
+                                        }
+                                    }
+                                    if let Some(changed) = changed {
+                                        changed_files(ui, cx, changed, open.is_busy());
+                                    }
+                                });
                                 match msg.role {
-                                    Role::User => message::user_message(ui, cx, msg),
+                                    Role::User => {
+                                        selection::offer(ui, shown, "Copy message", || {
+                                            msg.plain_text()
+                                        })
+                                    }
                                     Role::Assistant => {
-                                        message::assistant_message(ui, cx, open, msg)
+                                        selection::offer(ui, shown, "Copy answer", || {
+                                            whole_answer(&open.messages, i)
+                                        });
                                     }
                                 }
-                                if let Some(changed) = changed {
-                                    changed_files(ui, cx, changed, open.is_busy());
-                                }
-                            });
-                        }
-                        if open.is_busy() {
-                            status_line(ui, cx, open);
-                        } else if open.summary.kind == SessionKind::Chat
-                            && open.messages.last().is_some_and(answered)
-                        {
-                            answer_actions(ui, cx, open);
-                        }
+                            }
+                            if open.is_busy() {
+                                status_line(ui, cx, open);
+                            } else if open.messages.last().is_some_and(has_words) {
+                                answer_actions(ui, cx, open);
+                            }
+                        });
                     });
-                });
+            })
         });
     keep_the_end_in_view(ui, open, place, &shown);
 }
@@ -174,32 +192,6 @@ fn asked_something_new(ui: &Ui, open: &OpenSession) -> bool {
     before != newest
 }
 
-fn ends_an_answer(messages: &[Message]) -> bool {
-    let answers = |msg: &Message| {
-        let summary =
-            |block: &Block| matches!(block, Block::Tool(call) if call.kind == ToolKind::Summary);
-        msg.role == Role::Assistant && (msg.blocks.is_empty() || !msg.blocks.iter().all(summary))
-    };
-    let mut same_question = messages
-        .iter()
-        .skip(1)
-        .take_while(|msg| msg.role == Role::Assistant);
-    messages.first().is_some_and(answers) && !same_question.any(answers)
-}
-
-fn changed_by(open: &OpenSession, question: MessageId) -> Option<ChangedBy> {
-    let mut changed = open.details.changed_by.iter();
-    changed.find(|by| by.message == question).copied()
-}
-
-fn answered(message: &Message) -> bool {
-    let words = matches!(
-        message.blocks.last(),
-        Some(Block::Text(_) | Block::Code { .. })
-    );
-    message.role == Role::Assistant && words
-}
-
 fn answer_actions(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     ui.add_space(-12.0);
     ui.horizontal(|ui| {
@@ -207,10 +199,12 @@ fn answer_actions(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
         let copy = IconButton::new(Icon::Copy, "Copy answer")
             .size(32.0, 15.0)
             .color(color::muted());
-        if ui.add(copy).clicked()
-            && let Some(last) = open.messages.last()
-        {
-            cx.act(Action::Copy(last.plain_text()));
+        if ui.add(copy).clicked() {
+            let last = open.messages.len().saturating_sub(1);
+            cx.act(Action::Copy(whole_answer(&open.messages, last)));
+        }
+        if open.summary.kind != SessionKind::Chat {
+            return;
         }
         let retry = IconButton::new(Icon::Retry, "Retry")
             .size(32.0, 15.0)
@@ -219,43 +213,4 @@ fn answer_actions(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
             cx.act(Action::Retry);
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use common::{ToolCall, ToolStatus};
-
-    use super::*;
-
-    fn message(id: u64, role: Role, block: Block) -> Message {
-        Message {
-            id: MessageId(id),
-            role,
-            blocks: vec![block],
-        }
-    }
-
-    #[test]
-    fn a_summary_is_not_the_end_of_an_answer() {
-        let text = |id, role| message(id, role, Block::Text("Hi".into()));
-        let summary = Block::Tool(ToolCall {
-            kind: ToolKind::Summary,
-            target: "what was said before".into(),
-            status: ToolStatus::Passed,
-            note: None,
-            output: common::ToolOutput::None,
-        });
-        let talk = [
-            text(1, Role::User),
-            text(2, Role::Assistant),
-            message(3, Role::Assistant, summary),
-            text(4, Role::User),
-            text(5, Role::Assistant),
-            text(6, Role::Assistant),
-        ];
-        let ends: Vec<bool> = (0..talk.len())
-            .map(|i| ends_an_answer(&talk[i..]))
-            .collect();
-        assert_eq!(ends, [false, true, false, false, false, true]);
-    }
 }

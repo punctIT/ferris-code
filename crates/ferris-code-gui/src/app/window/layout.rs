@@ -14,7 +14,7 @@ use crate::ui::surfaces::glass;
 use crate::ui::theme::{self, color};
 use crate::views::frame::titlebar::{self, Widths};
 use crate::views::frame::{connection, sidebar};
-use crate::views::popups::{dialogs, notices, search};
+use crate::views::popups::{copy_menu, dialogs, notices, search};
 use crate::views::session::conversation;
 use crate::views::side_panels::{details, preview};
 use crate::views::{ViewContext, home, settings, workspaces};
@@ -24,8 +24,6 @@ const CONTENT_PACE: f32 = 3.0;
 
 impl FerrisCodeApp {
     pub(in crate::app) fn main_window(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.painter().rect_filled(ctx.content_rect(), 0, color::bg());
-
         let mut actions = Vec::new();
         self.shortcuts(ctx, &mut actions);
         let time = ctx.input(|i| i.time);
@@ -76,6 +74,8 @@ impl FerrisCodeApp {
                 hush,
             };
             home::scenery(ui, &cx, stage, look);
+        } else {
+            ui.painter().rect_filled(ctx.content_rect(), 0, color::bg());
         }
         let whole = ctx.content_rect();
         let sidebar_card =
@@ -186,6 +186,7 @@ impl FerrisCodeApp {
             cx.state.preview.open = pull.open;
         }
 
+        copy_menu::show(ctx, &mut cx);
         settings::show(ctx, &mut cx);
         search::show(ctx, &mut cx);
         dialogs::show(ctx, &mut cx);

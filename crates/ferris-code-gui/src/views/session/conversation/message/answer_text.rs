@@ -2,16 +2,15 @@ use std::ops::Range;
 
 use crate::ui::text::markdown::Alignment;
 use eframe::egui::text::{LayoutJob, TextFormat};
-use eframe::egui::text_selection::LabelSelectionState;
 use eframe::egui::{
     self, Align, CornerRadius, CursorIcon, Frame, Label, Layout, Margin, Rect, ScrollArea, Sense,
-    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, pos2, vec2,
+    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetText, pos2, vec2,
 };
 
 use crate::state::Action;
 use crate::ui::icons::{self, Icon};
 use crate::ui::text::markdown::{self, Item, Line, Piece, Table, is_address};
-use crate::ui::text::syntax;
+use crate::ui::text::{selection, syntax};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, IconButton};
 use crate::views::ViewContext;
@@ -151,12 +150,11 @@ fn job(line: &Line, look: Look) -> (LayoutJob, Vec<Range<usize>>) {
 fn written(ui: &mut Ui, cx: &mut ViewContext<'_>, line: &Line, look: Look) {
     let (job, places) = job(line, look);
     if line.iter().all(|span| span.look.link.is_none()) {
-        ui.add(Label::new(WidgetText::from(job)).selectable(true));
+        selection::label(ui, Label::new(WidgetText::from(job)));
         return;
     }
-    let label = Label::new(WidgetText::from(job)).selectable(true);
-    let (at, galley, mut resp) = label.layout_in_ui(ui);
-    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, galley.text()));
+    let label = Label::new(WidgetText::from(job));
+    let (at, galley, mut resp) = selection::place(ui, label);
     let pointed = resp.hover_pos().and_then(|pointer| {
         let index = galley.cursor_from_pos(pointer - at).index.0;
         let inside = galley.rect.translate(at.to_vec2()).contains(pointer);
@@ -171,7 +169,7 @@ fn written(ui: &mut Ui, cx: &mut ViewContext<'_>, line: &Line, look: Look) {
             .on_hover_text_at_pointer(&address)
             .on_hover_cursor(CursorIcon::PointingHand);
     }
-    LabelSelectionState::label_text_selection(ui, &resp, at, galley, color::text(), Stroke::NONE);
+    selection::show(ui, &resp, at, galley, color::text());
 }
 
 fn indented(ui: &mut Ui, indent: f32, inside: impl FnOnce(&mut Ui)) -> Rect {
@@ -369,11 +367,8 @@ pub fn code_block(ui: &mut Ui, cx: &mut ViewContext<'_>, lang: &str, code: &str)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let label = if lang.is_empty() { "text" } else { lang };
-                        ui.label(
-                            egui::RichText::new(label)
-                                .font(theme::mono(12.0))
-                                .color(color::muted()),
-                        );
+                        let label = egui::RichText::new(label).font(theme::mono(12.0));
+                        ui.add(Label::new(label.color(color::muted())).selectable(false));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if ui
                                 .add(IconButton::new(Icon::Copy, "Copy code").size(30.0, 15.0))
@@ -393,7 +388,7 @@ pub fn code_block(ui: &mut Ui, cx: &mut ViewContext<'_>, lang: &str, code: &str)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
                             let job = syntax::highlight(code, lang, 13.0, 1.65);
-                            ui.add(Label::new(WidgetText::from(job)).selectable(true).extend());
+                            selection::label(ui, Label::new(WidgetText::from(job)).extend());
                         });
                 });
         });

@@ -47,6 +47,7 @@ pub(super) fn read(body: &[u8], known: Known) -> Result<Vec<RemoteModel>, Failur
         .into_iter()
         .filter(|entry| entry.active && can_chat(&entry.id) && !entry.owned_by.contains("embed"))
         .map(|entry| RemoteModel {
+            draws: false,
             thinking: (known.thinking)(&entry.id),
             efforts: (known.efforts)(&entry.id),
             sight: (known.sight)(&entry.id),

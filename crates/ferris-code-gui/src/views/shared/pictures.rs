@@ -14,6 +14,7 @@ const ROUNDING: u8 = 10;
 const LEAST: f32 = 40.0;
 const ALONE: Vec2 = vec2(340.0, 260.0);
 const AMONG_OTHERS: Vec2 = vec2(220.0, 160.0);
+const MADE: Vec2 = vec2(440.0, 440.0);
 
 pub(in crate::views) fn show(
     ui: &mut Ui,
@@ -21,8 +22,21 @@ pub(in crate::views) fn show(
     shown: &[&Picture],
     side: Align,
 ) {
+    let most = if shown.len() == 1 {
+        ALONE
+    } else {
+        AMONG_OTHERS
+    };
+    show_within(ui, cx, shown, side, most);
+}
+
+pub(in crate::views) fn show_made(ui: &mut Ui, cx: &mut ViewContext<'_>, picture: &Picture) {
+    show_within(ui, cx, &[picture], Align::Min, MADE);
+}
+
+fn show_within(ui: &mut Ui, cx: &mut ViewContext<'_>, shown: &[&Picture], side: Align, most: Vec2) {
     let width = ui.available_width();
-    let places = places(shown, width, side);
+    let places = places(shown, width, side, most);
     let bottom = places.iter().map(|place| place.bottom());
     let height = bottom.fold(0.0, f32::max);
     let (area, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
@@ -47,12 +61,7 @@ pub(in crate::views) fn show(
     }
 }
 
-fn places(shown: &[&Picture], width: f32, side: Align) -> Vec<Rect> {
-    let most = if shown.len() == 1 {
-        ALONE
-    } else {
-        AMONG_OTHERS
-    };
+fn places(shown: &[&Picture], width: f32, side: Align, most: Vec2) -> Vec<Rect> {
     let most = most.min(vec2(width, most.y));
     let mut rows: Vec<Vec<Vec2>> = vec![Vec::new()];
     let mut used = 0.0;
@@ -116,15 +125,16 @@ mod tests {
     fn pictures_go_on_the_next_row_when_there_is_no_room() {
         let wide = picture(440, 200);
         let shown = [&wide, &wide, &wide];
-        let left = places(&shown, 500.0, Align::Min);
+        let left = places(&shown, 500.0, Align::Min, AMONG_OTHERS);
         let corners: Vec<_> = left.iter().map(|place| place.min).collect();
         assert_eq!(
             corners,
             [pos2(0.0, 0.0), pos2(228.0, 0.0), pos2(0.0, 108.0)]
         );
-        let right = places(&shown, 500.0, Align::Max);
+        let right = places(&shown, 500.0, Align::Max, AMONG_OTHERS);
         assert_eq!(right[2].right(), 500.0);
         assert_eq!(right[1].right(), 500.0);
-        assert_eq!(places(&[&wide], 100.0, Align::Min)[0].width(), 100.0);
+        let narrow = places(&[&wide], 100.0, Align::Min, ALONE);
+        assert_eq!(narrow[0].width(), 100.0);
     }
 }

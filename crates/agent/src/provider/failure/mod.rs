@@ -5,6 +5,7 @@ use std::time::Duration;
 const LONGEST: usize = 300;
 const NOT_THE_KEY: [&str; 2] = ["unsupported_country_region_territory", "403"];
 const USED_UP_TODAY: &str = "free-models-per-day";
+const NOT_VERIFIED: &str = "must be verified";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
@@ -24,6 +25,7 @@ impl Failure {
     pub(super) fn of(status: u16, wait: Option<Duration>, message: &str, code: &str) -> Self {
         match status {
             403 if NOT_THE_KEY.contains(&code) => Self::refused(status, message),
+            403 if message.contains(NOT_VERIFIED) => Self::refused(status, message),
             401 | 403 => Self::KeyRejected,
             400 if is_about_the_key(message, code) => Self::KeyRejected,
             413 => Self::TooLarge,
@@ -120,6 +122,8 @@ mod tests {
     fn errors_are_told_apart() {
         let wait = Some(Duration::from_secs(3));
         assert_eq!(of(401, "", ""), Failure::KeyRejected);
+        let unverified = of(403, "Your organization must be verified", "");
+        assert!(matches!(unverified, Failure::Refused(_)));
         assert_eq!(of(413, "", ""), Failure::TooLarge);
         assert_eq!(of(429, "", ""), Failure::LimitReached { wait });
         assert_eq!(of(503, "", ""), Failure::Busy);

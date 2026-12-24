@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use agent::provider::{Abilities, Endpoint, Failure, Key, RemoteModel};
+use agent::turn::Painter;
 use common::{ModelInfo, ProviderInfo, ProviderStatus, key_hint};
 
 use crate::log;
@@ -133,6 +134,7 @@ impl Provider {
                 short: short.to_owned(),
                 available,
                 uses_tools: self.uses_tools(model),
+                draws: model.draws,
                 note: note.map(Into::into),
                 thinking: model.thinking,
                 efforts: model.efforts.clone(),
@@ -142,7 +144,20 @@ impl Provider {
     }
 
     pub fn uses_tools(&self, model: &SavedModel) -> bool {
-        !model.refuses_tools && Abilities::of(self.known.api, &model.id).uses_tools
+        let refuses = model.refuses_tools || model.draws;
+        !refuses && Abilities::of(self.known.api, &model.id).uses_tools
+    }
+
+    pub fn painter_for(&self, model: &SavedModel) -> Option<Painter> {
+        if !self.uses_tools(model) {
+            return None;
+        }
+        let mut painters = self.saved.models.iter().filter(|m| m.draws);
+        let painter = painters.find(|painter| author(&painter.id) == author(&model.id))?;
+        Some(Painter {
+            endpoint: self.endpoint(),
+            name: painter.id.clone(),
+        })
     }
 
     pub fn start_check(&mut self) -> Option<Check> {
@@ -176,6 +191,7 @@ impl Provider {
                 longest_answer: model.longest_answer,
                 thinking: model.thinking,
                 efforts: model.efforts,
+                draws: model.draws,
                 sight: model.sight,
                 name: model.name,
                 id: model.id,
@@ -211,6 +227,10 @@ impl Provider {
         };
         self.fail(health, problem);
     }
+}
+
+fn author(id: &str) -> Option<&str> {
+    id.split_once('/').map(|(author, _)| author)
 }
 
 fn last_part(id: &str) -> &str {

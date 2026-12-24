@@ -22,7 +22,7 @@ pub(in crate::views::settings) fn default_model(ui: &mut Ui, cx: &mut ViewContex
         .frame(glass::menu())
         .width(MENU)
         .show(|ui| {
-            if let Some(model) = available(ui, cx, |_| true) {
+            if let Some(model) = available(ui, cx, |model| !model.draws) {
                 cx.act(Action::SetUsualModel(model));
                 ui.close();
             }

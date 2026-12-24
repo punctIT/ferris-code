@@ -27,17 +27,18 @@ pub enum AskAbout {
 
 impl AskAbout {
     pub fn mode_after(&self, reply: &AskReply) -> Option<PermissionMode> {
-        let changes_files = match self {
-            Self::Permission(permission) => permission.concern == Concern::ChangesFiles,
-            Self::Question(_) => false,
-            Self::Plan => true,
-        };
-        match reply {
-            AskReply::AllowInSession | AskReply::AllowAlways if changes_files => {
-                Some(PermissionMode::AutoAcceptEdits)
+        match self {
+            Self::Plan => match reply {
+                AskReply::AllowOnce => Some(PermissionMode::AskBeforeEdits),
+                AskReply::AllowInSession => Some(PermissionMode::AutoAcceptEdits),
+                AskReply::AllowAlways => Some(PermissionMode::FullAuto),
+                AskReply::Deny { .. } | AskReply::Answer(_) => None,
+            },
+            Self::Permission(permission) if permission.concern == Concern::ChangesFiles => {
+                let from_now_on = matches!(reply, AskReply::AllowInSession | AskReply::AllowAlways);
+                from_now_on.then_some(PermissionMode::AutoAcceptEdits)
             }
-            AskReply::AllowOnce if *self == Self::Plan => Some(PermissionMode::AskBeforeEdits),
-            _ => None,
+            Self::Permission(_) | Self::Question(_) => None,
         }
     }
 }

@@ -67,7 +67,7 @@ fn placeholder(ui: &mut Ui, cx: &ViewContext<'_>) {
         bar(12.0, share, 12.0);
         bar(33.0, share * 1.9, 9.0);
     }
-    frame_pacing::next_frame(ui.ctx(), frame_pacing::LIVELY);
+    frame_pacing::next_frame(ui.ctx(), frame_pacing::CALM);
 }
 
 fn summary(info: &ProviderInfo, models: &str) -> (String, Color32) {

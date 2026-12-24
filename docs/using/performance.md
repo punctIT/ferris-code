@@ -29,6 +29,24 @@ of them long, and does more than this app; ferris-code had one short session.
 Measured once, on 22 December 2026: release build of version 0.1.0, Windows 11, Ryzen 7 7435HS, 24 GB of RAM, GeForce RTX
 4050 Laptop, with `qwen2.5-coder-14b-instruct` (Q5_K_M) in Atomic Chat.
 
+## The graphics card
+
+What moves on the screen is drawn less often when nobody would see the difference: 30 times a second while the agent works, 15 for the sea and
+the sky alone, twice for the text cursor. A minute after you last touched the mouse or the keyboard, the sea stands still.
+
+| What was on the screen                      | Before                      | Now                         |
+| ------------------------------------------- | --------------------------: | --------------------------: |
+| The agent works                             | 14.7%, 70 pictures a second |  1.8%, 30 pictures a second |
+| The same, without Ferris                    | 13.3%, 70 pictures a second |  5.0%, 30 pictures a second |
+| New session page                            | 16.9%, 70 pictures a second |  4.1%, 30 pictures a second |
+| The same, without Ferris                    | 12.5%, 30 pictures a second |  2.8%, 16 pictures a second |
+| The same, without Ferris, nobody there      |                             |  0.2%, 2 pictures a second  |
+| Session open, nothing to do                 |                             |  0.3%, 2 pictures a second  |
+
+The share of the graphics card, measured on 24 December 2026 in a test build, on the same computer, in a window of 1800 × 1080 on a screen with 144 Hz, 3 seconds
+for each row. An empty place was not measured. The card slows itself down when it has little to do, and then the same work is a larger share: that is why a row without Ferris can be higher
+than the one with him.
+
 ## Long conversations
 
 A long conversation costs little more than a short one, because messages far from the screen are not drawn. This is how much of one logical processor

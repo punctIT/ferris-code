@@ -2,6 +2,7 @@ use common::{McpServer, McpSignIn, McpStatus, McpTool, Origin};
 use eframe::egui::{Frame, Id, Label, Margin, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::state::{Action, McpForm, McpPage};
+use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
@@ -113,7 +114,7 @@ fn words_box(ui: &mut Ui, text: &str) {
             ui.set_width(ui.available_width());
             let text = RichText::new(text).font(theme::mono(12.5));
             let text = text.color(color::secondary());
-            ui.add(Label::new(text).wrap().selectable(true));
+            selection::label(ui, Label::new(text).wrap());
         });
 }
 

@@ -15,7 +15,7 @@
 | Servers of projects you turned off | `servers-off.toml`                                          |
 | Which search engine you use, and whether the agent may search | `search.toml`                 |
 | Whether commands are kept in the project | `command-lock.toml`                                |
-| Pictures you sent             | `pictures/`, one folder for each session, deleted with it         |
+| Pictures you sent, and those a model made | `pictures/`, one folder for each session, deleted with it |
 | Files as they were before a change | `changes/`, one folder for each session, deleted with it    |
 | What you used                | `usage.toml`, the last 7 days                                     |
 | Theme, preferences, panels   | `settings.toml`                                                   |

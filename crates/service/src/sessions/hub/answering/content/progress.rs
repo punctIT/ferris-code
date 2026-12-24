@@ -51,6 +51,10 @@ impl Hub {
                 }
                 self.settle(id);
             }
+            Progress::Picture(picture) => {
+                self.add_block(id, Block::Picture(picture));
+                self.settle(id);
+            }
             Progress::ToolStarted(call) => {
                 let doing = format!("{} {}", call.kind.label(), call.target);
                 self.change_card(id, |agent| {

@@ -5,7 +5,7 @@ mod shortcuts;
 
 use eframe::egui::{self, OpenUrl};
 
-use common::{Choice, ClientRequest, SessionId, SessionKind, WaitingId};
+use common::{Choice, ClientRequest, PermissionMode, SessionId, SessionKind, WaitingId};
 
 use crate::app::FerrisCodeApp;
 use crate::app::window::panels::details_shown;
@@ -237,7 +237,7 @@ impl FerrisCodeApp {
                 Action::OpenSettings(page) => {
                     let settings = &mut self.state.settings;
                     settings.open = true;
-                    settings.usage_due = 0.0;
+                    settings.usage_read = None;
                     if let Some(page) = page {
                         settings.page = page;
                         settings.back();
@@ -274,7 +274,7 @@ impl FerrisCodeApp {
                 }
                 Action::SetZoom(zoom) => ctx.set_zoom_factor(zoom),
                 Action::Quit => self.quit(ctx),
-                Action::SetMode(mode) => self.choose(|choice| choice.mode = mode),
+                Action::SetMode(mode) => self.set_mode(mode, false),
                 Action::UpdateProvider(update) => {
                     self.request(ClientRequest::UpdateProvider(update));
                 }
@@ -329,7 +329,11 @@ impl FerrisCodeApp {
                 }),
                 Action::SelectModel(id) => self.choose(|choice| choice.model = id),
                 Action::SetUsualModel(id) => self.state.composer.usual.model = id,
-                Action::SetUsualMode(mode) => self.state.composer.usual.mode = mode,
+                Action::SetUsualMode(mode) => self.set_mode(mode, true),
+                Action::AllowFullAuto { as_usual } => {
+                    self.state.prefs.knows_full_auto = true;
+                    self.set_mode(PermissionMode::FullAuto, as_usual);
+                }
                 Action::SetThinking(on) => self.choose(|choice| choice.thinking = on),
                 Action::SetEffort(effort) => self.choose(|choice| {
                     choice.thinking = true;
@@ -341,6 +345,12 @@ impl FerrisCodeApp {
                 Action::PastePicture(image) => self.picker.paste(ctx, image),
                 Action::ShowPicture(picture) => {
                     self.state.dialog = Some(Dialog::Picture(picture));
+                }
+                Action::SavePicture(picture) => self.saving = Some(picture),
+                Action::CopyPicture(picture) => {
+                    if let Some(from) = pictures::path_of(ctx, &picture) {
+                        self.picker.copy(ctx, from);
+                    }
                 }
                 Action::OpenFolder(workspace) => self.open_folder(workspace),
                 Action::LeaveFolder => self.state.composer.leave_folder(),
@@ -455,6 +465,17 @@ impl FerrisCodeApp {
             };
             self.state.composer.take_back(written);
             self.handle(ctx, vec![Action::DropWaiting(message)]);
+        }
+    }
+
+    fn set_mode(&mut self, mode: PermissionMode, as_usual: bool) {
+        if mode.never_asks() && !self.state.prefs.knows_full_auto {
+            self.state.dialog = Some(Dialog::FullAuto { as_usual });
+        } else if as_usual {
+            self.state.prefs.mode = mode;
+            self.state.composer.usual.mode = mode;
+        } else {
+            self.choose(|choice| choice.mode = mode);
         }
     }
 

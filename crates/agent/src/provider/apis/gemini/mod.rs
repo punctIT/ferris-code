@@ -1,3 +1,4 @@
+mod drawing;
 mod models;
 
 use common::LimitOf;
@@ -9,6 +10,8 @@ use crate::provider::transport::http::{self, with_key};
 use crate::provider::{
     Answer, ChatMessage, Endpoint, Failure, Heard, Question, RemoteModel, Thought,
 };
+
+pub(in crate::provider) use drawing::draw;
 
 const MOST_MODELS: &str = "models?pageSize=1000";
 const MOST_PICTURES: usize = 50;

@@ -20,16 +20,20 @@ pub(in crate::views::settings) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     setting(
         ui,
         "Permission mode",
-        "How freely the agent edits files in new sessions. Shift+Tab changes it for the open one.",
-        320.0,
+        "For new sessions. Shift+Tab changes the open one.",
+        400.0,
         |ui| {
             let modes = PermissionMode::ALL;
             let selected = modes
                 .iter()
-                .position(|m| *m == cx.state.composer.usual.mode)
+                .position(|m| *m == cx.state.prefs.mode)
                 .unwrap_or(0);
-            if let Some(i) = widgets::choice(ui, "mode", &["Ask", "Auto-accept", "Plan"], selected)
-            {
+            if let Some(i) = widgets::choice(
+                ui,
+                "mode",
+                &["Ask", "Auto-accept", "Plan", "Full auto"],
+                selected,
+            ) {
                 cx.act(Action::SetUsualMode(modes[i]));
             }
         },

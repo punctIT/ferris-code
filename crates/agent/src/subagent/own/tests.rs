@@ -29,6 +29,11 @@ fn setup(name: &str) -> (TestFolder, OwnAgents) {
     );
     file("app/.claude/agents/README.md", "# About these agents\n");
     file(
+        "app/.agents/agents/qa_engineer.md",
+        "# QA Engineer (QE)\n## Role\nChecks the work of the others.\n1. Run the tests\n",
+    );
+    file("app/.agents/agents/empty.md", "\n");
+    file(
         "home/.claude/agents/mine.md",
         "---\nname: Reviewer\ndescription: Mine\n---\nMy own.",
     );
@@ -46,7 +51,14 @@ fn setup(name: &str) -> (TestFolder, OwnAgents) {
 fn agents_come_from_the_project_and_from_home() {
     let (_test, agents) = setup("own-found");
     let names: Vec<&str> = agents.iter().map(|agent| agent.name.as_str()).collect();
-    assert_eq!(names, ["docs-writer", "Planner", "reviewer", "web"]);
+    assert_eq!(
+        names,
+        ["docs-writer", "Planner", "qa_engineer", "reviewer", "web"]
+    );
+    let plain = agents.named("qa_engineer").unwrap();
+    assert_eq!(plain.description, "Checks the work of the others.");
+    assert_eq!(plain.allowed, Allowed::everything());
+    assert!(plain.instructions.starts_with("# QA Engineer"));
     let reviewer = agents.named("REVIEWER").unwrap();
     assert_eq!(reviewer.origin, Origin::Project);
     assert_eq!(reviewer.instructions, "Look for bugs first.");

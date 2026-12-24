@@ -52,6 +52,7 @@ fn look(mode: PermissionMode) -> (Icon, Color32) {
         PermissionMode::AskBeforeEdits => (Icon::Shield, color::secondary()),
         PermissionMode::AutoAcceptEdits => (Icon::Pencil, color::accent_text()),
         PermissionMode::Plan => (Icon::List, color::blue()),
+        PermissionMode::FullAuto => (Icon::Bolt, color::yellow()),
     }
 }
 
@@ -60,5 +61,6 @@ fn describe(mode: PermissionMode) -> (&'static str, &'static str) {
         PermissionMode::AskBeforeEdits => ("Ask before edits", "You approve every change first"),
         PermissionMode::AutoAcceptEdits => ("Auto-accept edits", "Changes files without asking"),
         PermissionMode::Plan => ("Plan mode", "Shows you a plan before it changes anything"),
+        PermissionMode::FullAuto => ("Full auto", "Never asks, not even for commands"),
     }
 }

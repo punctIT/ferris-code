@@ -1,8 +1,11 @@
+mod plain;
 pub(super) mod viewer;
 
 use common::Picture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+pub(crate) use plain::without_calls;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "role", rename_all = "lowercase")]

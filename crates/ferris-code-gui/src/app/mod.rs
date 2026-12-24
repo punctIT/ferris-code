@@ -9,12 +9,12 @@ mod window;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use eframe::egui::{self, ViewportId};
+use eframe::egui::{self, Context, ViewportId};
 
 use common::connection::pipe;
-use common::{SessionId, SessionKind, Workspace, data};
+use common::{Picture, SessionId, SessionKind, Workspace, data};
 
-use crate::app::actions::file_picker::FilePicker;
+use crate::app::actions::file_picker::{Answer, FilePicker};
 use crate::app::browsing::Browsing;
 use crate::app::settings_file::SettingsFile;
 use crate::app::window::Cover;
@@ -40,6 +40,7 @@ pub struct FerrisCodeApp {
     git_asked_for: Option<String>,
     picker: FilePicker,
     asked: Option<Pick>,
+    saving: Option<Picture>,
     settings: SettingsFile,
     tray: Option<Tray>,
     desktop: DesktopFerris,
@@ -100,6 +101,7 @@ impl FerrisCodeApp {
             git_asked_for: None,
             picker: FilePicker::default(),
             asked: None,
+            saving: None,
             settings,
             tray,
             desktop,
@@ -133,12 +135,25 @@ impl FerrisCodeApp {
             .write(Saved::of(&self.state, ctx.zoom_factor()));
     }
 
-    fn collect_answers(&mut self) {
+    fn collect_answers(&mut self, ctx: &Context) {
         while let Some(answer) = self.picker.answer() {
-            for path in answer.paths {
+            let (pick, paths) = match answer {
+                Answer::Picked(pick, paths) => (pick, paths),
+                Answer::Pasted(path) => (Pick::Files, vec![path]),
+                Answer::Copied(picture) => {
+                    ctx.copy_image(picture);
+                    continue;
+                }
+                Answer::Failed(why) => {
+                    self.store.error = Some(why.into());
+                    continue;
+                }
+                Answer::Saved => continue,
+            };
+            for path in paths {
                 let path = path.to_string_lossy().into_owned();
-                match answer.pick {
-                    Some(Pick::Workspace) => {
+                match pick {
+                    Pick::Workspace => {
                         if self.state.view == View::Workspaces {
                             self.state.navigate(View::NewSession);
                         }
@@ -147,12 +162,14 @@ impl FerrisCodeApp {
                             branch: None,
                         });
                     }
-                    Some(Pick::Preview) => {
+                    Pick::Preview => {
                         if let Some(session) = self.code_session() {
                             self.open_file(session, path);
                         }
                     }
-                    _ => self.state.composer.attach(path),
+                    Pick::Files | Pick::Images | Pick::Folder => {
+                        self.state.composer.attach(path);
+                    }
                 }
             }
         }
@@ -198,7 +215,7 @@ impl eframe::App for FerrisCodeApp {
         self.follow_theme(ctx);
         pictures::tidy(ctx);
         pdf::tidy(ctx);
-        self.collect_answers();
+        self.collect_answers(ctx);
         self.pump(ctx);
         self.keep_notices(ctx);
         mascot::set_reduce_motion(ctx, self.state.reduce_motion);
@@ -234,6 +251,11 @@ impl eframe::App for FerrisCodeApp {
         if let Some(pick) = self.asked.take() {
             let folder = self.state.folder(&self.store).unwrap_or_default();
             self.picker.open(&ctx, frame, pick, folder.as_ref());
+        }
+        if let Some(picture) = self.saving.take()
+            && let Some(from) = pictures::path_of(&ctx, &picture)
+        {
+            self.picker.save(&ctx, frame, from, &picture.name);
         }
     }
 }

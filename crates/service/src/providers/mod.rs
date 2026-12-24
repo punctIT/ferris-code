@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use agent::context::Budget;
 use agent::provider::{Abilities, Endpoint, Failure, Key, RemoteModel, Thought};
-use agent::turn::Model;
+use agent::turn::{Model, Painter};
 use common::{Choice, ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thinking};
 
 use crate::log;
@@ -33,6 +33,8 @@ pub struct Chosen {
     pub kind: ProviderKind,
     pub model: Model,
     pub uses_tools: bool,
+    pub draws: bool,
+    pub painter: Option<Painter>,
 }
 
 pub struct Providers {
@@ -90,7 +92,8 @@ impl Providers {
             .into_iter()
             .find(usable)
             .or_else(|| {
-                let mut usable: Vec<_> = models.iter().filter(|m| m.available).collect();
+                let mut usable: Vec<_> =
+                    models.iter().filter(|m| m.available && !m.draws).collect();
                 usable.sort_by_key(|m| !m.uses_tools);
                 usable.first().map(|m| m.id.clone())
             })
@@ -125,6 +128,8 @@ impl Providers {
             p.usable().then(|| Chosen {
                 kind: p.known.kind,
                 uses_tools: p.uses_tools(model),
+                draws: model.draws,
+                painter: p.painter_for(model),
                 model: Model {
                     endpoint: p.endpoint(),
                     name: model.id.clone(),

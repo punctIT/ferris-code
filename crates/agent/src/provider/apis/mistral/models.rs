@@ -46,6 +46,7 @@ pub(super) fn read(body: &[u8]) -> Result<Vec<RemoteModel>, Failure> {
         .filter(|entry| entry.capabilities.completion_chat && entry.capabilities.function_calling)
         .filter(|entry| !is_another_name(entry) && seen.insert(&entry.id))
         .map(|entry| RemoteModel {
+            draws: false,
             id: entry.id.clone(),
             name: None,
             context_window: entry.max_context_length,

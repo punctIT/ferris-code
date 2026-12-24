@@ -4,6 +4,9 @@ use crate::tools::UseSkill;
 use crate::turn::step::{Desk, Done};
 use crate::turn::{Host, Progress};
 
+const DECIDE: &str =
+    "The user lets you work on your own. Decide yourself, and say at the end what you decided.";
+
 impl<H: Host> Desk<'_, H> {
     pub(in crate::turn::step) fn start_skill(&self, wanted: &UseSkill) -> Done {
         let Some(skill) = self.tools.skills.called_by_model(&wanted.name) else {
@@ -22,6 +25,9 @@ impl<H: Host> Desk<'_, H> {
     }
 
     pub(in crate::turn::step) async fn ask(&self, question: Question) -> Done {
+        if self.tools.kit.permissions.never_asks() {
+            return Done::badly(DECIDE);
+        }
         let mut call = ToolCall {
             kind: ToolKind::Ask,
             target: question.text.clone(),

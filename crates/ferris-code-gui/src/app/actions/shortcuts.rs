@@ -2,6 +2,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Popup};
 
 use crate::app::FerrisCodeApp;
 use crate::state::Action;
+use crate::ui::text::selection;
 
 impl FerrisCodeApp {
     pub(in crate::app) fn shortcuts(&self, ctx: &egui::Context, actions: &mut Vec<Action>) {
@@ -48,6 +49,7 @@ impl FerrisCodeApp {
             && !self.state.composer.suggestions.open
             && self.state.dialog.is_none()
             && !Popup::is_any_open(ctx)
+            && !selection::is_held(ctx)
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
             actions.push(Action::Interrupt);

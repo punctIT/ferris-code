@@ -8,6 +8,7 @@ use crate::provider::{Failure, RemoteModel};
 
 const LEAST_WINDOW: u32 = 128_000;
 const FAMILIES: [&str; 3] = ["gpt-", "o3", "o4"];
+const FOR_PICTURES: &str = "gpt-image-";
 const CAN_STOP_THINKING: [&str; 12] = [
     "gpt-5.1",
     "gpt-5.2",
@@ -59,12 +60,14 @@ pub(super) fn read(body: &[u8]) -> Result<Vec<RemoteModel>, Failure> {
     let mut entries = list.data;
     let known: HashSet<String> = entries.iter().map(|entry| entry.id.clone()).collect();
     let repeated = |id: &str| undated(id).is_some_and(|id| known.contains(id));
-    entries.retain(|entry| can_work(&entry.id) && !repeated(&entry.id));
-    entries.sort_by(|a, b| (Reverse(a.created), &a.id).cmp(&(Reverse(b.created), &b.id)));
+    entries.retain(|entry| (can_work(&entry.id) || draws(&entry.id)) && !repeated(&entry.id));
+    entries
+        .sort_by_cached_key(|entry| (draws(&entry.id), Reverse(entry.created), entry.id.clone()));
     let models = entries.into_iter().map(|entry| RemoteModel {
         thinking: thinking(&entry.id),
         efforts: efforts(&entry.id),
         sight: sight(&entry.id),
+        draws: draws(&entry.id),
         id: entry.id,
         name: None,
         context_window: Some(LEAST_WINDOW),
@@ -79,8 +82,15 @@ fn can_work(id: &str) -> bool {
         && !NOT_FOR_WORK.iter().any(|part| id.contains(part))
 }
 
+fn draws(id: &str) -> bool {
+    id.starts_with(FOR_PICTURES)
+}
+
 fn thinking(id: &str) -> Thinking {
     let name = undated(id).unwrap_or(id);
+    if draws(id) {
+        return Thinking::Never;
+    }
     if CAN_STOP_THINKING.contains(&name) {
         Thinking::Optional
     } else if name.starts_with("gpt-4") {
@@ -153,8 +163,10 @@ mod tests {
             "gpt-6-nova-2026-09-01",
             "gpt-5.5",
             "gpt-4o",
+            "gpt-image-2",
         ];
         assert_eq!(ids, expected);
+        assert!(models[4].draws && !models[3].draws);
         assert_eq!(models[0].context_window, Some(LEAST_WINDOW));
         assert!(matches!(read(b"<html>"), Err(Failure::Refused(_))));
     }

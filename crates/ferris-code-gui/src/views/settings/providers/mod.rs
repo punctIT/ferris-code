@@ -1,7 +1,6 @@
 mod detail;
 mod list;
 pub(super) mod models;
-pub(in crate::views) mod usage;
 
 use eframe::egui::Ui;
 

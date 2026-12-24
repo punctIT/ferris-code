@@ -50,7 +50,7 @@ impl Hub {
                 if self.answer_the_first_in_line(id) {
                     return;
                 }
-                let after = if job == Job::Answer && !helper {
+                let after = if job != Job::Summarize && !helper {
                     Activity::Done
                 } else {
                     Activity::Idle

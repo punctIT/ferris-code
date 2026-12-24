@@ -31,6 +31,7 @@ const MODELS_IN_CATALOG: usize = 4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
     Answer,
+    Draw,
     Summarize,
 }
 
@@ -126,9 +127,9 @@ impl Hub {
         } else if self
             .providers
             .choose(&how.choice.model, &how.choice)
-            .is_none()
+            .is_none_or(|chosen| chosen.draws)
         {
-            "Choose a model first. It writes the summary."
+            "Choose a model that writes first. It makes the summary."
         } else {
             self.begin(id, how, Begun::default(), Job::Summarize);
             return;
@@ -169,6 +170,10 @@ impl Hub {
             self.explain(id, begun.message, why);
             return;
         }
+        let job = match job {
+            Job::Answer if chosen.draws => Job::Draw,
+            job => job,
+        };
         let servers = folder
             .as_deref()
             .map(|folder| self.servers_in(Some(folder)));
@@ -222,6 +227,7 @@ impl Hub {
             model,
             history: Vec::new(),
             tools: None,
+            painter: chosen.painter,
             album: preparation.kit.album.clone(),
         };
         let stop = Arc::new(Notify::new());

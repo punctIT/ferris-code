@@ -258,6 +258,7 @@ mod tests {
             short: id.into(),
             available,
             uses_tools: true,
+            draws: false,
             note: None,
             thinking: Thinking::Never,
             efforts: Vec::new(),

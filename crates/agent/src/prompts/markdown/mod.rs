@@ -1,9 +1,11 @@
 mod catalog;
 mod front_matter;
+mod gist;
 mod shelf;
 
 pub use catalog::catalog;
 pub use front_matter::FrontMatter;
+pub use gist::gist;
 pub use shelf::{Shelf, read};
 
 use common::in_a_name;

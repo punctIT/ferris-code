@@ -19,7 +19,7 @@ It is **open source** under the [MIT license](LICENSE), [everybody can help](CON
 
 - **Works in your project**: finds its way through the files, changes them, runs commands, and shows every step.
 - **Asks first**: you see every change, command and web page before you agree, and you can undo what it wrote. On Windows its
-  commands can't write outside the project.
+  commands can't write outside the project. Or turn on [full auto](docs/using/using-the-agent.md#full-auto), and it works to the end without a question.
 - **Plans**: in plan mode it looks around and shows you a plan before anything changes.
 - **Sends helper agents**: the built-in ones, or your own, each with the model you want.
 - **Knows the web**: searches it, reads pages, and opens them next to the conversation, where it can also look at the site you are
@@ -27,7 +27,8 @@ It is **open source** under the [MIT license](LICENSE), [everybody can help](CON
 - **Designs first**: in [Ferris Studio](docs/using/panel/ferris-studio.md) the agent draws the pages of your app on a board, where you
   can look around, try them and change them by hand, before anything is built.
 - **Opens documents**: PDF, Word, Markdown and pictures open next to the conversation, without a browser or another program.
-- **Takes pictures**: paste a screenshot with `Ctrl+V` and ask about it.
+- **Takes pictures, and makes them**: paste a screenshot with `Ctrl+V` and ask about it, or ask for a picture when your provider has a model that
+  makes them.
 - **Works with git**: commit, push, change branches and start a pull request without leaving the app.
 - **Uses your tools**: skills, project rules and MCP servers, also those made for Claude Code and those you sign in to.
 - **Runs on the model you choose**: Groq, Claude, OpenAI, Gemini, Mistral, DeepSeek, everything on OpenRouter, or your own computer
@@ -54,7 +55,7 @@ through your first task.
 | ------------------------------------------------------------ | ---------------------------------------------------------------- |
 | [Getting started](docs/using/getting-started.md)             | Install it, start it, give it a first task                       |
 | [Providers](docs/using/providers.md)                         | Connect a model, also one on another computer, and what it costs |
-| [Working with the agent](docs/using/using-the-agent.md)      | What it asks, modes, plans, pictures, git, undo                  |
+| [Working with the agent](docs/using/using-the-agent.md)      | What it asks, modes, plans, pictures, copying, git, undo         |
 | [Files and documents](docs/using/panel/files.md)             | PDF, Word, Markdown, pictures and code in the panel              |
 | [Ferris Studio](docs/using/panel/ferris-studio.md)           | Design the pages of your app on a board, and change them         |
 | [Web pages](docs/using/panel/web-pages.md)                   | Search, sites in the panel, and pages the agent reads            |
@@ -62,7 +63,7 @@ through your first task.
 | [Skills and rules](docs/using/extending/skills-and-rules.md) | Commands with `/`, skills and `AGENTS.md`                        |
 | [MCP servers](docs/using/extending/mcp-servers.md)           | More tools for the model                                         |
 | [Your data](docs/using/your-data.md)                         | Where it is kept and what leaves your computer                   |
-| [What it uses](docs/using/performance.md)                    | Memory and processor, measured                                   |
+| [What it uses](docs/using/performance.md)                    | Memory, processor and graphics card, measured                    |
 | [Architecture](docs/developing/architecture.md)              | How the parts work together                                      |
 | [Development](docs/developing/development.md)                | Build it, check it, and where to make a change                   |
 

@@ -20,6 +20,7 @@ pub use toolbox::Toolbox;
 pub use toolbox::allowed::Allowed;
 pub use toolbox::kit::Kit;
 pub use toolbox::role::Role;
+pub(crate) use user::make_picture::{MakePicture, NAME as MAKE_PICTURE, spec as make_picture_spec};
 pub use user::propose_plan::{NAME as PROPOSE_PLAN, title as plan_title};
 pub use web::read_web_page::ReadWebPage;
 pub use web::search_web::{MOST_FOUND, SearchWeb};

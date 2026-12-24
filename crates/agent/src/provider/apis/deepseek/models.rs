@@ -27,6 +27,7 @@ struct Levels {
 pub(super) fn read(body: &[u8]) -> Result<Vec<RemoteModel>, Failure> {
     let list: List = serde_json::from_slice(body).map_err(|_| Failure::not_a_provider())?;
     let models = list.data.into_iter().map(|entry| RemoteModel {
+        draws: false,
         thinking: match &entry.effort {
             Some(_) => Thinking::Optional,
             None => Thinking::Never,

@@ -5,6 +5,9 @@ pub enum Dialog {
     NotYet(&'static str),
     Picture(Picture),
     Trust(Workspace),
+    FullAuto {
+        as_usual: bool,
+    },
     Rename {
         session: SessionId,
         title: String,
@@ -66,6 +69,7 @@ impl Dialog {
             Self::NotYet(_)
             | Self::Picture(_)
             | Self::Trust(_)
+            | Self::FullAuto { .. }
             | Self::DeleteGroup { .. }
             | Self::RemoveWorkspace { .. } => false,
             Self::Rename { session, .. }

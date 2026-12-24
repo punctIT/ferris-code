@@ -48,8 +48,23 @@ The mode under the text box says how much it may do by itself, and you can switc
 | Ask before edits    | Yes         | Asks            | Asks          | Asks          |
 | Auto-accept edits   | Yes         | Asks            | Yes           | Asks          |
 | Plan mode           | Yes         | Asks            | No            | No            |
+| Full auto           | Yes         | Yes             | Yes           | Yes           |
 
 The agent never writes inside `.git` with its file tools.
+
+### Full auto
+
+The agent works to the end and asks nothing: no edits, no commands, no web pages, no MCP servers, nothing outside the folder, not even files that
+may hold secrets. It has no questions of its own either; when something isn't clear it decides, and says so at the end.
+
+The app asks you once, when you turn it on, and `Shift+Tab` never gets there by accident. A plan can start this way too. What stays the same:
+
+- a command starts [inside its limit](#commands-and-the-folder), but when the agent wants to run one without it, nobody is asked;
+- fields for passwords and cards on a page in the panel stay closed to the agent;
+- `Esc` stops it at any moment, and [Undo](#undo) puts back the files it changed, but not what a command did.
+
+> **Use it where you can get your work back**, such as a project in git with everything committed. A wrong command can delete files, and a page or a
+> file the agent reads may try to tell it what to do.
 
 ## Several sessions at once
 
@@ -74,6 +89,24 @@ picture goes with your message, and a click on it later shows it whole. The agen
 
 The model has to be one that can see. When yours can't, the app says so under the text box, and the model only hears the name of
 the picture. Big pictures are made smaller before they are sent.
+
+### Pictures the model makes
+
+Ask for one in a chat, such as *a sunset over the sea*, and it shows up in the answer. There are two ways, and both need a provider with
+[models that make pictures](providers.md#who-makes-pictures):
+
+- **Choose a model marked *makes pictures*** in the list of models. Everything you write to it is a wish for a picture. It works in chats, not in projects.
+- **Keep the model you talk to.** When its provider also has one that makes pictures, your model asks that one by itself.
+
+To change a picture, say what should be different: the last one goes with your words. A click makes it large, and there you can copy it or save it as a file.
+Until you save it, it stays with the session and is deleted with it.
+
+## Copying text
+
+Drag over any text of the conversation and press `Ctrl+C`: answers, code, what a command printed, the changes in a file, your own messages. The
+selection may go over several of them, and the page moves when you pull past its edge. Two clicks take a word, three a line.
+
+A right click offers the same, and also the whole answer, message, code or output without selecting it.
 
 ## Thinking
 

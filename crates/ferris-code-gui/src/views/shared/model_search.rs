@@ -81,6 +81,7 @@ mod tests {
             short: "Sonnet 5.6".into(),
             available: true,
             uses_tools: true,
+            draws: false,
             note: None,
             thinking: Thinking::Never,
             efforts: Vec::new(),

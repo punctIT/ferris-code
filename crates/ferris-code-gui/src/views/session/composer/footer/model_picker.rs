@@ -10,6 +10,7 @@ use crate::views::shared::model_search::ModelSearch;
 
 const NO_MODEL: &str = "No model";
 const ONLY_CHATS: &str = "only chats";
+const DRAWS: &str = "makes pictures";
 
 pub(super) fn width(ui: &Ui, cx: &ViewContext<'_>) -> f32 {
     let model = cx.store.model(&cx.choice().model);
@@ -82,7 +83,12 @@ fn models(ui: &mut Ui, cx: &mut ViewContext<'_>, search: &ModelSearch) {
             let usable = m.available && fits;
             let selected = m.id == chosen;
             let mut row = MenuRow::new(&m.name).selected(selected).enabled(usable);
-            if let Some(note) = m.note.as_deref().or((!fits).then_some(ONLY_CHATS)) {
+            let about = match (fits, m.draws) {
+                (false, _) => Some(ONLY_CHATS),
+                (true, true) => Some(DRAWS),
+                (true, false) => None,
+            };
+            if let Some(note) = m.note.as_deref().or(about) {
                 row = row.note(note);
             }
             let row = row.show(ui);

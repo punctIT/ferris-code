@@ -3,6 +3,7 @@ use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Stroke, Ui};
 use common::{AskReply, Concern, FileView, Permission, ToolKind, ToolOutput};
 
 use crate::ui::icons::Icon;
+use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
 use crate::views::ViewContext;
 use crate::views::session::requests::choices::{Picked, choices};
@@ -91,7 +92,7 @@ fn given(ui: &mut Ui, lines: &[String]) {
             ui.set_width(ui.available_width());
             let text = RichText::new(lines.join("\n")).font(theme::mono(12.5));
             let text = text.color(color::secondary());
-            ui.add(Label::new(text).wrap().selectable(true));
+            selection::label(ui, Label::new(text).wrap());
         });
 }
 
@@ -104,7 +105,7 @@ fn target(ui: &mut Ui, text: &str) {
         .max_height(tallest(ui) / 2.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.add(Label::new(text).wrap().selectable(true));
+            selection::label(ui, Label::new(text).wrap());
         });
 }
 
@@ -127,9 +128,12 @@ fn title(kind: ToolKind) -> &'static str {
         ToolKind::Show => "Can I open this web page for you?",
         ToolKind::See => "Can I look at the page in the panel?",
         ToolKind::Use => "Can I do this on the page in the panel?",
-        ToolKind::Check | ToolKind::Ask | ToolKind::Skill | ToolKind::Plan | ToolKind::Summary => {
-            "Can I go on?"
-        }
+        ToolKind::Draw
+        | ToolKind::Check
+        | ToolKind::Ask
+        | ToolKind::Skill
+        | ToolKind::Plan
+        | ToolKind::Summary => "Can I go on?",
     }
 }
 

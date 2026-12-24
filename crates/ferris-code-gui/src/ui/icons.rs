@@ -56,6 +56,7 @@ pub enum Icon {
     Phone,
     Around,
     ArrowDown,
+    Save,
     Bold,
     AlignLeft,
     AlignCenter,
@@ -65,6 +66,7 @@ pub enum Icon {
     Fit,
     Grow,
     Shrink,
+    Bolt,
 }
 
 impl Icon {
@@ -211,6 +213,17 @@ impl Pen<'_> {
                 self.line(&[(5.0, 12.0), (19.0, 12.0)]);
             }
             Icon::Minus => self.line(&[(5.0, 12.0), (19.0, 12.0)]),
+            Icon::Bolt => {
+                let bolt = [
+                    (13.2, 3.2),
+                    (5.0, 13.6),
+                    (11.2, 13.6),
+                    (10.6, 20.8),
+                    (19.0, 10.2),
+                    (12.6, 10.2),
+                ];
+                self.path(bolt.to_vec(), true);
+            }
             Icon::Play => {
                 self.path(vec![(7.5, 4.8), (19.0, 12.0), (7.5, 19.2)], true);
             }
@@ -433,6 +446,11 @@ impl Pen<'_> {
                 pts.extend(arc(6.0, 14.0, 2.0, PI, FRAC_PI_2, 4));
                 pts.push((8.0, 16.0));
                 self.path(pts, false);
+            }
+            Icon::Save => {
+                self.line(&[(12.0, 4.0), (12.0, 15.0)]);
+                self.line(&[(7.5, 10.5), (12.0, 15.0), (16.5, 10.5)]);
+                self.line(&[(4.5, 15.5), (4.5, 19.5), (19.5, 19.5), (19.5, 15.5)]);
             }
             Icon::Retry => {
                 self.path(arc(12.0, 11.0, 8.0, 0.0, -TAU + PI / 4.0, 30), false);

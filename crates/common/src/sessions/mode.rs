@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{AgentModels, Effort};
+use crate::{AgentModels, Concern, Effort};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum PermissionMode {
@@ -8,6 +8,7 @@ pub enum PermissionMode {
     AskBeforeEdits,
     AutoAcceptEdits,
     Plan,
+    FullAuto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,10 +37,27 @@ pub struct HowToAnswer {
 }
 
 impl PermissionMode {
-    pub const ALL: [Self; 3] = [Self::AskBeforeEdits, Self::AutoAcceptEdits, Self::Plan];
+    pub const ALL: [Self; 4] = [
+        Self::AskBeforeEdits,
+        Self::AutoAcceptEdits,
+        Self::Plan,
+        Self::FullAuto,
+    ];
 
     pub fn only_plans(self) -> bool {
         self == Self::Plan
+    }
+
+    pub fn never_asks(self) -> bool {
+        self == Self::FullAuto
+    }
+
+    pub fn allows(self, concern: Concern) -> bool {
+        match self {
+            Self::AskBeforeEdits | Self::Plan => false,
+            Self::AutoAcceptEdits => concern == Concern::ChangesFiles,
+            Self::FullAuto => true,
+        }
     }
 
     pub fn label(self) -> &'static str {
@@ -47,6 +65,7 @@ impl PermissionMode {
             Self::AskBeforeEdits => "ask before edits",
             Self::AutoAcceptEdits => "auto-accept edits",
             Self::Plan => "plan mode",
+            Self::FullAuto => "full auto",
         }
     }
 
@@ -54,7 +73,22 @@ impl PermissionMode {
         match self {
             Self::AskBeforeEdits => Self::AutoAcceptEdits,
             Self::AutoAcceptEdits => Self::Plan,
-            Self::Plan => Self::AskBeforeEdits,
+            Self::Plan | Self::FullAuto => Self::AskBeforeEdits,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_auto_is_never_reached_by_going_around() {
+        let mut mode = PermissionMode::default();
+        for _ in 0..PermissionMode::ALL.len() * 2 {
+            mode = mode.next();
+            assert!(!mode.never_asks());
+        }
+        assert_eq!(PermissionMode::FullAuto.next(), PermissionMode::default());
     }
 }

@@ -290,3 +290,26 @@ fn a_locked_command_asks_again_before_it_gets_out() {
     assert_eq!(concerns, [Concern::RunsLocked, Concern::RunsCommand]);
     assert!(bench.text("other/new.txt").is_some());
 }
+
+#[test]
+fn in_full_auto_nothing_waits_for_the_user() {
+    let bench = Bench::new("turn-full-auto", &[]);
+    bench.kit.permissions.set_mode(PermissionMode::FullAuto);
+    let question = json!({ "question": "Tabs or spaces?", "options": ["Tabs", "Spaces"] });
+    let done = bench.work(&[
+        (
+            "write_file",
+            json!({ "path": "new.txt", "content": "new\n" }),
+        ),
+        ("read_file", json!({ "path": "../other/notes.txt" })),
+        ("run_command", json!({ "command": "echo ready" })),
+        ("ask_user", question),
+    ]);
+    let failed: Vec<bool> = done.iter().map(|(_, failed)| *failed).collect();
+    assert_eq!(failed, [false, false, false, true], "{done:?}");
+    assert!(done[3].0.contains("Decide yourself"));
+    assert!(bench.asked().is_empty());
+    let task = bench.task(&FakeModel::start(Vec::new()));
+    let tools = task.tools.unwrap().specs();
+    assert!(!tools.iter().any(|tool| tool.name == "ask_user"));
+}

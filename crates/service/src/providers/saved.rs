@@ -18,6 +18,8 @@ pub struct SavedModel {
     pub tokens_per_minute: Option<u32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refuses_tools: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub draws: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

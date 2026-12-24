@@ -40,6 +40,10 @@ Report each problem with the file and the line.
 | `.agents/agents/reviewer.md`     | Everyone who works on the project |
 | `~/.agents/agents/reviewer.md`   | You, in every project             |
 
+The part at the top is optional: a plain Markdown file is an agent too, with all the tools, and its first sentence says what it is for. Only an empty
+file and `README.md` are left out. The file has to be in one of the folders above, `.agents/agents` with the dot; you can also ask the agent to
+write one for you.
+
 Agents made for Claude Code work too: `.claude/agents` is read from the same two places, with the folders inside. When two
 have the same name, the one of the project comes first. The main agent sees the names and descriptions and sends one when it
 fits. To ask for one yourself, type `@` in a message, pick it from the list and write what it should do, for example
@@ -48,7 +52,7 @@ those that look. **Settings → Agents** shows them all, with what each can do, 
 
 | In the front matter          | What it does                                                                     |
 | ---------------------------- | -------------------------------------------------------------------------------- |
-| `description`                | What the agent is for. A file without it is not an agent                         |
+| `description`                | What the agent is for. Without it, the first sentence of the file                |
 | `name`                       | Its name. Without it, the name of the file                                       |
 | `tools`                      | The only tools it gets: `Read`, `Grep`, `Glob`, `WebFetch`, `Edit`, `Write`, `Bash`. Without it, all of them |
 | `disallowedTools`            | Tools it doesn't get                                                             |

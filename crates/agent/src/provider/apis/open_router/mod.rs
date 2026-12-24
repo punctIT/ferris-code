@@ -1,3 +1,4 @@
+mod drawing;
 mod models;
 
 use common::LimitOf;
@@ -8,7 +9,10 @@ use crate::provider::apis::chat_completions::{Keep, Reader, Request};
 use crate::provider::transport::http::{self, with_key};
 use crate::provider::{Answer, Endpoint, Failure, Heard, Question, RemoteModel, Thought};
 
+pub(in crate::provider) use drawing::draw;
+
 const THAT_USE_TOOLS: &str = "models?limit=1000&output_modalities=text&supported_parameters=tools";
+const THAT_DRAW: &str = "images/models";
 const MOST_PICTURES: usize = 20;
 const LONGEST_ANSWER: u32 = 32_000;
 const REMEMBERS_WHEN_ASKED: &str = "anthropic/";
@@ -19,7 +23,8 @@ pub(in crate::provider) async fn models(
 ) -> Result<Vec<RemoteModel>, Failure> {
     let ask = |path| http::body(with_key(http.get(endpoint.url(path)), endpoint));
     ask("key").await?;
-    models::read(&ask(THAT_USE_TOOLS).await?)
+    let (writing, drawing) = tokio::join!(ask(THAT_USE_TOOLS), ask(THAT_DRAW));
+    models::read(&writing?, &drawing.unwrap_or_default())
 }
 
 pub(in crate::provider) async fn ask(

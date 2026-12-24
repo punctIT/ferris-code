@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use common::Origin;
 
-use crate::prompts::markdown::{FrontMatter, Shelf, first_bytes, is_name};
+use crate::prompts::markdown::{FrontMatter, Shelf, first_bytes, gist, is_name};
 use crate::prompts::skills::Skill;
 
 const SKILLS: [&str; 2] = [".agents/skills", ".claude/skills"];
@@ -75,7 +75,7 @@ fn read(
     let said = [head.text("description"), head.text("when_to_use")];
     let mut description = said.into_iter().flatten().collect::<Vec<_>>().join(" ");
     if description.is_empty() {
-        description = first_words(body);
+        description = gist(body);
     }
     Some(Skill {
         name,
@@ -89,14 +89,4 @@ fn read(
         arguments: head.list("arguments", |c| c == ',' || c.is_whitespace()),
         body: body.to_owned(),
     })
-}
-
-fn first_words(body: &str) -> String {
-    let mut lines = body.lines().map(str::trim).filter(|line| !line.is_empty());
-    let first = lines.next().unwrap_or_default();
-    let words = first.trim_start_matches('#').trim();
-    match lines.next() {
-        Some(next) if first.starts_with('#') && !next.starts_with('#') => next.to_owned(),
-        _ => words.to_owned(),
-    }
 }

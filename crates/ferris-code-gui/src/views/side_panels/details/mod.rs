@@ -1,9 +1,8 @@
 mod lists;
 pub(in crate::views) mod parts;
+mod usage;
 
 use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Response, Ui, Vec2};
-
-use common::Spent;
 
 use crate::state::store::OpenSession;
 use crate::state::{Action, SettingsPage};
@@ -11,11 +10,12 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
-use crate::views::settings::providers::usage;
 use crate::views::side_panels::details::lists::agents::agents;
 use crate::views::side_panels::details::lists::changes::changes;
 use crate::views::side_panels::details::lists::processes::processes;
 use crate::views::side_panels::details::lists::servers::servers;
+
+const BAR: f32 = 64.0;
 
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     let d = &open.details;
@@ -41,25 +41,11 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     info_row(ui, "Context", false, |p, right, cy| {
         let pct = (d.context_used.clamp(0.0, 1.0) * 100.0).round();
         let x = value(p, right, cy, &format!("{pct}%"));
-        let bar = Rect::from_min_size(Pos2::new(x - 8.0 - 64.0, cy - 2.0), Vec2::new(64.0, 4.0));
-        p.rect_filled(bar, 2, color::border());
-        let mut fill = bar;
-        fill.set_width(64.0 * d.context_used.clamp(0.0, 1.0));
-        p.rect_filled(fill, 2, color::secondary());
+        bar(p, x, cy, d.context_used, color::secondary());
     });
 
     widgets::divider(ui, 8.0);
-    let mut spent = Spent::default();
-    for on in &d.spent {
-        spent += on.spent;
-    }
-    let used = info_row(ui, "Used", true, |p, right, cy| {
-        let tokens = usage::short(spent.tokens());
-        value(p, right, cy, &format!("{tokens} tokens"));
-    });
-    if used.clicked() {
-        cx.act(Action::OpenSettings(Some(SettingsPage::Usage)));
-    }
+    usage::row(ui, cx, open);
 
     agents(ui, cx, open);
     servers(ui, cx, open);
@@ -103,6 +89,15 @@ fn info_row(
         }
         right(p, rect.right() - 8.0, cy);
     })
+}
+
+fn bar(p: &Painter, right: f32, cy: f32, share: f32, tint: Color32) {
+    let size = Vec2::new(BAR, 4.0);
+    let bar = Rect::from_min_size(Pos2::new(right - 8.0 - BAR, cy - 2.0), size);
+    p.rect_filled(bar, 2, color::border());
+    let mut fill = bar;
+    fill.set_width(BAR * share.clamp(0.0, 1.0));
+    p.rect_filled(fill, 2, tint);
 }
 
 fn value(p: &Painter, right: f32, cy: f32, text: &str) -> f32 {

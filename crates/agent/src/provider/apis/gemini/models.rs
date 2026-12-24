@@ -13,11 +13,11 @@ const FROM_MINIMAL: [&str; 5] = [
 ];
 const UP_TO_XHIGH: [&str; 3] = ["gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"];
 const WITHOUT_MEDIUM: &str = "gemini-3-pro";
-const NOT_FOR_WORK: [&str; 8] = [
+const FOR_PICTURES: [&str; 2] = ["image", "banana"];
+const NOT_FOR_WORK: [&str; 7] = [
     "audio",
     "computer-use",
     "embedding",
-    "image",
     "live",
     "robotics",
     "translate",
@@ -47,21 +47,24 @@ pub(super) fn read(body: &[u8]) -> Result<Vec<RemoteModel>, Failure> {
     let models = list.models.into_iter().filter_map(|entry| {
         let id = entry.name.strip_prefix("models/").unwrap_or(&entry.name);
         let answers = |method: &String| method == "generateContent";
+        let draws = FOR_PICTURES.iter().any(|part| id.contains(part));
+        let thinks = entry.thinking && !draws;
         let usable = id.starts_with("gemini-")
             && !NOT_FOR_WORK.iter().any(|part| id.contains(part))
-            && entry.supported_generation_methods.iter().any(answers);
+            && (draws || entry.supported_generation_methods.iter().any(answers));
         usable.then(|| RemoteModel {
             id: id.to_owned(),
             name: entry.display_name.filter(|name| !name.trim().is_empty()),
             context_window: entry.input_token_limit,
             longest_answer: entry.output_token_limit,
-            thinking: thinking(id, entry.thinking),
-            efforts: efforts(id, entry.thinking),
+            thinking: thinking(id, thinks),
+            efforts: efforts(id, thinks),
             sight: Sight::Yes,
+            draws,
         })
     });
     let mut models: Vec<RemoteModel> = models.collect();
-    models.sort_by(|a, b| b.id.cmp(&a.id));
+    models.sort_by(|a, b| (a.draws, &b.id).cmp(&(b.draws, &a.id)));
     Ok(models)
 }
 
@@ -110,12 +113,24 @@ mod tests {
             {"name":"models/gemini-4-neon","displayName":"Gemini Neon",
              "supportedGenerationMethods":["generateContent"]},
             {"name":"models/gemini-3-pro-image","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-nano-banana-3","thinking":true,"supportedGenerationMethods":[]},
             {"name":"models/gemini-embedding-2","supportedGenerationMethods":["embedContent"]},
             {"name":"models/veo-4","supportedGenerationMethods":["predictLongRunning"]}
         ]}"#;
         let models = read(body).unwrap();
         let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, ["gemini-4-neon", "gemini-3.8-flash"]);
+        assert_eq!(
+            ids,
+            [
+                "gemini-4-neon",
+                "gemini-3.8-flash",
+                "gemini-nano-banana-3",
+                "gemini-3-pro-image"
+            ]
+        );
+        let draws: Vec<bool> = models.iter().map(|m| m.draws).collect();
+        assert_eq!(draws, [false, false, true, true]);
+        assert_eq!(models[2].thinking, Thinking::Never);
         assert_eq!(models[1].name.as_deref(), Some("Gemini 3.8 Flash"));
         assert_eq!(models[1].context_window, Some(1_048_576));
         assert_eq!(models[1].longest_answer, Some(65_536));

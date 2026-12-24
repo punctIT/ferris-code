@@ -11,6 +11,7 @@ use common::{Ask, AskAbout, SessionId};
 
 use crate::state::Action;
 use crate::ui::icons::{self, Icon};
+use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
@@ -78,7 +79,7 @@ fn heading(ui: &mut Ui, icon: Icon, tint: Color32, text: &str) {
         let text = RichText::new(text)
             .font(theme::medium(15.0))
             .color(color::text());
-        ui.add(Label::new(text).wrap().selectable(true));
+        selection::label(ui, Label::new(text).wrap());
     });
 }
 

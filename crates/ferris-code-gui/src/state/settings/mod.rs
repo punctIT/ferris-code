@@ -1,8 +1,10 @@
 mod mcp;
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
-use common::ProviderKind;
+use common::{PermissionMode, ProviderKind};
 
 pub use mcp::{McpForm, McpPage, McpRow};
 
@@ -65,7 +67,7 @@ pub struct SettingsState {
     pub url: String,
     pub show_key: bool,
     pub focus_key: bool,
-    pub usage_due: f64,
+    pub usage_read: Option<f64>,
 }
 
 impl SettingsState {
@@ -108,9 +110,34 @@ impl ThemeChoice {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UsageView {
+    pub folded: BTreeSet<ProviderKind>,
+    pub hidden: BTreeSet<ProviderKind>,
+}
+
+impl UsageView {
+    pub fn turn_folded(&mut self, provider: ProviderKind) {
+        turn(&mut self.folded, provider);
+    }
+
+    pub fn turn_hidden(&mut self, provider: ProviderKind) {
+        turn(&mut self.hidden, provider);
+    }
+}
+
+fn turn(all: &mut BTreeSet<ProviderKind>, provider: ProviderKind) {
+    if !all.remove(&provider) {
+        all.insert(provider);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
+    pub mode: PermissionMode,
+    pub knows_full_auto: bool,
     pub theme: ThemeChoice,
     pub show_mascot: bool,
     pub mascot_naps: bool,
@@ -118,11 +145,14 @@ pub struct Prefs {
     pub close_to_tray: bool,
     pub desktop_ferris: bool,
     pub announce_answers: bool,
+    pub usage: UsageView,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            mode: PermissionMode::default(),
+            knows_full_auto: false,
             theme: ThemeChoice::default(),
             show_mascot: true,
             mascot_naps: true,
@@ -130,6 +160,7 @@ impl Default for Prefs {
             close_to_tray: true,
             desktop_ferris: true,
             announce_answers: true,
+            usage: UsageView::default(),
         }
     }
 }

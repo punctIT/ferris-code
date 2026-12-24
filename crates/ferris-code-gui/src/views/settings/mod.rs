@@ -3,6 +3,7 @@ mod controls;
 pub(super) mod mcp;
 mod prompts;
 pub(super) mod providers;
+pub(super) mod usage;
 mod web_search;
 
 use eframe::egui::{
@@ -18,7 +19,6 @@ use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, IconButton};
 use crate::views::ViewContext;
 use crate::views::settings::app::{about, appearance, general, shortcuts};
-use crate::views::settings::providers::usage;
 
 const WIDTH: f32 = 900.0;
 const HEIGHT: f32 = 620.0;

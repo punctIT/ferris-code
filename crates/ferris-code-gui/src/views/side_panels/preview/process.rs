@@ -1,10 +1,11 @@
-use eframe::egui::{CursorIcon, Rect, Role, ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
+use eframe::egui::{CursorIcon, Rect, ScrollArea, Ui, Vec2, pos2, vec2};
 
 use common::{Process, ProcessStatus};
 
 use crate::state::Action;
 use crate::state::store::OpenSession;
 use crate::ui::icons::Icon;
+use crate::ui::text::selection;
 use crate::ui::theme::color;
 use crate::ui::widgets::IconButton;
 use crate::views::ViewContext;
@@ -52,17 +53,14 @@ pub(super) fn process(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession,
         .id_salt(("preview-process", p.id.0))
         .auto_shrink([false, false])
         .stick_to_bottom(true)
-        .show_rows(ui, row, p.output.len(), |ui, range| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for line in &p.output[range] {
-                let (rect, resp) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), row), Sense::hover());
-                resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, line));
-                output::terminal_line(
-                    ui.painter(),
-                    pos2(rect.left() + 12.0, rect.center().y),
-                    line,
-                );
-            }
+        .show(ui, |ui| {
+            let zone = ui.make_persistent_id("output");
+            selection::zone(ui, zone, |ui| {
+                let size = vec2(ui.available_width(), row);
+                selection::rows(ui, p.output.len(), size, |ui, i, rect| {
+                    let area = rect.with_min_x(rect.left() + 12.0);
+                    output::terminal_line(ui, zone.with(i), area, &p.output[i]);
+                });
+            });
         });
 }

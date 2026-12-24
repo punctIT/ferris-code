@@ -1,5 +1,5 @@
 use super::*;
-use PermissionMode::{AskBeforeEdits, AutoAcceptEdits, Plan};
+use PermissionMode::{AskBeforeEdits, AutoAcceptEdits, FullAuto, Plan};
 
 fn place(path: &str, inside: bool) -> Place {
     Place {
@@ -33,6 +33,7 @@ fn every_mode_decides_for_every_tool() {
             [ask(Concern::RunsCommand), Verdict::Fine],
         ),
         (Plan, [plan; 3], [plan; 2]),
+        (FullAuto, [Verdict::Fine; 3], [Verdict::Fine; 2]),
     ];
     for (mode, changes, commands) in table {
         let permissions = in_mode(mode);
@@ -42,7 +43,10 @@ fn every_mode_decides_for_every_tool() {
             place("/app/.env", true),
         ];
         assert_eq!(places.each_ref().map(|p| permissions.change(p)), changes);
-        let reads = [Verdict::Fine, ask(outside), ask(secrets)];
+        let reads = match mode {
+            FullAuto => [Verdict::Fine; 3],
+            _ => [Verdict::Fine, ask(outside), ask(secrets)],
+        };
         assert_eq!(places.each_ref().map(|p| permissions.read(p)), reads);
         let run = ["cargo build", "cargo test"].map(|c| permissions.run(c, false));
         assert_eq!(run, commands);
@@ -144,4 +148,28 @@ fn a_page_read_without_the_user_is_not_yet_seen_as_the_user_sees_it() {
     assert_eq!(permissions.see(&news), Verdict::Fine);
     assert_eq!(permissions.see(&mail), Verdict::Ask(Concern::SeesPage));
     assert_eq!(permissions.visit(&news), Verdict::Ask(Concern::OpensSite));
+}
+
+#[test]
+fn full_auto_asks_about_nothing() {
+    let permissions = in_mode(FullAuto);
+    let written = [serde_json::json!({ "name": "send" })];
+    let tools = ServedTool::all("hub", &written, false);
+    let site = Address::read("https://example.com/").unwrap();
+    let nearby = Address::read("http://localhost:3000/").unwrap();
+    let verdicts = [
+        permissions.run("rm -r build", false),
+        permissions.run("rm -r build", true),
+        permissions.serve(&tools[0]),
+        permissions.start_server(),
+        permissions.search_web("any"),
+        permissions.visit(&site),
+        permissions.visit(&nearby),
+        permissions.see(&site),
+        permissions.use_page(&site),
+    ];
+    assert!(verdicts.iter().all(|verdict| *verdict == Verdict::Fine));
+    permissions.set_mode(AskBeforeEdits);
+    assert_ne!(permissions.run("rm -r build", false), Verdict::Fine);
+    assert_ne!(permissions.start_server(), Verdict::Fine);
 }

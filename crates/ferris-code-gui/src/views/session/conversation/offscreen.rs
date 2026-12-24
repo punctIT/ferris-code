@@ -1,7 +1,8 @@
-use eframe::egui::text_selection::LabelSelectionState;
-use eframe::egui::{AsIdSalt, Rangef, Ui, vec2};
+use eframe::egui::{AsIdSalt, Rangef, Rect, Ui, vec2};
 
 use common::{Block, Message};
+
+use crate::ui::text::selection;
 
 pub struct Offscreen {
     near: Rangef,
@@ -21,10 +22,7 @@ impl Offscreen {
         let seen = ui.clip_rect().y_range();
         Self {
             near: seen.expand(seen.span()),
-            everything: {
-                let selection = ui.ctx().plugin::<LabelSelectionState>();
-                selection.lock().has_selection()
-            },
+            everything: selection::is_held(ui.ctx()),
         }
     }
 
@@ -34,8 +32,8 @@ impl Offscreen {
         id: impl AsIdSalt,
         mark: Option<usize>,
         draw: impl FnOnce(&mut Ui),
-    ) {
-        ui.push_id(id, |ui| {
+    ) -> Rect {
+        let shown = ui.push_id(id, |ui| {
             let place = ui.scope_id().with("height");
             let top = ui.cursor().top();
             let (width, scale) = (ui.available_width(), ui.pixels_per_point());
@@ -60,6 +58,7 @@ impl Offscreen {
                 ui.data_mut(|data| data.insert_temp(place, now));
             }
         });
+        shown.response.rect
     }
 }
 

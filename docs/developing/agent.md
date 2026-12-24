@@ -2,8 +2,9 @@
 
 | Module         | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
-| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `command.rs`, `serve.rs` for MCP servers. `listen.rs` reads what the user wrote meanwhile, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `guard.rs` stops a model that goes in circles |
+| `turn/`        | `run`: one answer, from the question to the last word. `step/` does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `command.rs`, `serve.rs` for MCP servers. `draw.rs` has pictures made, `listen.rs` reads what the user wrote meanwhile, `patience.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `guard.rs` stops a model that goes in circles |
 | `provider/apis/` | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq.rs`, `mistral/`, `deepseek/` and `open_router/` for what is different there, `responses/` for OpenAI, `claude/` for Anthropic, through its SDK, and `gemini/` for Google |
+| `provider/drawing.rs` | A `Wish` for a picture and the `Drawing` that comes back; next to it, `drawing.rs` in `gemini/`, `responses/` and `open_router/` says it in the words of each |
 | `provider/transport/` | `http.rs` sends and listens, `events.rs` cuts a stream into events, `endpoint.rs` has addresses and keys, `limits.rs` reads the limits in the headers |
 | `provider/failure/` | Names what can go wrong; `problem.rs` reads what a provider says when it refuses |
 | `provider/message/` | What is said to a model; `viewer.rs` decides which pictures of a conversation are sent |
@@ -24,7 +25,7 @@
 | `permission/`  | The mode, what the user already agreed to, and what still needs a question        |
 | `prompts/skills/` | Finds skills, fills in their arguments, writes the list the model sees           |
 | `prompts/rules/` | Reads `AGENTS.md` and the other rule files                                       |
-| `prompts/markdown/` | What skills, agents and rules share: front matter, reading files from the project or from home (`shelf.rs`), the lists the model sees (`catalog.rs`), cutting a text that is too long |
+| `prompts/markdown/` | What skills, agents and rules share: front matter, reading files from the project or from home (`shelf.rs`), the lists the model sees (`catalog.rs`), cutting a text that is too long, finding out what a file without a description is for (`gist.rs`) |
 | `context/`     | `instructions.rs` writes the first message, `budget.rs` says how much fits, `window/` leaves out what doesn't, `typed.rs` completes what the user wrote, `size.rs` guesses how many tokens something takes, `notes.rs` asks for a summary and reads it |
 | `fake/`        | A small web server that plays the model in tests, and a pretended MCP server, behind the `fake-model` feature |
 
@@ -80,6 +81,10 @@ Files that may hold secrets are asked for one by one, and `search` skips them an
 6. A command the user always allows, go on. Only exactly the same text counts, so allowing `npm test` doesn't allow
    `npm test && something else`.
 7. Otherwise the mode decides: edits are asked for or accepted, commands are always asked for.
+
+Every question after the second step goes through `PermissionMode::allows`, which says yes to all of them in *full auto*. The first step stays: `.git` is closed in every mode.
+`ask_user` isn't offered then, and a call that comes anyway gets the answer that nobody is there. Commands still start in the lock, and `outside` still opens it. The app asks before it
+turns the mode on, and `PermissionMode::next`, behind `Shift+Tab`, goes around it.
 
 The mode is shared with the running turn, so a change counts from the next step.
 
@@ -179,6 +184,11 @@ so the same picture is there once. A message holds only the name of the file. `V
 and a sentence in place of the others or for a model that can't see. Groq takes pictures only from the user, so there the picture a tool found comes
 in a message after its result.
 
+**Pictures a model makes.** `RemoteModel::draws` marks the models that only make pictures. When one of them is chosen, the turn is `turn::draw`: the last message is the `Wish`, with its pictures or, when it has
+none, the last one made. A model that writes gets the tool `make_picture` when its provider has a painter (`Provider::painter_for` in the service; at OpenRouter only one from the same maker), so
+what the user says goes to nobody new. `Album::keep_whole` keeps the picture as it came, for the user to save, and a small one next to it for models. What was made goes back to a model with the next
+message of the user, because an answer can't hold pictures everywhere. The app hears about it as `Progress::Picture`, or as the result of the tool.
+
 **Servers of your own.** Ollama and Atomic Chat need no key (`needs_key`), though Atomic Chat may ask for one (`takes_key`).
 They can be anywhere in the network, so `providers/address.rs` of the service accepts just the address of a computer and fills in the rest.
 A key normally travels only over `https`; `Endpoint::own_network` lets these two send it over `http`, but only to an address
@@ -200,7 +210,7 @@ read the folder of that skill, and nothing else. `skills/studio.md` is part of t
 or of the project with the same name wins. The model starts it too, when the user asks for a design in their own words.
 
 **Agents of the user.** `OwnAgents::find` reads `.agents/agents` and `.claude/agents`, first in the project and then in the
-user's home, again at every message. `Crew` puts them next to the two built-in ones, and one of the user's with the name of a
+user's home, again at every message. A file without a `description` counts too, with its `gist` in that place; only an empty one and a readme are left out. `Crew` puts them next to the two built-in ones, and one of the user's with the name of a
 built-in one takes its place. `spawn_agent` names a member of the crew; `Dispatch` asks the crew for it, and the `Member` it
 gets says which tools it has, which model its file asks for and what its instructions are. `Allowed` reads the names of tools
 that Claude Code uses as well as ours. It can only take tools away: what is left still goes through `permission/`. Plan mode

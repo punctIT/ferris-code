@@ -9,7 +9,11 @@ impl Providers {
     pub fn named(&self, written: &str) -> Option<String> {
         let written = bare(written);
         let models = self.models();
-        let known = || models.iter().filter(|model| model.available);
+        let known = || {
+            models
+                .iter()
+                .filter(|model| model.available && !model.draws)
+        };
         let called = |model: &&ModelInfo| {
             let id = model.id.to_lowercase();
             let names = [&model.name, &model.short].map(|name| name.to_lowercase());

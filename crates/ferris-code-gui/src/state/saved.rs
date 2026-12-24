@@ -87,6 +87,7 @@ impl Saved {
         state.preview.width = width(self.panels.preview, &PREVIEW);
         state.composer.remember(&self.recent_folders);
         state.composer.usual.model.clone_from(&self.model);
+        state.composer.usual.mode = self.preferences.mode;
         state.composer.usual.thinking = self.thinking;
         state.composer.usual.effort = self.effort;
         state.composer.agents.clone_from(&self.agent_models);
@@ -103,6 +104,8 @@ fn width(saved: u32, size: &PanelSize) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use common::{PermissionMode, ProviderKind};
+
     use super::*;
     use crate::state::ThemeChoice;
 
@@ -112,6 +115,9 @@ mod tests {
         let mut before = UiState::default();
         before.prefs.theme = ThemeChoice::Light;
         before.prefs.show_mascot = false;
+        before.prefs.usage.turn_folded(ProviderKind::Groq);
+        before.prefs.usage.turn_hidden(ProviderKind::Local);
+        before.prefs.mode = PermissionMode::AutoAcceptEdits;
         before.reduce_motion = true;
         before.shows_thinking = true;
         before.sidebar.width = 333.4;
@@ -135,6 +141,7 @@ mod tests {
         assert_eq!(after.hidden_lists, before.hidden_lists);
         assert_eq!(after.composer.recent, [folder]);
         assert_eq!(after.composer.usual.model, "groq/fast");
+        assert_eq!(after.composer.usual.mode, before.prefs.mode);
         assert!(!after.composer.usual.thinking);
         assert_eq!(after.composer.usual.effort, Some(Effort::High));
         assert_eq!(after.composer.agents, before.composer.agents);

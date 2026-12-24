@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Effort;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum ProviderKind {
     Groq,
     Anthropic,
@@ -48,6 +48,7 @@ pub struct ModelInfo {
     pub short: String,
     pub available: bool,
     pub uses_tools: bool,
+    pub draws: bool,
     pub note: Option<String>,
     pub thinking: Thinking,
     pub efforts: Vec<Effort>,

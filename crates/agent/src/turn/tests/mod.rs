@@ -16,7 +16,7 @@ use crate::fake::{FakeModel, Reply, TestFolder};
 use crate::project::workspace::Boundary;
 use crate::prompts::skills::Skills;
 use crate::provider::{Api, Endpoint, Key};
-use crate::tools::Kit;
+use crate::tools::{Kit, Toolbox};
 use extensions::helping::{Assistant, Crew};
 
 const FAST: Pace = Pace(Duration::from_millis(4));
@@ -137,6 +137,7 @@ fn task(api: Api, model: &FakeModel, history: Vec<ChatMessage>) -> Task {
         },
         history,
         tools: None,
+        painter: None,
         album: Arc::default(),
     }
 }

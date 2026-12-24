@@ -1,3 +1,4 @@
+mod drawing;
 mod models;
 mod stream;
 mod talk;
@@ -10,6 +11,8 @@ use reqwest::Client;
 use crate::provider::apis::responses::stream::Reader;
 use crate::provider::transport::http::{self, with_key};
 use crate::provider::{Answer, Endpoint, Failure, Heard, Question, RemoteModel};
+
+pub(in crate::provider) use drawing::draw;
 
 static KEEPS_THOUGHTS: AtomicBool = AtomicBool::new(false);
 

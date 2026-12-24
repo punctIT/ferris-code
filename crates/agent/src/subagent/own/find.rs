@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use common::{Effort, Origin};
 
-use crate::prompts::markdown::{FrontMatter, Shelf, first_bytes, is_name};
+use crate::prompts::markdown::{FrontMatter, Shelf, first_bytes, gist, is_name};
 use crate::subagent::own::OwnAgent;
 use crate::tools::Allowed;
 
@@ -12,6 +12,7 @@ const MOST: usize = 100;
 const LONGEST_DESCRIPTION: usize = 1536;
 const MODEL_OF_THE_CONVERSATION: &str = "inherit";
 const PLAN: &str = "plan";
+const ABOUT_THE_FOLDER: &str = "readme";
 
 pub fn on(shelf: Shelf<'_>) -> Vec<OwnAgent> {
     let paths = FOLDERS.map(|folder| shelf.pages(folder, DEEPEST, MOST));
@@ -22,13 +23,16 @@ pub fn on(shelf: Shelf<'_>) -> Vec<OwnAgent> {
 
 fn agent((file, text): (PathBuf, String), origin: Origin) -> Option<OwnAgent> {
     let (head, body) = FrontMatter::split(&text);
-    let description = head.text("description")?;
     let name = head.text("name").or_else(|| name_of(&file))?;
+    let about = head.text("description");
+    let is_agent = about.is_some() || !name.eq_ignore_ascii_case(ABOUT_THE_FOLDER);
+    let about = about.unwrap_or_else(|| gist(body));
     let name = name.split_whitespace().collect::<Vec<_>>().join("-");
     let model = head.text("model");
-    is_name(&name).then(|| OwnAgent {
+    let ready = is_agent && is_name(&name) && !about.is_empty();
+    ready.then(|| OwnAgent {
         name,
-        description: first_bytes(&description, LONGEST_DESCRIPTION).to_owned(),
+        description: first_bytes(&about, LONGEST_DESCRIPTION).to_owned(),
         allowed: allowed(&head),
         model: model.filter(|model| model != MODEL_OF_THE_CONVERSATION),
         effort: head.text("effort").and_then(|name| Effort::named(&name)),

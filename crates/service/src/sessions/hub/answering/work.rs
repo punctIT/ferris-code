@@ -99,6 +99,7 @@ pub async fn work(
             task.tools = ready.tools;
             Ending::Finished(match desk.job {
                 Job::Answer => turn::run(&client, &task, pace, &desk).await,
+                Job::Draw => turn::draw(&client, &task, pace, &desk).await,
                 Job::Summarize => turn::compact(&client, &task, pace, &desk).await,
             })
         }

@@ -5,6 +5,7 @@ use eframe::egui::{Context, Id};
 
 pub const LIVELY: f32 = 60.0;
 pub const CALM: f32 = 30.0;
+pub const QUIET: f32 = 15.0;
 pub const RARE: f32 = 2.0;
 
 fn refresh_hz() -> f32 {
@@ -74,6 +75,7 @@ mod tests {
         assert_eq!(vblanks(144.0, LIVELY), 2.0);
         assert_eq!(vblanks(165.0, LIVELY), 3.0);
         assert_eq!(vblanks(144.0, CALM), 5.0);
+        assert_eq!(vblanks(144.0, QUIET), 10.0);
         assert_eq!(vblanks(30.0, LIVELY), 1.0);
     }
 }

@@ -1,18 +1,21 @@
+use std::sync::Arc;
+
+use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{
-    self, Align2, Color32, CursorIcon, Id, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
-    WidgetInfo, vec2,
+    self, Align2, Color32, CursorIcon, Galley, Id, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, Vec2, WidgetInfo, vec2,
 };
 
 use common::{Diff, DiffLine, DiffLineKind};
 
-use crate::ui::text::syntax;
+use crate::ui::text::{selection, syntax};
 use crate::ui::theme::{self, color};
 
 const INSET: f32 = 26.0;
 const LINE: f32 = 21.0;
 const LAST_LINES: usize = 14;
 
-fn output_box(ui: &mut Ui, height: f32, paint: impl FnOnce(&egui::Painter, Rect)) {
+fn output_box(ui: &mut Ui, height: f32, draw: impl FnOnce(&mut Ui, Rect)) -> Rect {
     let (outer, _) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), height + 8.0),
         Sense::hover(),
@@ -29,39 +32,44 @@ fn output_box(ui: &mut Ui, height: f32, paint: impl FnOnce(&egui::Painter, Rect)
         Stroke::new(1.0, color::border()),
         StrokeKind::Inside,
     );
-    let clip = rect.shrink(1.0).intersect(p.clip_rect());
-    paint(&p.with_clip_rect(clip), rect);
+    let clip = rect.shrink(1.0).intersect(ui.clip_rect());
+    let mut inside = ui.new_child(UiBuilder::new().max_rect(rect));
+    inside.set_clip_rect(clip);
+    draw(&mut inside, rect);
+    rect
 }
 
 pub(in crate::views) fn diff_box(ui: &mut Ui, diff: &Diff, lang: &str) {
-    output_box(ui, diff_height(diff), |p, rect| {
-        paint_diff(p, rect, diff, lang);
+    output_box(ui, diff_height(diff), |ui, rect| {
+        diff_lines(ui, rect, diff, lang);
     });
 }
 
 pub(in crate::views) fn diff_rows(ui: &mut Ui, diff: &Diff, lang: &str) {
     let size = vec2(ui.available_width(), diff_height(diff));
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    paint_diff(ui.painter(), rect, diff, lang);
+    diff_lines(ui, rect, diff, lang);
 }
 
 fn diff_height(diff: &Diff) -> f32 {
     12.0 + LINE * diff.lines.len() as f32
 }
 
-fn paint_diff(p: &egui::Painter, rect: Rect, diff: &Diff, lang: &str) {
+fn diff_lines(ui: &mut Ui, rect: Rect, diff: &Diff, lang: &str) {
     let spans = syntax::lines(lang, diff.lines.iter().map(|l| l.text.as_str()));
     let most = diff.lines.iter().map(|l| l.number).max().unwrap_or(0);
-    let digits = p.layout_no_wrap(most.to_string(), theme::mono(12.5), color::muted());
+    let digits = ui
+        .painter()
+        .layout_no_wrap(most.to_string(), theme::mono(12.5), color::muted());
     let code = rect.left() + 14.0 + digits.size().x.max(16.0) + 14.0;
     for (i, line) in diff.lines.iter().enumerate() {
         let top = rect.top() + 6.0 + LINE * i as f32;
         let row = Rect::from_min_size(Pos2::new(rect.left(), top), Vec2::new(rect.width(), LINE));
-        if !p.clip_rect().intersects(row) {
+        if !selection::is_needed(ui, row) {
             continue;
         }
         if line.kind == DiffLineKind::Gap {
-            paint_gap(p, row, code, line);
+            paint_gap(ui.painter(), row, code, line);
             continue;
         }
         let (bg, fg, gutter) = match line.kind {
@@ -79,6 +87,7 @@ fn paint_diff(p: &egui::Painter, rect: Rect, diff: &Diff, lang: &str) {
                 (Color32::TRANSPARENT, color::secondary(), color::muted())
             }
         };
+        let p = ui.painter();
         p.rect_filled(row, 0, bg);
         p.text(
             Pos2::new(code - 14.0, row.center().y),
@@ -95,7 +104,9 @@ fn paint_diff(p: &egui::Painter, rect: Rect, diff: &Diff, lang: &str) {
         let line_spans = spans.get(i).map_or(&[][..], |s| s);
         let galley = p.layout_job(syntax::line_job(&line.text, line_spans, 12.5, fade));
         let y = row.center().y - galley.size().y / 2.0;
-        p.galley(Pos2::new(code, y), galley, fg);
+        let id = ui.make_persistent_id(("line", i));
+        let area = row.with_min_x(code);
+        selection::words(ui, id, area, Pos2::new(code, y), galley, fg);
     }
 }
 
@@ -143,7 +154,7 @@ const BAD: &[&str] = &[
     "✖",
 ];
 
-pub(in crate::views) fn terminal_box(ui: &mut Ui, id: Id, lines: &[String]) {
+pub(in crate::views) fn terminal_box(ui: &mut Ui, id: Id, lines: &[String]) -> Rect {
     let whole = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
     let hidden = lines.len().saturating_sub(LAST_LINES);
     let (first, more) = if hidden == 0 {
@@ -156,7 +167,7 @@ pub(in crate::views) fn terminal_box(ui: &mut Ui, id: Id, lines: &[String]) {
     let shown = &lines[first..];
     let height = 16.0 + LINE * (shown.len() + more).max(1) as f32;
     let mut toggle = None;
-    output_box(ui, height, |p, rect| {
+    let area = output_box(ui, height, |ui, rect| {
         let row = |i: usize| {
             let top = rect.top() + 8.0 + LINE * i as f32;
             Rect::from_min_size(Pos2::new(rect.left(), top), vec2(rect.width(), LINE))
@@ -166,8 +177,9 @@ pub(in crate::views) fn terminal_box(ui: &mut Ui, id: Id, lines: &[String]) {
         }
         for (i, line) in shown.iter().enumerate() {
             let row = row(i + more);
-            if p.clip_rect().intersects(row) {
-                terminal_line(p, Pos2::new(rect.left() + 14.0, row.center().y), line);
+            if selection::is_needed(ui, row) {
+                let id = id.with(("line", first + i));
+                terminal_line(ui, id, row.with_min_x(rect.left() + 14.0), line);
             }
         }
     });
@@ -195,44 +207,47 @@ pub(in crate::views) fn terminal_box(ui: &mut Ui, id: Id, lines: &[String]) {
             ui.data_mut(|data| data.insert_temp(id, !whole));
         }
     }
+    area
 }
 
 fn is_bad(line: &str) -> bool {
     BAD.iter().any(|word| line.starts_with(word)) || line.contains("FAILED")
 }
 
-pub(in crate::views) fn terminal_line(p: &egui::Painter, at: Pos2, line: &str) {
-    let trimmed = line.trim_start();
-    let verb = GOOD.iter().find(|word| trimmed.starts_with(*word));
-    let (prefix, prefix_color) = if let Some(v) = verb {
-        (
-            &line[..line.len() - trimmed.len() + v.len()],
-            color::green(),
-        )
-    } else if trimmed.starts_with("test result:") {
-        (
-            &line[..line.len() - trimmed.len() + "test result:".len()],
-            color::muted(),
-        )
-    } else if is_bad(trimmed) {
-        (line, color::red())
-    } else {
-        ("", color::secondary())
-    };
-    let g = p.layout_no_wrap(prefix.to_owned(), theme::mono(12.5), prefix_color);
-    let w = g.size().x;
-    let h = g.size().y;
-    p.galley(Pos2::new(at.x, at.y - h / 2.0), g, prefix_color);
-    p.text(
-        Pos2::new(at.x + w, at.y),
-        Align2::LEFT_CENTER,
-        &line[prefix.len()..],
-        theme::mono(12.5),
-        color::secondary(),
-    );
+pub(in crate::views) fn terminal_line(ui: &mut Ui, id: Id, row: Rect, line: &str) {
+    let galley = terminal_words(ui.painter(), line);
+    let at = Pos2::new(row.left(), row.center().y - galley.size().y / 2.0);
+    selection::words(ui, id, row, at, galley, color::secondary());
 }
 
-pub(in crate::views) fn text_box(ui: &mut Ui, lines: &[String]) {
+fn terminal_words(p: &egui::Painter, line: &str) -> Arc<Galley> {
+    let (marked, tint) = marked_part(line);
+    let mut job = LayoutJob::default();
+    for (text, tint) in [
+        (&line[..marked], tint),
+        (&line[marked..], color::secondary()),
+    ] {
+        job.append(text, 0.0, TextFormat::simple(theme::mono(12.5), tint));
+    }
+    p.layout_job(job)
+}
+
+fn marked_part(line: &str) -> (usize, Color32) {
+    const RESULT: &str = "test result:";
+    let trimmed = line.trim_start();
+    let indent = line.len() - trimmed.len();
+    if let Some(word) = GOOD.iter().find(|word| trimmed.starts_with(*word)) {
+        (indent + word.len(), color::green())
+    } else if trimmed.starts_with(RESULT) {
+        (indent + RESULT.len(), color::muted())
+    } else if is_bad(trimmed) {
+        (line.len(), color::red())
+    } else {
+        (0, color::secondary())
+    }
+}
+
+pub(in crate::views) fn text_box(ui: &mut Ui, lines: &[String]) -> Rect {
     let inside = ui.available_width() - INSET - 28.0;
     let text = ui.painter().layout(
         lines.join("\n"),
@@ -240,9 +255,11 @@ pub(in crate::views) fn text_box(ui: &mut Ui, lines: &[String]) {
         color::secondary(),
         inside,
     );
-    output_box(ui, text.size().y + 20.0, |p, rect| {
-        p.galley(rect.min + Vec2::new(14.0, 10.0), text, color::secondary());
-    });
+    output_box(ui, text.size().y + 20.0, |ui, rect| {
+        let id = ui.make_persistent_id("words");
+        let at = rect.min + Vec2::new(14.0, 10.0);
+        selection::words(ui, id, rect, at, text, color::secondary());
+    })
 }
 
 #[cfg(test)]

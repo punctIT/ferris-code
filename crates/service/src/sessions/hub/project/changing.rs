@@ -1,7 +1,5 @@
 use agent::provider::ChatMessage;
-use common::{
-    AskAbout, AskReply, Block, Choice, Concern, MessageId, PermissionMode, ProcessId, SessionId,
-};
+use common::{AskAbout, AskReply, Block, Choice, MessageId, PermissionMode, ProcessId, SessionId};
 
 use crate::server::ClientId;
 use crate::sessions::hub::Hub;
@@ -30,15 +28,12 @@ impl Hub {
             return;
         };
         session.kit.permissions.set_mode(mode);
-        if mode != PermissionMode::AutoAcceptEdits {
-            return;
-        }
-        let only_a_change = |about: &AskAbout| match about {
-            AskAbout::Permission(permission) => permission.concern == Concern::ChangesFiles,
+        let is_allowed = |about: &AskAbout| match about {
+            AskAbout::Permission(permission) => mode.allows(permission.concern),
             AskAbout::Question(_) | AskAbout::Plan => false,
         };
         let asks = self.asks_of(id).into_iter();
-        let settled: Vec<_> = asks.filter(|ask| only_a_change(&ask.about)).collect();
+        let settled: Vec<_> = asks.filter(|ask| is_allowed(&ask.about)).collect();
         for ask in settled {
             self.reply(id, ask.id, AskReply::AllowOnce);
         }

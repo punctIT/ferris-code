@@ -52,6 +52,22 @@ impl Permissions {
         self.mode().only_plans()
     }
 
+    pub fn never_asks(&self) -> bool {
+        self.mode().never_asks()
+    }
+
+    fn ask(&self, concern: Concern) -> Verdict {
+        if self.mode().allows(concern) {
+            Verdict::Fine
+        } else {
+            Verdict::Ask(concern)
+        }
+    }
+
+    pub fn start_server(&self) -> Verdict {
+        self.ask(Concern::StartsServer)
+    }
+
     pub fn set_commands(&self, always_allowed: BTreeSet<String>) {
         *lock(&self.commands) = always_allowed;
     }
@@ -87,7 +103,7 @@ impl Permissions {
         } else if lock(&self.served).contains(&tool.title()) {
             Verdict::Fine
         } else {
-            Verdict::Ask(Concern::UsesServer)
+            self.ask(Concern::UsesServer)
         }
     }
 
@@ -107,7 +123,7 @@ impl Permissions {
         if lock(&self.sites).contains(&search_with(engine)) {
             Verdict::Fine
         } else {
-            Verdict::Ask(Concern::SearchesWeb)
+            self.ask(Concern::SearchesWeb)
         }
     }
 
@@ -119,7 +135,7 @@ impl Permissions {
         if lock(&self.sites).contains(&seeing(address)) {
             Verdict::Fine
         } else {
-            Verdict::Ask(Concern::SeesPage)
+            self.ask(Concern::SeesPage)
         }
     }
 
@@ -133,7 +149,7 @@ impl Permissions {
         } else if lock(&self.sites).contains(&using(address)) {
             Verdict::Fine
         } else {
-            Verdict::Ask(Concern::UsesPage)
+            self.ask(Concern::UsesPage)
         }
     }
 
@@ -141,15 +157,15 @@ impl Permissions {
         if lock(&self.sites).contains(&address.site()) {
             Verdict::Fine
         } else if address.is_nearby() {
-            Verdict::Ask(Concern::OpensNearby)
+            self.ask(Concern::OpensNearby)
         } else {
-            Verdict::Ask(Concern::OpensSite)
+            self.ask(Concern::OpensSite)
         }
     }
 
     pub fn read(&self, place: &Place) -> Verdict {
         let concern = self.grants.concern(place, Reach::Read);
-        concern.map_or(Verdict::Fine, Verdict::Ask)
+        concern.map_or(Verdict::Fine, |concern| self.ask(concern))
     }
 
     pub fn change(&self, place: &Place) -> Verdict {
@@ -159,15 +175,8 @@ impl Permissions {
         if self.only_plans() {
             return Verdict::Never(ONLY_PLANS);
         }
-        if let Some(concern) = self.grants.concern(place, Reach::Change) {
-            return Verdict::Ask(concern);
-        }
-        match self.mode() {
-            PermissionMode::AutoAcceptEdits => Verdict::Fine,
-            PermissionMode::AskBeforeEdits | PermissionMode::Plan => {
-                Verdict::Ask(Concern::ChangesFiles)
-            }
-        }
+        let concern = self.grants.concern(place, Reach::Change);
+        self.ask(concern.unwrap_or(Concern::ChangesFiles))
     }
 
     pub fn run(&self, command: &str, locked: bool) -> Verdict {
@@ -177,9 +186,9 @@ impl Permissions {
         } else if allowed.contains(command) || (locked && allowed.contains(&when_locked(command))) {
             Verdict::Fine
         } else if locked {
-            Verdict::Ask(Concern::RunsLocked)
+            self.ask(Concern::RunsLocked)
         } else {
-            Verdict::Ask(Concern::RunsCommand)
+            self.ask(Concern::RunsCommand)
         }
     }
 }

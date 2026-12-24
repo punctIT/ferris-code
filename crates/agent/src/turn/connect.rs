@@ -1,11 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Concern, ToolKind, ToolOutput, ToolStatus};
+use common::{ToolKind, ToolOutput, ToolStatus};
 use tokio::time::{Instant, timeout_at};
 
 use crate::mcp::{Server, State};
-use crate::permission::Verdict;
 use crate::provider::ChatMessage;
 use crate::tools::{Report, Toolbox};
 use crate::turn::Host;
@@ -41,7 +40,7 @@ async fn start<H: Host>(tools: &Toolbox, host: &H) {
         let mut card = Card::new(ToolKind::Connect, name, host);
         let mut end = end;
         if server.has_to_ask() {
-            let verdict = Verdict::Ask(Concern::StartsServer);
+            let verdict = tools.kit.permissions.start_server();
             let what = server.definition.whole();
             match card.agree(verdict, what, ToolOutput::None).await {
                 Ok(Yes::ByRule | Yes::Once | Yes::InSession | Yes::Always) => {

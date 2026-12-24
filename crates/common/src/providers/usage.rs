@@ -54,6 +54,11 @@ pub struct Limit {
 }
 
 impl Limit {
+    pub fn share(self) -> f32 {
+        let share = self.left as f32 / self.most.max(1) as f32;
+        share.clamp(0.0, 1.0)
+    }
+
     pub fn after(self, seconds: u64) -> Self {
         let left = self.left.min(self.most);
         let wait = u64::from(self.full_in);
@@ -76,6 +81,15 @@ pub struct ModelLimits {
     pub limits: Vec<Limit>,
 }
 
+impl ModelLimits {
+    pub fn main(&self) -> Option<Limit> {
+        let limits = self.limits.iter().copied();
+        let mut a_day = limits.clone().filter(|l| l.of == LimitOf::RequestsPerDay);
+        let least = limits.min_by(|a, b| a.share().total_cmp(&b.share()));
+        a_day.next().or(least)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DayUsage {
     pub day: String,
@@ -90,6 +104,10 @@ pub struct ProviderUsage {
 }
 
 impl ProviderUsage {
+    pub fn limits_of(&self, model: &str) -> Option<&ModelLimits> {
+        self.limits.iter().find(|limits| limits.model == model)
+    }
+
     pub fn today(&self) -> Spent {
         self.days.last().map(|day| day.spent).unwrap_or_default()
     }
@@ -106,6 +124,29 @@ impl ProviderUsage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_day_matters_more_than_the_minute() {
+        let limit = |of, most, left| Limit {
+            of,
+            most,
+            left,
+            full_in: 0,
+        };
+        let day = limit(LimitOf::RequestsPerDay, 100, 84);
+        let requests = limit(LimitOf::RequestsPerMinute, 10, 9);
+        let tokens = limit(LimitOf::TokensPerMinute, 8000, 2000);
+        let main = |limits: &[Limit]| {
+            let limits = limits.to_vec();
+            let model = String::from("any");
+            ModelLimits { model, limits }.main()
+        };
+        assert_eq!(main(&[requests, tokens, day]), Some(day));
+        assert_eq!(main(&[requests, tokens]), Some(tokens));
+        assert_eq!(main(&[]), None);
+        assert_eq!(tokens.share(), 0.25);
+        assert_eq!(limit(LimitOf::RequestsPerDay, 0, 5).share(), 1.0);
+    }
 
     #[test]
     fn a_limit_fills_up_again_with_time() {

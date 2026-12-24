@@ -101,7 +101,7 @@ pub fn paint(painter: &Painter, box_rect: Rect, state: MascotState, id: Id) {
     let reduce = reduce_motion(ctx);
     draw(painter, box_rect, state, id, reduce);
     if !reduce {
-        frame_pacing::next_frame(ctx, frame_pacing::LIVELY);
+        frame_pacing::next_frame(ctx, frame_pacing::CALM);
     }
 }
 

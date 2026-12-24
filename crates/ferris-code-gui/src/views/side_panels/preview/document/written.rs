@@ -4,6 +4,7 @@ use eframe::egui::{Frame, Id, Margin, ScrollArea, Ui};
 
 use common::{FileView, Piece};
 
+use crate::ui::text::selection;
 use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::session::conversation::piece;
@@ -42,26 +43,29 @@ pub(super) fn written(ui: &mut Ui, cx: &mut ViewContext<'_>, file: &FileView, pi
         .id_salt(("preview-document", &file.path))
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            Frame::new()
-                .inner_margin(Margin::symmetric(18, 18))
-                .show(ui, |ui| {
-                    widgets::centered(ui, COLUMN, |ui| {
-                        ui.spacing_mut().item_spacing.y = BETWEEN;
-                        measured.start(file.version, ui.available_width(), pieces.len());
-                        let seen = ui.clip_rect().expand(NEARBY).y_range();
-                        for (i, (part, height)) in
-                            pieces.iter().zip(&mut measured.heights).enumerate()
-                        {
-                            let top = ui.cursor().top();
-                            let is_far = top > seen.max || top + *height < seen.min;
-                            if *height > 0.0 && is_far {
-                                ui.add_space(*height);
-                                continue;
+            selection::zone(ui, Id::unique("document"), |ui| {
+                Frame::new()
+                    .inner_margin(Margin::symmetric(18, 18))
+                    .show(ui, |ui| {
+                        widgets::centered(ui, COLUMN, |ui| {
+                            ui.spacing_mut().item_spacing.y = BETWEEN;
+                            measured.start(file.version, ui.available_width(), pieces.len());
+                            let held = selection::is_held(ui.ctx());
+                            let seen = ui.clip_rect().expand(NEARBY).y_range();
+                            for (i, (part, height)) in
+                                pieces.iter().zip(&mut measured.heights).enumerate()
+                            {
+                                let top = ui.cursor().top();
+                                let is_far = top > seen.max || top + *height < seen.min;
+                                if *height > 0.0 && is_far && !held {
+                                    ui.add_space(*height);
+                                    continue;
+                                }
+                                piece(ui, cx, i, part);
+                                *height = ui.cursor().top() - top;
                             }
-                            piece(ui, cx, i, part);
-                            *height = ui.cursor().top() - top;
-                        }
+                        });
                     });
-                });
+            });
         });
 }

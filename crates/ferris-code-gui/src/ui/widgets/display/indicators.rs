@@ -12,7 +12,7 @@ pub fn spinner(painter: &Painter, center: Pos2, radius: f32, time: f64, reduce_m
         return;
     }
     if !reduce_motion {
-        frame_pacing::next_frame(painter.ctx(), frame_pacing::LIVELY);
+        frame_pacing::next_frame(painter.ctx(), frame_pacing::CALM);
     }
     painter.circle_stroke(center, radius, Stroke::new(2.0, color::input_border()));
     let start = if reduce_motion {

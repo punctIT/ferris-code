@@ -1,3 +1,4 @@
+mod drawing;
 mod helping;
 mod pictures;
 mod talking;

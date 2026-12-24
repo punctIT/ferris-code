@@ -67,7 +67,9 @@ fn talk(
     loop {
         match lines.read::<ClientRequest>() {
             Ok(request) => {
-                log::line(&format!("app {id} asks: {}", log::describe(&request)));
+                if !matches!(request, ClientRequest::ReadUsage) {
+                    log::line(&format!("app {id} asks: {}", log::describe(&request)));
+                }
                 let _ = inputs.send(Input::Asked(id, request));
             }
             Err(err) => return err,

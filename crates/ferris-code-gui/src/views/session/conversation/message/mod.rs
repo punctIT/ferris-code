@@ -3,8 +3,8 @@ mod task_list;
 mod tool_call;
 
 use eframe::egui::{
-    Align, Align2, CornerRadius, Frame, Label, Margin, Pos2, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui, Vec2,
+    Align, Align2, Color32, CornerRadius, Frame, Label, Margin, Pos2, Rect, RichText, Sense,
+    Stroke, StrokeKind, Ui, Vec2,
 };
 
 use common::{Block, Message, Notice, Picture, Remedy};
@@ -12,9 +12,9 @@ use common::{Block, Message, Notice, Picture, Remedy};
 use crate::state::store::OpenSession;
 use crate::state::{Action, SettingsPage, ToolKey};
 use crate::ui::icons::{self, Icon};
-use crate::ui::text::inline;
+use crate::ui::text::{inline, selection};
 use crate::ui::theme::{self, color};
-use crate::ui::widgets;
+use crate::ui::widgets::{self, IconButton};
 use crate::views::ViewContext;
 use crate::views::session::conversation::cards::agent_card::agent_cards;
 use crate::views::session::conversation::message::answer_text::{answer_text, code_block};
@@ -66,8 +66,21 @@ pub fn user_message(ui: &mut Ui, cx: &mut ViewContext<'_>, msg: &Message) {
         Stroke::new(1.0, color::border()),
         StrokeKind::Inside,
     );
-    ui.painter()
-        .galley(rect.min + Vec2::new(16.0, 10.0), galley, color::text());
+    let id = ui.make_persistent_id("words");
+    let at = rect.min + Vec2::new(16.0, 10.0);
+    selection::words(ui, id, rect, at, galley, color::text());
+
+    let place = Pos2::new(rect.left() - 20.0, rect.bottom() - 16.0);
+    let place = Rect::from_center_size(place, Vec2::splat(28.0));
+    let tint = if ui.rect_contains_pointer(row) {
+        color::muted()
+    } else {
+        Color32::TRANSPARENT
+    };
+    let copy = IconButton::new(Icon::Copy, "Copy message").size(28.0, 14.0);
+    if ui.put(place, copy.color(tint)).clicked() {
+        cx.act(Action::Copy(text));
+    }
 }
 
 pub fn assistant_message(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, msg: &Message) {
@@ -111,7 +124,7 @@ pub fn assistant_message(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSessi
             }
             Block::Text(text) => answer_text(ui, cx, text),
             Block::Thoughts(_) => {}
-            Block::Picture(picture) => pictures::show(ui, cx, &[picture], Align::Min),
+            Block::Picture(picture) => pictures::show_made(ui, cx, picture),
             Block::Code { lang, code } => {
                 ui.push_id(i, |ui| code_block(ui, cx, lang, code));
             }
@@ -141,7 +154,7 @@ fn notice(ui: &mut Ui, cx: &mut ViewContext<'_>, notice: &Notice, last: bool) {
                 let text = RichText::new(&notice.text)
                     .font(theme::sans(14.0))
                     .color(color::text_row());
-                ui.add(Label::new(text).wrap().selectable(true));
+                selection::label(ui, Label::new(text).wrap());
             });
             let Some(remedy) = notice.remedy.filter(|_| last) else {
                 return;

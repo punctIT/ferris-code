@@ -1,5 +1,6 @@
 mod backdrop;
 mod ferris;
+mod tide;
 
 use eframe::egui::{Frame, Margin, Pos2, Rect, Sense, Ui, Vec2};
 
@@ -12,6 +13,7 @@ use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::frame::connection;
 use crate::views::home::ferris::toy;
+use crate::views::home::tide::Tide;
 use crate::views::session::composer;
 
 pub use backdrop::{Look, install};
@@ -22,11 +24,15 @@ const GAP: f32 = 20.0;
 const CONTENT: f32 = MASCOT / 2.0 + GAP + 127.0;
 
 pub fn scenery(ui: &Ui, cx: &ViewContext<'_>, stage: Rect, look: Look) {
-    let still = cx.state.reduce_motion;
-    let time = if still { 0.0 } else { cx.time };
-    backdrop::paint(ui.painter(), ui.ctx().content_rect(), stage, time, look);
-    if !still {
-        frame_pacing::next_frame(ui.ctx(), frame_pacing::CALM);
+    let tide = if cx.state.reduce_motion {
+        Tide::default()
+    } else {
+        Tide::of(ui, cx.time, cx.state.last_input)
+    };
+    let canvas = ui.ctx().content_rect();
+    backdrop::paint(ui.painter(), canvas, stage, tide.time, look);
+    if tide.moves {
+        frame_pacing::next_frame(ui.ctx(), frame_pacing::QUIET);
     }
 }
 
