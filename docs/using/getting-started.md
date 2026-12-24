@@ -35,7 +35,8 @@ cargo run --release -p ferris-code-gui
 ```
 
 The app starts everything else it needs, and closes it again when you quit. Closing the window can also
-hide the app in the tray, where it keeps working; use **Quit** in the tray menu to stop it.
+hide the app in the tray, where it keeps working; use **Quit** in the tray menu to stop it. Meanwhile Ferris
+walks along the bottom of your screen and tells you when an answer is ready. **Settings → Appearance** turns that off.
 
 ferris-code is made for Windows and doesn't work on Linux or macOS. [Another system](../../CONTRIBUTING.md#another-system) says what is missing there, for who wants to help.
 

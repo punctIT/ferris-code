@@ -12,7 +12,7 @@ pub(in crate::views) use terminal::{terminal_box, terminal_line};
 const INSET: f32 = 26.0;
 const LINE: f32 = 21.0;
 fn output_box(ui: &mut Ui, height: f32, draw: impl FnOnce(&mut Ui, Rect)) -> Rect {
-    let (outer, _) = ui.allocate_exact_size(
+    let (outer, place) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), height + 8.0),
         Sense::hover(),
     );
@@ -29,7 +29,7 @@ fn output_box(ui: &mut Ui, height: f32, draw: impl FnOnce(&mut Ui, Rect)) -> Rec
         StrokeKind::Inside,
     );
     let clip = rect.shrink(1.0).intersect(ui.clip_rect());
-    let mut inside = ui.new_child(UiBuilder::new().max_rect(rect));
+    let mut inside = ui.new_child(UiBuilder::new().id_salt(place.id).max_rect(rect));
     inside.set_clip_rect(clip);
     draw(&mut inside, rect);
     rect
@@ -48,4 +48,27 @@ pub(in crate::views) fn text_box(ui: &mut Ui, lines: &[String]) -> Rect {
         let at = rect.min + Vec2::new(14.0, 10.0);
         selection::words(ui, id, rect, at, text, color::secondary());
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use eframe::egui::{Context, Id, RawInput};
+
+    use super::*;
+
+    #[test]
+    fn the_words_of_each_box_are_selected_apart() {
+        let ctx = Context::default();
+        let mut words: Vec<Id> = Vec::new();
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            words.clear();
+            for _ in 0..3 {
+                output_box(ui, LINE, |ui, _| words.push(ui.make_persistent_id("words")));
+            }
+        });
+        output.textures_delta.clear();
+        assert_eq!(words.iter().collect::<HashSet<_>>().len(), 3);
+    }
 }
