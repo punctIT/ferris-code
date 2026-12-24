@@ -1,6 +1,7 @@
 mod conversation;
 mod extensions;
 mod project;
+pub(crate) mod subagents;
 mod web;
 
 use std::collections::VecDeque;
@@ -9,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use common::{Concern, LimitOf, Sight, TaskState, ToolKind, ToolOutput, ToolStatus};
 use serde_json::{Value, json};
+use subagents::running::{Assistant, Crew};
 use tokio::runtime::{Builder, Runtime};
 use tokio::time::sleep;
 
@@ -19,7 +21,6 @@ use crate::project::workspace::Boundary;
 use crate::prompts::skills::Skills;
 use crate::provider::{Api, Endpoint, Key};
 use crate::tools::{Kit, Toolbox};
-use extensions::helping::{Assistant, Crew};
 
 const FAST: Pace = Pace(Duration::from_millis(4));
 

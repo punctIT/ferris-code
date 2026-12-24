@@ -1,6 +1,6 @@
 mod asides;
-mod drawing;
-mod pictures;
+mod parallel_sessions;
 mod talking;
 mod thinking;
 mod waiting;
+mod with_pictures;

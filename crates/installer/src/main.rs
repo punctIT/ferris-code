@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use installer::package::{Contents, make};
-use installer::payload;
 use installer::product::Product;
+use installer::product::payload;
 use sha2::{Digest, Sha256};
 
 const WITH_ITS_LIBRARIES: &str = "-C target-feature=+crt-static";

@@ -7,8 +7,8 @@ use crate::state::store::OpenSession;
 use crate::ui::icons::Icon;
 use crate::views::ViewContext;
 use crate::views::session::{conversation, requests};
-use crate::views::side_panels::preview::header::{Buttons, header};
 use crate::views::side_panels::preview::talks::input::Input;
+use crate::views::side_panels::preview::top::header::{Buttons, header};
 
 pub(in crate::views::side_panels::preview) fn aside(
     ui: &mut Ui,

@@ -32,10 +32,10 @@ MSI and the setup program. Without one, Windows warns those who open them.
 | Path                      | What it does                                                                                    |
 | ------------------------- | ----------------------------------------------------------------------------------------------- |
 | `src/main.rs`             | The tool: builds the app and the setup program, makes the package, puts them together           |
-| `src/product.rs`          | The name, the version, the maker, and the code that ties all versions together                  |
+| `src/product/`            | The name, the version, the maker, and the code that ties all versions together; `payload.rs` puts the MSI into the setup program, and takes it out again |
 | `src/package/`            | The MSI: `tables.rs` says what is in it, `database.rs` writes it, `cabinet.rs` packs the files, `codes.rs` makes the codes |
-| `src/payload.rs`          | Puts the MSI into the setup program, and takes it out again                                     |
-| `src/setup/`              | What the setup program does: `flow.rs` goes from page to page, `pages.rs` has their texts, `engine.rs` asks Windows Installer, `installed.rs` and `running.rs` look at what is there |
+| `src/setup/steps/`        | What the setup program does: `flow.rs` goes from page to page, `pages.rs` has their texts        |
+| `src/setup/system/`       | `installer_engine.rs` asks Windows Installer, `installed.rs` and `running_app.rs` look at what is there, `unpacked.rs` holds the unpacked MSI |
 | `src/setup/window/`       | The window: `frame.rs` is the window itself, `scene.rs` what is in it, `ferris.rs` moves Ferris, `canvas.rs` draws with Direct2D |
 | `src/bin/ferris-code-setup/` | The setup program                                                                            |
 | `windows/`                | Its icon, manifest and pictures                                                                 |
@@ -44,7 +44,7 @@ MSI and the setup program. Without one, Windows warns those who open them.
 
 - It installs for one person, in `%LOCALAPPDATA%\Programs\ferris-code`, with a shortcut in the Start menu. It asks for no
   administrator and changes nothing for others on the computer.
-- `upgrade_code` in `product.rs` must stay the same forever: with it Windows finds the version that is already there. The code of
+- `upgrade_code` in `product/mod.rs` must stay the same forever: with it Windows finds the version that is already there. The code of
   the product is new in every package, so each one replaces the one before, even with the same version.
 - What the app saves is never in the package, so nothing deletes it.
 - The app is built with the C library inside (`+crt-static`). Without that it wouldn't start on a computer that never had Visual C++.

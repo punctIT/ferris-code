@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::pictures::Seen;
-use crate::provider::message::viewer::Viewer;
+use crate::provider::message::shown_pictures::Viewer;
 use crate::provider::{Call, ChatMessage, Question, Thought, ToolSpec};
 
 const MOST_PICTURES: usize = 50;

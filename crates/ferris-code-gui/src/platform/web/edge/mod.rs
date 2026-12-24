@@ -1,9 +1,6 @@
 mod engine;
-mod events;
-mod glimpse;
-mod hand;
+mod page;
 mod pane;
-mod stage;
 
 use std::path::PathBuf;
 use std::rc::Rc;

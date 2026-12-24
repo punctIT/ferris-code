@@ -1,8 +1,7 @@
-mod address;
 mod models;
-mod own;
 mod provider;
-mod saved;
+#[cfg(test)]
+mod tests;
 mod usage;
 
 use std::path::Path;
@@ -14,15 +13,15 @@ use agent::provider::{Abilities, Endpoint, Failure, Key, RemoteModel, Thought};
 use agent::turn::{Model, Painter};
 use common::{Choice, ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thinking};
 
-use crate::log;
-pub use crate::providers::models::asked::Asked;
+pub use crate::providers::models::asked_for::Asked;
+pub use crate::providers::models::by_name::can_be_another;
 use crate::providers::models::catalog::{KNOWN, Known};
-pub use crate::providers::models::wanted::can_be_another;
+use crate::providers::provider::saved::{FILE, Saved, SavedModel};
 use crate::providers::provider::{Health, Provider};
-use crate::providers::saved::{FILE, Saved, SavedModel};
 pub use crate::providers::usage::Usage;
 use crate::storage::Keys;
 use crate::storage::SavedFile;
+use crate::storage::log;
 
 pub struct Check {
     pub kind: ProviderKind,
@@ -184,8 +183,8 @@ impl Providers {
         };
         let p = &mut self.list[place];
         let address = match &p.saved.own {
-            Some(own) => address::of_own(&update.base_url, own.speaks),
-            None => address::complete(&update.base_url, &p.known),
+            Some(own) => provider::address::of_own(&update.base_url, own.speaks),
+            None => provider::address::complete(&update.base_url, &p.known),
         };
         let address = address.filter(|address| *address != p.known.url);
         let moved = address != p.saved.address;
@@ -307,6 +306,3 @@ fn thought(model: &SavedModel, choice: &Choice) -> Option<Thought> {
         None => Some(Thought::Off),
     }
 }
-
-#[cfg(test)]
-mod tests;

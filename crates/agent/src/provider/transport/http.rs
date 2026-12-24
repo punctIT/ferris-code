@@ -2,7 +2,7 @@ use common::LimitOf;
 use reqwest::{RequestBuilder, Response};
 
 use crate::provider::failure::problem::Problem;
-use crate::provider::transport::limits;
+use crate::provider::transport::rate_limits;
 use crate::provider::{Endpoint, Failure, Heard};
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -38,7 +38,7 @@ pub(in crate::provider) async fn send(request: RequestBuilder) -> Result<Respons
         return Ok(response);
     }
     let status = response.status().as_u16();
-    let asked = limits::wait(response.headers());
+    let asked = rate_limits::wait(response.headers());
     let body = response.bytes().await.unwrap_or_default();
     let problem = Problem::read(&body);
     let wait = asked.or_else(|| problem.wait());
@@ -57,7 +57,7 @@ pub(in crate::provider) async fn listen(
     hear: &mut (dyn FnMut(Heard) + Send),
 ) -> Result<(), Failure> {
     hear(Heard::Started {
-        limits: limits::read(response.headers(), requests),
+        limits: rate_limits::read(response.headers(), requests),
     });
     while !reader.is_over() {
         match response.chunk().await {

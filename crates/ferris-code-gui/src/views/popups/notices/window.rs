@@ -7,7 +7,7 @@ use eframe::egui::{
 
 use crate::platform::screen::{self, Overlay};
 use crate::state::SharedNotices;
-use crate::state::notices::MOST;
+use crate::state::popups::notices::MOST;
 use crate::ui::motion::frame_pacing;
 use crate::views::popups::notices::EDGE;
 use crate::views::popups::notices::card::{

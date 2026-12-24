@@ -1,12 +1,9 @@
 mod code;
 mod document;
-mod header;
-mod plan;
-mod process;
 mod site;
 mod studio;
-mod tabs;
 mod talks;
+mod top;
 
 use eframe::egui::{Align2, Sense, Ui, pos2, vec2};
 
@@ -17,16 +14,16 @@ use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::side_panels::preview::code::changes::changes;
 use crate::views::side_panels::preview::code::git::git;
+use crate::views::side_panels::preview::code::process::process;
 use crate::views::side_panels::preview::document::document;
-use crate::views::side_panels::preview::plan::plan;
-use crate::views::side_panels::preview::process::process;
+use crate::views::side_panels::preview::document::plan::plan;
 use crate::views::side_panels::preview::site::site;
 use crate::views::side_panels::preview::studio::studio;
-use crate::views::side_panels::preview::tabs::tabs;
-use crate::views::side_panels::preview::talks::agent::agent;
+use crate::views::side_panels::preview::talks::agents::agent::agent;
 use crate::views::side_panels::preview::talks::agents::agents;
 use crate::views::side_panels::preview::talks::aside::aside;
 use crate::views::side_panels::preview::talks::team::team;
+use crate::views::side_panels::preview::top::tabs::tabs;
 
 pub use crate::views::side_panels::preview::site::{
     ROUNDING as SITE_ROUNDING, view_id as site_view,
@@ -34,7 +31,7 @@ pub use crate::views::side_panels::preview::site::{
 pub use crate::views::side_panels::preview::studio::view_id as design_view;
 pub use crate::views::side_panels::preview::talks::input::side_input;
 
-pub(super) use crate::views::side_panels::preview::header::{HEADER, header, right_text};
+pub(super) use crate::views::side_panels::preview::top::header::{HEADER, header, right_text};
 
 pub(super) const ROW: f32 = 20.0;
 const SIDE: f32 = 8.0;

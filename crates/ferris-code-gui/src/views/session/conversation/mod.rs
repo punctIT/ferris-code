@@ -1,8 +1,7 @@
-mod answers;
 mod cards;
 mod message;
-mod offscreen;
 mod thinking;
+mod thread;
 
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{CentralPanel, Frame, Id, Margin, Panel, Rect, ScrollArea, Ui, pos2, vec2};
@@ -17,16 +16,16 @@ use crate::ui::text::selection;
 use crate::ui::theme::color;
 use crate::ui::widgets::{self, IconButton, Shimmer};
 use crate::views::ViewContext;
-use crate::views::session::conversation::answers::{
+use crate::views::session::conversation::cards::changed_files::changed_files;
+use crate::views::session::conversation::thinking::status_line;
+use crate::views::session::conversation::thread::answers::{
     changed_by, ends_an_answer, has_words, whole_answer,
 };
-use crate::views::session::conversation::cards::changed_files::changed_files;
-use crate::views::session::conversation::offscreen::mark_of;
-use crate::views::session::conversation::thinking::status_line;
+use crate::views::session::conversation::thread::offscreen::mark_of;
 use crate::views::session::{composer, requests};
 
 pub(in crate::views) use message::answer_text::{answer_text, piece};
-pub(in crate::views) use offscreen::Offscreen;
+pub(in crate::views) use thread::offscreen::Offscreen;
 
 pub const COLUMN: f32 = 760.0;
 

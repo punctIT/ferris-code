@@ -7,7 +7,7 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::color;
 use crate::views::ViewContext;
 use crate::views::session::conversation::cards::reference::{Reference, card, state};
-use crate::views::shared::plans::words;
+use crate::views::shared::content::plans::words;
 
 const AROUND: f32 = 8.0;
 

@@ -1,8 +1,7 @@
 mod conversation;
-mod helpers;
-mod managing;
 mod project;
 mod services;
+mod subagents;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -113,10 +112,7 @@ impl App {
             workspace: None,
             title: "Talk".into(),
         });
-        self.wait_for(|event| match event {
-            ServerEvent::SessionCreated(summary) => Some(summary.id),
-            _ => None,
-        })
+        self.opened()
     }
 
     #[track_caller]
@@ -131,10 +127,17 @@ impl App {
             }),
             title: "Work".into(),
         });
-        self.wait_for(|event| match event {
+        self.opened()
+    }
+
+    #[track_caller]
+    fn opened(&self) -> SessionId {
+        let session = self.wait_for(|event| match event {
             ServerEvent::SessionCreated(summary) => Some(summary.id),
             _ => None,
-        })
+        });
+        self.messages(session);
+        session
     }
 
     #[track_caller]

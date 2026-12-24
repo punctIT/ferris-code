@@ -1,8 +1,8 @@
 use glam::{Mat3, Mat4, Quat, Vec3, vec3};
 
-use crate::mascot::math::nrm;
-use crate::mascot::model::material::Material;
-use crate::mascot::model::rig::{MeshKind, Part, limb, normal_matrix};
+use crate::mascot::model::scene::rig::{MeshKind, Part, limb, normal_matrix};
+use crate::mascot::model::shapes::material::Material;
+use crate::mascot::motion::math::nrm;
 
 pub struct Kit<'a> {
     parts: &'a mut Vec<Part>,

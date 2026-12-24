@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use agent::context::{Budget, Setting, instructions, typed};
+use agent::context::user_message;
+use agent::context::{Budget, Setting, instructions};
 use agent::project::workspace::Boundary;
 use agent::prompts::rules::Rules;
 use agent::prompts::skills::Skills;
@@ -73,12 +74,12 @@ impl Preparation {
         let completed = self.typed.and_then(|text| {
             let permissions = &self.kit.permissions;
             let crew = in_folder.then_some(&crew);
-            let whole = typed::whole(&text, &skills, crew, self.budget.most, permissions);
+            let whole = user_message::whole(&text, &skills, crew, self.budget.most, permissions);
             match inside.filter(|_| is_new) {
                 Some(inside) => {
                     let today = Local::now().format("%Y-%m-%d").to_string();
                     let text = whole.as_deref().unwrap_or(&text);
-                    Some(typed::at_the_start(text, &inside, &today))
+                    Some(user_message::at_the_start(text, &inside, &today))
                 }
                 None => whole,
             }

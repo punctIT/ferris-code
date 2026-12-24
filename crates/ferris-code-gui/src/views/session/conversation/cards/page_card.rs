@@ -3,12 +3,12 @@ use eframe::egui::Ui;
 use common::{ToolCall, ToolStatus};
 
 use crate::state::Action;
-use crate::state::side_panels::site::{host_of, is_web};
+use crate::state::side_panels::preview::site::{host_of, is_web};
 use crate::ui::icons::Icon;
 use crate::ui::theme::color;
 use crate::views::ViewContext;
 use crate::views::session::conversation::cards::reference::{Reference, card, state};
-use crate::views::shared::files::icon_of;
+use crate::views::shared::content::files::icon_of;
 
 const AROUND: f32 = 8.0;
 

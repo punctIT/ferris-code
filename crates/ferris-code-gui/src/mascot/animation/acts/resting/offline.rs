@@ -1,7 +1,7 @@
 use glam::vec3;
 
 use crate::mascot::animation::pose::{Claw, Fx, Hold, Pose, Prop, PropKind, beat, side};
-use crate::mascot::math::{PI, TAU, bump, clamp, mix, nrm, sstep, window};
+use crate::mascot::motion::math::{PI, TAU, bump, clamp, mix, nrm, sstep, window};
 
 const TRY: f32 = 4.0;
 

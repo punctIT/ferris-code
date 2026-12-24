@@ -1,7 +1,7 @@
 use glam::vec3;
 
 use crate::mascot::animation::pose::{Fx, Hold, Pose, Prop, PropKind, beat, side};
-use crate::mascot::math::{PI, TAU, bump, frac, mix, nrm, sstep};
+use crate::mascot::motion::math::{PI, TAU, bump, frac, mix, nrm, sstep};
 
 fn aloft(lift: f32, p: &mut Pose) {
     p.body.y = lift;

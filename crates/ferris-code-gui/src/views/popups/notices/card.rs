@@ -5,7 +5,7 @@ use eframe::egui::{
 
 use crate::mascot::{Mascot, MascotState};
 use crate::state::SharedNotices;
-use crate::state::notices::{News, Notice};
+use crate::state::popups::notices::{News, Notice};
 use crate::ui::icons::Icon;
 use crate::ui::motion::frame_pacing;
 use crate::ui::surfaces::glass;
@@ -192,7 +192,7 @@ mod tests {
     use common::SessionId;
 
     use super::*;
-    use crate::state::notices::Notices;
+    use crate::state::popups::notices::Notices;
 
     const CORNER: Pos2 = pos2(1000.0, 800.0);
 

@@ -1,5 +1,6 @@
+pub(super) mod drawing;
 mod plain;
-pub(super) mod viewer;
+pub(super) mod shown_pictures;
 
 use common::Picture;
 use serde::{Deserialize, Serialize};

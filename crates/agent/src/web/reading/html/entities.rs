@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use crate::web::reading::letters::from_old;
+use crate::web::reading::html::characters::from_old;
 
 const LONGEST: usize = 10;
 const FROM_160: [&str; 96] = [

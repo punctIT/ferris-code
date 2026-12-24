@@ -1,6 +1,5 @@
 pub mod effects;
-pub mod pipeline;
-mod target;
+pub mod gpu;
 
 use std::collections::HashMap;
 use std::mem::size_of;
@@ -11,10 +10,10 @@ use eframe::egui_wgpu::{self, CallbackTrait, RenderState, wgpu};
 use glam::Mat4;
 
 use crate::mascot::animation::pose::Pose;
-use crate::mascot::model::camera::CAM_EYE;
-use crate::mascot::model::rig::{MeshKind, Scene};
-use crate::mascot::render::pipeline::{DrawData, Globals, MAX_BLOBS, MAX_PARTS, Shared};
-use crate::mascot::render::target::Target;
+use crate::mascot::model::scene::camera::CAM_EYE;
+use crate::mascot::model::scene::rig::{MeshKind, Scene};
+use crate::mascot::render::gpu::pipeline::{DrawData, Globals, MAX_BLOBS, MAX_PARTS, Shared};
+use crate::mascot::render::gpu::target::Target;
 
 const MAX_SIDE: f32 = 1400.0;
 const STALE_SECS: f64 = 4.0;

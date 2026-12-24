@@ -5,6 +5,7 @@ pub use controls::buttons::{
     Button, IconButton, chip, chip_width, nav_row, picker, picker_width, row, text_button,
 };
 pub use controls::inputs::{choice, toggle};
+pub use controls::keys;
 pub use controls::menu::{MenuRow, dropdown, menu_divider, menu_item, menu_label, menu_list};
 pub use controls::text_field::{TextField, submitted};
 pub use display::fold::fold;

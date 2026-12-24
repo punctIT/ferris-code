@@ -1,5 +1,3 @@
-pub mod camera;
-pub mod material;
-pub mod mesh;
 pub mod props;
-pub mod rig;
+pub mod scene;
+pub mod shapes;

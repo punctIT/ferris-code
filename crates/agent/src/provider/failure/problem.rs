@@ -3,7 +3,7 @@ use std::time::Duration;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use crate::provider::transport::limits;
+use crate::provider::transport::rate_limits;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(in crate::provider) struct Problem {
@@ -135,7 +135,7 @@ impl Problem {
 
     pub(in crate::provider) fn wait(&self) -> Option<Duration> {
         let mut delays = self.details.iter().filter_map(|d| d["retryDelay"].as_str());
-        limits::duration(delays.next()?)
+        rate_limits::duration(delays.next()?)
     }
 }
 

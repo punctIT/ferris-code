@@ -1,7 +1,7 @@
 use reqwest::Client;
 use serde_json::{Value, json};
 
-use crate::provider::drawing::{Drawing, Wish};
+use crate::provider::message::drawing::{Drawing, Wish};
 use crate::provider::transport::http::{self, with_key};
 use crate::provider::{Endpoint, Failure};
 

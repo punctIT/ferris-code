@@ -12,7 +12,7 @@ use windows_sys::Win32::System::ApplicationInstallationAndServicing::{
     MsiViewExecute, MsiViewFetch,
 };
 
-use crate::wide::wide;
+use crate::product::wide_text::wide;
 
 const NUMBER: u32 = 3;
 const SHORT: u32 = 2;

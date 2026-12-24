@@ -3,7 +3,7 @@ use std::borrow::Cow::{self, Borrowed};
 use agent::provider::Api;
 use common::{ProviderKind, Speaks};
 
-use crate::providers::saved::SavedOwn;
+use crate::providers::provider::saved::SavedOwn;
 
 pub struct Known {
     pub kind: ProviderKind,

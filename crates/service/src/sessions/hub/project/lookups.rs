@@ -6,8 +6,10 @@ use agent::prompts::skills::Skills;
 use agent::subagent::{Crew, OwnAgents};
 use common::{FolderAccess, FolderInfo, Prompts, ServerEvent, SessionId};
 
+use crate::project::files;
+use crate::project::files::designs;
+use crate::project::git::branches;
 use crate::project::workspaces::{self, Used};
-use crate::project::{board, branches, files};
 use crate::server::ClientId;
 use crate::sessions::hub::Hub;
 
@@ -48,7 +50,7 @@ impl Hub {
         };
         self.look_up(app, move || ServerEvent::DesignsRead {
             session,
-            designs: board::designs(&folder),
+            designs: designs::designs(&folder),
         });
     }
 

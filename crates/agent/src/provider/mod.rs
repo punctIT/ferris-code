@@ -1,5 +1,4 @@
 mod apis;
-mod drawing;
 mod failure;
 mod message;
 mod transport;
@@ -17,13 +16,13 @@ use crate::pictures::Album;
 use crate::provider::apis::{
     chat_completions, claude, deepseek, gemini, groq, mistral, open_router, responses,
 };
-pub use drawing::{Drawing, Wish};
 pub use failure::Failure;
+pub use message::drawing::{Drawing, Wish};
 pub(crate) use message::without_calls;
 pub use message::{Call, ChatMessage, Original};
 pub(crate) use transport::endpoint::is_safe;
 pub use transport::endpoint::{Api, Endpoint, Key, is_near};
-use transport::line::{Line, Lines};
+use transport::request_queue::{Line, Lines};
 
 const CONNECT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(300);

@@ -37,7 +37,7 @@ where
                         theme::mono(SIZE),
                         color::disabled(),
                     );
-                    let spans = spans.get(i).map_or(&[][..], |spans| spans);
+                    let spans = spans.get(i).map_or(&[][..], |spans| &spans[..]);
                     let line = syntax::line_job(lines_in_order[i], spans, SIZE, 1.0);
                     let line = ui.painter().layout_job(line);
                     let area = rect.with_min_x(rect.left() + gutter + 8.0);

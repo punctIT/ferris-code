@@ -5,12 +5,13 @@ mod tests;
 
 use std::ops::RangeInclusive;
 
-use crate::context::notes::Kept;
+use crate::context::budget::token_count;
+use crate::context::summary::Kept;
 use crate::context::window::forgetting::{
     AS_BEFORE, AS_LATER, CUT, NO_PICTURES, NO_ROOM, OLD_REPORT, REMOVED, forget_old_looks,
     forget_old_pages, forget_written, say_once,
 };
-use crate::context::{Budget, notes, size};
+use crate::context::{Budget, summary};
 use crate::provider::{ChatMessage, ToolSpec};
 
 const WORTH_IT: u32 = 4;
@@ -41,7 +42,7 @@ impl Window {
             sent: Vec::new(),
             talk: since_summary(talk),
             budget,
-            tools: tools.iter().map(size::of_tool).sum(),
+            tools: tools.iter().map(token_count::of_tool).sum(),
             percent: 100,
         };
         window.sent = window.fit();
@@ -49,7 +50,7 @@ impl Window {
     }
 
     pub fn set_tools(&mut self, tools: &[ToolSpec]) {
-        self.tools = tools.iter().map(size::of_tool).sum();
+        self.tools = tools.iter().map(token_count::of_tool).sum();
         self.make_room();
     }
 
@@ -91,7 +92,7 @@ impl Window {
     }
 
     fn tokens_in(&self, message: &ChatMessage) -> u32 {
-        size::of_message(message, self.budget.a_picture)
+        token_count::of_message(message, self.budget.a_picture)
     }
 
     pub fn parting(&self) -> Option<Parting> {
@@ -252,7 +253,7 @@ impl Window {
             if content.len() <= LEAST_KEPT {
                 return;
             }
-            *content = notes::clip(content, content.len() / 4 * 3);
+            *content = summary::clip(content, content.len() / 4 * 3);
             *size = *size - before + self.tokens_in(longest);
         }
     }
@@ -267,7 +268,7 @@ impl Window {
             if let ChatMessage::Tool { content, .. } | ChatMessage::Report { content } = message
                 && content.len() > SHORT * 2
             {
-                *content = format!("{}\n{CUT}", notes::clip(content, SHORT));
+                *content = format!("{}\n{CUT}", summary::clip(content, SHORT));
             }
             *size = *size - before + self.tokens_in(message);
         }

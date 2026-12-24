@@ -1,6 +1,6 @@
 use windows::core::Result;
 
-use crate::setup::pages::{Page, Press};
+use crate::setup::steps::pages::{Page, Press};
 use crate::setup::window::canvas::{Canvas, Font, Fonts, Words};
 use crate::setup::window::ferris::Ferris;
 use crate::setup::window::shapes::{Color, HEIGHT, Rect, WIDTH};
@@ -256,7 +256,7 @@ fn arrange(fonts: &Fonts, page: &Page) -> Result<(Words, Words, Vec<Button>)> {
 mod tests {
     use super::*;
     use crate::product::Version;
-    use crate::setup::pages::{self, Wish};
+    use crate::setup::steps::pages::{self, Wish};
 
     #[test]
     fn everything_has_room_and_is_found_where_it_is_drawn() {

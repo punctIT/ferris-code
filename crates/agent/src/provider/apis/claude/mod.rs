@@ -13,7 +13,7 @@ use anthropic::{CallError, Client, StreamError};
 use common::{Effort, LimitOf, Sight, Thinking};
 
 use crate::provider::apis::claude::talk::Talk;
-use crate::provider::transport::limits;
+use crate::provider::transport::rate_limits;
 use crate::provider::{
     Answer, Call, Endpoint, Failure, Heard, Question, RemoteModel, Thought, Usage,
 };
@@ -184,7 +184,7 @@ pub(in crate::provider) async fn ask(
         .await
         .map_err(|err| explain(&err))?;
     hear(Heard::Started {
-        limits: limits::read(stream.headers(), LimitOf::RequestsPerMinute),
+        limits: rate_limits::read(stream.headers(), LimitOf::RequestsPerMinute),
     });
     let mut content = String::new();
     let mut thought = false;

@@ -4,7 +4,7 @@ use eframe::egui::{Rect, Sense, Ui, Vec2, vec2};
 
 use common::FileView;
 
-use crate::ui::pictures::{self, Detail};
+use crate::ui::images::pictures::{self, Detail};
 use crate::views::side_panels::preview::document::zoom::Zoom;
 
 const AROUND: f32 = 14.0;

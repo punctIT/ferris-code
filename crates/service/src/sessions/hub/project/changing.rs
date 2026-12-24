@@ -4,7 +4,7 @@ use common::{AskAbout, AskReply, Block, Choice, MessageId, PermissionMode, Proce
 use crate::server::ClientId;
 use crate::sessions::hub::Hub;
 use crate::sessions::hub::publishing::To;
-use crate::sessions::wording;
+use crate::sessions::session::wording;
 
 impl Hub {
     pub(in crate::sessions::hub) fn choose(

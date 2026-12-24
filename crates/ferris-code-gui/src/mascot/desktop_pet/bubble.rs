@@ -3,7 +3,7 @@ use eframe::egui::{
     vec2,
 };
 
-use crate::state::notices::Notice;
+use crate::state::popups::notices::Notice;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::truncated;
 

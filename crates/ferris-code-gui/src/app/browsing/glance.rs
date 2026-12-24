@@ -7,7 +7,7 @@ use eframe::egui::{self, ViewportId};
 use common::{ClientRequest, PageSeen, PageWish, SessionId, data};
 
 use crate::app::FerrisCodeApp;
-use crate::state::side_panels::site::{Site, host_of};
+use crate::state::side_panels::preview::site::{Site, host_of};
 
 const TO_START: Duration = Duration::from_secs(2);
 const TO_LOAD: Duration = Duration::from_secs(12);

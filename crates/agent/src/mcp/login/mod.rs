@@ -1,7 +1,6 @@
+mod access_pass;
 mod discovery;
-mod pass;
 mod sign_in;
-
 #[cfg(test)]
 mod tests;
 
@@ -13,13 +12,13 @@ use reqwest::{Client, Url};
 use tokio::sync::Mutex as Turn;
 use tokio::time::timeout;
 
+use crate::mcp::login::access_pass::Pass;
+use crate::mcp::login::access_pass::token_answers::Trouble;
 pub use crate::mcp::login::discovery::challenge::Challenge;
-use crate::mcp::login::discovery::places::Places;
-use crate::mcp::login::pass::Pass;
-use crate::mcp::login::pass::tokens::Trouble;
-use crate::mcp::login::sign_in::app::App;
-use crate::mcp::login::sign_in::doorway::Doorway;
-use crate::mcp::login::sign_in::secrets;
+use crate::mcp::login::discovery::endpoints::Places;
+use crate::mcp::login::sign_in::app_registration::App;
+use crate::mcp::login::sign_in::callback_page::Doorway;
+use crate::mcp::login::sign_in::one_time_secrets;
 use crate::provider::Key;
 
 const LONGEST_VISIT: Duration = Duration::from_secs(5 * 60);
@@ -167,7 +166,7 @@ impl Login {
         let places = Places::find(http, &self.server, &challenge).await?;
         let doorway = Doorway::open().await.map_err(|_| NO_DOORWAY)?;
         let app = App::register(http, &places, doorway.address()).await?;
-        let (state, proof) = (secrets::new(), secrets::new());
+        let (state, proof) = (one_time_secrets::new(), one_time_secrets::new());
         let before = self.pass().and_then(|pass| pass.scope);
         let scope = places.scope(&challenge, before.as_deref());
         let page = places.page(&app, doorway.address(), &state, &proof, scope.as_deref())?;

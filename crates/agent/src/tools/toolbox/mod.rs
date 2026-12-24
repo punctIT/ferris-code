@@ -16,11 +16,10 @@ use crate::prompts::skills::Skills;
 use crate::provider::{Call, ToolSpec};
 use crate::subagent::{Crew, Mailbox};
 use crate::tools::action::{Action, input, no_tool};
+use crate::tools::agents::{share_tasks, spawn_agent, tell_agent};
 use crate::tools::commands::{check_command, run_command};
 use crate::tools::extensions::use_mcp_tool::UseMcpTool;
-use crate::tools::extensions::{
-    find_mcp_tools, share_tasks, spawn_agent, tell_agent, use_mcp_tool, use_skill,
-};
+use crate::tools::extensions::{find_mcp_tools, use_mcp_tool, use_skill};
 use crate::tools::files::changing::{edit_file, write_file};
 use crate::tools::files::looking::{list_files, read_file, search};
 use crate::tools::toolbox::allowed::Allowed;

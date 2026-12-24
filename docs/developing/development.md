@@ -45,7 +45,7 @@ the “Not implemented yet” dialog, with the crabs at work. Take it out when t
 then the boundary was checked. If it changes something, leave it out of `specs` in plan mode. Say in `tools/toolbox/role.rs` whether
 helpers get it. Keep the description short, because it is sent with every request.
 
-**Add a `/` command to the app.** Add it to `AppCommand` in `state/composer/suggestions/app_command.rs` and say in `app/actions/commands.rs` which `Action`
+**Add a `/` command to the app.** Add it to `AppCommand` in `state/composer/suggestions/app_command.rs` and say in `app/actions/messages/commands.rs` which `Action`
 it stands for.
 
 **Add a settings page.** Add it to `SettingsPage` in `state/settings/mod.rs`, write
@@ -78,13 +78,13 @@ and `ferris-code.ico` from them.
 same kind of API; `FakeModel` in `crates/agent/src/fake/` is one.
 
 **Remember another setting.** If it is in `Prefs`, it is already saved. Otherwise add it to `Saved` in
-`state/saved.rs`, in both `of` and `restore`.
+`state/settings/saved.rs`, in both `of` and `restore`.
 
 **Add an animation.** Write a function in the right folder under `mascot/animation/acts/`, then add the
 act to `Act`, `length`, `at` and `for_state` in `acts/mod.rs`. Each state has exactly `PER_STATE` acts.
 
-**Add an object for Ferris to hold.** Add it to `PropKind` in `mascot/animation/pose.rs`, build it in
-`mascot/model/props/catalog.rs` (or `festive.rs`, for the announcements), and connect it in `props/mod.rs`.
+**Add an object for Ferris to hold.** Add it to `PropKind` in `mascot/animation/pose/mod.rs`, build it in
+the file of `mascot/model/props/` where it belongs (`everyday.rs`, `tools.rs`, `toys.rs`, `signal.rs` or `festive.rs`), and connect it in `props/mod.rs`.
 
 **Support another system.** Write a file next to `platform/screen/windows.rs` with the same functions, and
 select it in `platform/screen/mod.rs`. The web page in the panel is apart: write a `Browser` like the one in `platform/web/edge/` and select it in
@@ -95,8 +95,11 @@ select it in `platform/screen/mod.rs`. The web page in the panel is apart: write
 - The app is for projects in any language. What the model or the user reads never takes one for granted, not even in an example:
   small models take examples for orders.
 - The code has no comments. Names should say what a thing does; what they can't say goes in [Architecture](architecture.md).
-- `mod.rs` holds the entry point of a module. Helpers go in files next to it. When a folder gets more than about seven files, they are
-  grouped in folders named after what they have in common.
+- `mod.rs` holds the entry point of a module. Helpers go in files next to it.
+- **Every file belongs to a folder that says what it is about.** When a second subject shows up in a folder, each one gets its own folder, so files
+  don't lie loose next to folders; one that stands for the module itself, such as `action.rs`, may stay. A folder has about seven files at most, a file
+  about 350 lines. Names say what is inside without opening it: `rate_limits.rs` rather than just “limits”.
+- The same subject has the same name everywhere: the folders of `views/` are called like those of `state/`, and the tests follow the code.
 - Items are private by default, `pub(super)` when a neighbour needs them.
 - Imports come in four groups: `std`, external crates, `common`, `crate`.
 - Tests sit at the end of the file they test, or in `tests.rs` next to it when there are many.

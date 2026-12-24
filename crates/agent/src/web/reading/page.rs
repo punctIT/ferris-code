@@ -2,7 +2,7 @@ use common::PageSeen;
 
 use crate::web::Address;
 use crate::web::reading::html;
-use crate::web::reading::letters::{from_old, is_unseen};
+use crate::web::reading::html::characters::{from_old, is_unseen};
 
 const LONGEST_LINE: usize = 800;
 const PLAIN: [&str; 6] = ["json", "xml", "javascript", "yaml", "toml", "x-sh"];

@@ -1,7 +1,6 @@
 #![windows_subsystem = "windows"]
 
 mod app;
-mod connection;
 mod mascot;
 mod platform;
 mod state;
@@ -18,7 +17,7 @@ fn main() -> ExitCode {
         return service::run(service::Owner::App);
     }
     match single_instance::claim() {
-        Instance::First(listener) => match app::launch::run(listener) {
+        Instance::First(listener) => match app::startup::run(listener) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("ferris-code: {err}");

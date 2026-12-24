@@ -1,7 +1,7 @@
 use glam::vec3;
 
 use crate::mascot::animation::pose::{Claw, Fx, Hold, Impact, Pose, Prop, PropKind, beat};
-use crate::mascot::math::{PI, bump, frac, mix, nrm, sstep, window};
+use crate::mascot::motion::math::{PI, bump, frac, mix, nrm, sstep, window};
 
 pub fn hop(t: f32, p: &mut Pose) {
     let ph = frac(t / 1.5);

@@ -1,5 +1,4 @@
 mod consent;
-mod log;
 mod mcp;
 mod project;
 mod providers;
@@ -28,7 +27,7 @@ pub fn run(owner: Owner) -> ExitCode {
     let listener = match pipe::listen(&pipe::service()) {
         Ok(listener) => listener,
         Err(err) => {
-            log::line(&match err.kind() {
+            storage::log::line(&match err.kind() {
                 ErrorKind::AddrInUse | ErrorKind::PermissionDenied => {
                     "The service is already running.".to_owned()
                 }
@@ -38,10 +37,12 @@ pub fn run(owner: Owner) -> ExitCode {
         }
     };
     let version = env!("CARGO_PKG_VERSION");
-    log::line(&format!("ferris-code service {version} is running"));
+    storage::log::line(&format!("ferris-code service {version} is running"));
     let (inputs, queue) = mpsc::channel();
     match owner {
-        Owner::Nobody => log::line("Keep it open while you use ferris-code. Ctrl+C stops it."),
+        Owner::Nobody => {
+            storage::log::line("Keep it open while you use ferris-code. Ctrl+C stops it.")
+        }
         Owner::App => {
             let inputs = inputs.clone();
             thread::spawn(move || stop_with_the_app(&inputs));
@@ -51,7 +52,7 @@ pub fn run(owner: Owner) -> ExitCode {
     match work(queue) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            log::line(&format!("The service can't start: {err}"));
+            storage::log::line(&format!("The service can't start: {err}"));
             ExitCode::FAILURE
         }
     }
@@ -59,7 +60,7 @@ pub fn run(owner: Owner) -> ExitCode {
 
 fn stop_with_the_app(inputs: &Sender<Input>) {
     let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
-    log::line("ferris-code was closed");
+    storage::log::line("ferris-code was closed");
     let _ = inputs.send(Input::Quit);
 }
 

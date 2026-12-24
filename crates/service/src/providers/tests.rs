@@ -1,9 +1,9 @@
+use agent::fake::TestFolder;
+use agent::provider::Thought;
 use common::{Choice, Effort, ProviderStatus, Sight, Thinking};
 
 use super::*;
 use crate::storage::MemoryKeys;
-use agent::fake::TestFolder;
-use agent::provider::Thought;
 
 const GROQ: ProviderKind = ProviderKind::Groq;
 

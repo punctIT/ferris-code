@@ -12,7 +12,8 @@ use common::{Block, Message, Notice, Picture, Remedy, SessionId};
 use crate::state::store::OpenSession;
 use crate::state::{Action, SettingsPage, ToolKey};
 use crate::ui::icons::{self, Icon};
-use crate::ui::text::{inline, selection};
+use crate::ui::text::markdown::inline;
+use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, IconButton};
 use crate::views::ViewContext;
@@ -22,7 +23,7 @@ use crate::views::session::conversation::message::task_list::task_list;
 use crate::views::session::conversation::message::tool_call::tool_call;
 use crate::views::session::conversation::thinking::thought;
 use crate::views::shared::agents::letters::letter;
-use crate::views::shared::pictures;
+use crate::views::shared::content::pictures;
 
 pub fn task_label(ui: &mut Ui) {
     let size = Vec2::new(ui.available_width(), 16.0);

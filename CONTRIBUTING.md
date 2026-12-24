@@ -91,11 +91,11 @@ only a stand-in that does nothing. Nobody has checked that it builds there, so t
 
 | Part                                      | Where                                                     | Outside Windows                     |
 | ----------------------------------------- | --------------------------------------------------------- | ----------------------------------- |
-| Commands can't write outside the project  | `crates/agent/src/project/commands/lock/`                 | No limit at all                     |
+| Commands can't write outside the project  | `crates/agent/src/project/commands/project_lock/`         | No limit at all                     |
 | Web pages and Ferris Studio in the panel  | `platform/web/`, with WebView2 in `edge/`                 | `missing.rs` says there is no engine |
 | PDF files                                 | `platform/pdf/`                                           | `missing.rs`                        |
 | Ferris and notices over other programs, and resting when the window is covered | `platform/screen/`   | `unsupported.rs`                    |
-| Closing everything the app started        | `platform/process/`, `crates/agent/src/project/commands/family.rs` | Written, never tried       |
+| Closing everything the app started        | `platform/process/`, `crates/agent/src/project/commands/process/process_group.rs` | Written, never tried       |
 | Keys                                      | `crates/service/src/storage/keys.rs`                      | Never tried                         |
 
 `platform/` is in `crates/ferris-code-gui/src/`. [How to…](docs/developing/development.md#how-to) says how to put a new system

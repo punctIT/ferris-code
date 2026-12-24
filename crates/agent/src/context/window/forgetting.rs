@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::context::notes::clip;
+use crate::context::summary::clip;
 use crate::provider::{Call, ChatMessage};
 use crate::tools::{changed_file, gives_a_page, read_again};
 

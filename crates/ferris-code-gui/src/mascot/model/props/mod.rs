@@ -1,15 +1,20 @@
-mod catalog;
+mod everyday;
 mod festive;
 mod kit;
+mod signal;
+mod tools;
+mod toys;
 
 use glam::{Vec3, vec3};
 
 use crate::mascot::animation::pose::PropKind;
-use crate::mascot::model::props::catalog::{
-    antenna, balloon, bell, book, bulb, cape, gamepad, gear, headphones, laptop, mug, nightcap,
-    plug, popper, router, shades, sign, skateboard, socket, tin_can, trophy, wooden_crate, wrench,
-};
+use crate::mascot::model::props::everyday::{book, bulb, gamepad, headphones, laptop, mug};
 use crate::mascot::model::props::festive::{flag, horn, horn_tip, party_hat, placard, surprise};
+use crate::mascot::model::props::signal::{antenna, plug, router, socket, tin_can};
+use crate::mascot::model::props::tools::{bell, gear, sign, wooden_crate, wrench};
+use crate::mascot::model::props::toys::{
+    balloon, cape, nightcap, popper, shades, skateboard, trophy,
+};
 
 pub use kit::Kit;
 

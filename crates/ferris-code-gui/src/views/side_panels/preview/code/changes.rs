@@ -9,8 +9,9 @@ use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self};
 use crate::views::ViewContext;
-use crate::views::shared::output;
-use crate::views::side_panels::preview::{header, note, right_text};
+use crate::views::shared::content::output;
+use crate::views::side_panels::preview::header;
+use crate::views::side_panels::preview::{note, right_text};
 
 fn edits(open: &OpenSession) -> Vec<(&ToolCall, &Diff)> {
     let kept = |message: MessageId| {

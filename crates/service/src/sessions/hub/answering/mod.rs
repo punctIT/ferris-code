@@ -1,10 +1,8 @@
-mod asides;
 mod asking;
 mod content;
-mod ending;
-mod helpers;
 mod starting;
-mod work;
+mod subagents;
+mod working;
 
 use agent::context::beside;
 use agent::provider::ChatMessage;
@@ -13,17 +11,17 @@ use common::{Activity, Block, HowToAnswer, MessageId, Notice, Role, ServerEvent,
 
 use crate::providers::Chosen;
 use crate::server::ClientId;
-use crate::sessions::archive::Record;
 use crate::sessions::hub::Hub;
 use crate::sessions::hub::answering::starting::preparation::Preparation;
-use crate::sessions::hub::answering::work::{Desk, work};
+use crate::sessions::hub::answering::working::{Desk, work};
 use crate::sessions::hub::publishing::To;
+use crate::sessions::session::archive::Record;
+use crate::sessions::session::wording;
 use crate::sessions::session::{Run, RunsOn, Session};
-use crate::sessions::wording;
 
 pub use content::pictures::Asked;
-pub use ending::Ending;
-pub use work::{CalledBack, Hired};
+pub use working::ending::Ending;
+pub use working::{CalledBack, Hired};
 
 const MODELS_IN_CATALOG: usize = 4;
 

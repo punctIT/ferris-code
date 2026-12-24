@@ -1,2 +1,2 @@
 pub(super) mod challenge;
-pub(super) mod places;
+pub(super) mod endpoints;

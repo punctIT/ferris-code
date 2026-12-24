@@ -12,7 +12,7 @@ use crate::app::FerrisCodeApp;
 use crate::app::browsing::glance::Glance;
 use crate::app::browsing::stage::Stage;
 use crate::platform::web::{Area, Browser, Content, Move, News, Place, Start, Trouble};
-use crate::state::side_panels::site::is_web;
+use crate::state::side_panels::preview::site::is_web;
 use crate::state::{Action, PreviewKind, PreviewTab};
 use crate::ui::text::markdown::is_address;
 use crate::ui::theme;

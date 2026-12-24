@@ -7,7 +7,7 @@ use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::settings::controls::{hairline, select_button};
-use crate::views::shared::model_search::ModelSearch;
+use crate::views::shared::menus::model_search::ModelSearch;
 
 const MENU: f32 = 260.0;
 

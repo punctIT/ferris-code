@@ -8,7 +8,7 @@ use crate::ui::theme::{self, color};
 use crate::views::ViewContext;
 use crate::views::session::requests::choices::{Picked, choices};
 use crate::views::session::requests::{heading, listens};
-use crate::views::shared::output::diff_rows;
+use crate::views::shared::content::output::diff_rows;
 
 const TALLEST_PREVIEW: f32 = 280.0;
 

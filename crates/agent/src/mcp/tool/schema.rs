@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
-use crate::mcp::tool::mirror;
+use crate::mcp::tool::mirrored_headers;
 
-const NOT_FOR_MODELS: [&str; 3] = ["$schema", "$id", mirror::FIELD];
+const NOT_FOR_MODELS: [&str; 3] = ["$schema", "$id", mirrored_headers::FIELD];
 const NOT_AT_THE_TOP: [&str; 3] = ["oneOf", "anyOf", "allOf"];
 
 pub fn clean(schema: &Value) -> Value {

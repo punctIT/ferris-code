@@ -10,7 +10,7 @@ use agent::web::Engine;
 use common::{SearchEngine, SearchEngineInfo, SearchInfo, SearchUpdate, key_hint};
 use serde::{Deserialize, Serialize};
 
-use crate::log;
+use crate::storage::log;
 use crate::storage::{Keys, SavedFile};
 
 const FILE: &str = "search.toml";

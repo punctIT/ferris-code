@@ -1,6 +1,5 @@
 mod lists;
 pub(in crate::views) mod parts;
-mod usage;
 
 use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Response, Ui, Vec2};
 
@@ -45,7 +44,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
     });
 
     widgets::divider(ui, 8.0);
-    usage::row(ui, cx, open);
+    lists::usage::row(ui, cx, open);
 
     agents(ui, cx, open);
     servers(ui, cx, open);

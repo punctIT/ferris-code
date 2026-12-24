@@ -1,10 +1,10 @@
+pub mod branches;
+mod changing;
 mod program;
-mod reading;
 mod remote;
-mod working;
-
+mod status;
 #[cfg(test)]
 mod tests;
 
-pub use reading::read;
-pub use working::work;
+pub use changing::work;
+pub use status::read;

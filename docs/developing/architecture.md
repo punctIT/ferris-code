@@ -37,7 +37,7 @@ only read it, and every change goes through a single function.
 `ClientRequest` and `ServerEvent` live in `crates/common/src/connection/protocol.rs`.
 
 Everything both sides know is in `crates/common`: `connection/` (the pipe and the protocol), `sessions/`,
-`providers/`, `project/`, `mcp/`, `web/`, and `data.rs`, which says where the app keeps its files, and brings along
+`providers/`, `project/`, `prompts/`, `mcp/`, `web/`, and `data.rs`, which says where the app keeps its files, and brings along
 what it saved while it was called rust-code. The types are used by their name
 alone, `common::Message`, whatever folder they are in.
 
@@ -52,7 +52,7 @@ each message is one line of JSON.
 2. The service sends `ServerEvent::Welcome`: all sessions, models and providers, and the default model.
 3. After that, the app sends requests and the service sends events, in any order.
 
-In the app, `connection.rs` keeps the link alive on its own thread: it tries again until the service
+In the app, `app/service/connection.rs` keeps the link alive on its own thread: it tries again until the service
 answers, and starts over when it is lost. `Store::link` says how it is going:
 
 | `Link`         | What the user sees                                                             |
@@ -62,7 +62,7 @@ answers, and starts over when it is lost. `Store::link` says how it is going:
 | `Lost`         | The last data, dimmed, and a “Service unavailable” notice; the draft is kept |
 | `Incompatible` | The connecting card, asking to update ferris-code                             |
 
-After reconnecting, `app/service.rs` opens the current session again, or leaves it if it is gone.
+After reconnecting, `app/service/mod.rs` opens the current session again, or leaves it if it is gone.
 
 Texts in the app never mention pipes, addresses or commands: those belong in this file and in the terminal.
 
@@ -99,8 +99,8 @@ nothing by itself. Such an app also opens next to one that is already running.
 ## When an answer is ready
 
 `Store::apply` returns `Applied::AnswerReady` when a session becomes `Done`, and `Applied::AnswerNeeded` when the
-agent asks for something; `News` in `state/notices.rs` names the two. Unless the user is looking at that
-session, `app/notices.rs` puts it in `state/notices.rs`, which knows which notices are up, how long each one has
+agent asks for something; `News` in `state/popups/notices.rs` names the two. Unless the user is looking at that
+session, `app/service/notices.rs` puts it in `state/popups/notices.rs`, which knows which notices are up, how long each one has
 left and how far it has come in; it holds one for each session and at most three. `Done` lasts only a moment, so a
 notice stays until its time is up, unless the session gets busy again, is deleted or is opened. On every frame the
 app says where they belong:
@@ -123,7 +123,7 @@ Besides him, the window is brought to the front by the tray, by a notice and by 
 The second one asks through a pipe (`platform/process/single_instance.rs`) and has to send `SHOW`; other programs that only look
 at the pipes of the computer don't open anything.
 
-A minimized window doesn't run `App::ui`, so `app/notices.rs` asks for one frame with `RequestPaintWhileHidden` to open
+A minimized window doesn't run `App::ui`, so `app/service/notices.rs` asks for one frame with `RequestPaintWhileHidden` to open
 the second window. Wake the app from another thread with `request_repaint_of(ViewportId::ROOT)`: the plain
 `request_repaint` may wake one of the small windows instead.
 

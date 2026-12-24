@@ -16,10 +16,6 @@ pub fn is_light() -> bool {
     lightness() >= 0.5
 }
 
-pub fn current() -> &'static Palette {
-    if is_light() { &LIGHT } else { &DARK }
-}
-
 pub fn blend(dark: Color32, light: Color32) -> Color32 {
     match lightness() {
         t if t <= 0.0 => dark,

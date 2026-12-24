@@ -4,7 +4,7 @@ use std::sync::Arc;
 use agent::mcp::{Allowance, Definition, Wanted, mark_of};
 
 use crate::consent::PerFolder;
-use crate::mcp::own::OwnServers;
+use crate::mcp::own_servers::OwnServers;
 use crate::storage::Keys;
 
 pub struct Choices {

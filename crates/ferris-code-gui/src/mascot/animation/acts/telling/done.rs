@@ -3,7 +3,7 @@ use glam::vec3;
 use crate::mascot::animation::pose::{
     Claw, Fx, Gait, GaitDir, Hold, Lamp, Pose, Prop, PropKind, beat, side,
 };
-use crate::mascot::math::{PI, TAU, back_out, bump, mix, nrm, sstep};
+use crate::mascot::motion::math::{PI, TAU, back_out, bump, mix, nrm, sstep};
 
 pub const LOOP: f32 = 3.4;
 

@@ -1,4 +1,4 @@
-use crate::setup::pages::Mood;
+use crate::setup::steps::pages::Mood;
 use crate::setup::window::shapes::{Rect, WIDTH};
 
 pub const SHEET_WIDTH: u32 = 2400;

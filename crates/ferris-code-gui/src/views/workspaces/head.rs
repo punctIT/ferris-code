@@ -10,7 +10,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, IconButton};
 use crate::views::ViewContext;
-use crate::views::shared::files::tidy;
+use crate::views::shared::content::files::tidy;
 use crate::views::workspaces::card::Card;
 use crate::views::workspaces::menu;
 

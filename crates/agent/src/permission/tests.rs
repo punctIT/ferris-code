@@ -1,5 +1,6 @@
-use super::*;
 use PermissionMode::{AskBeforeEdits, AutoAcceptEdits, FullAuto, Plan};
+
+use super::*;
 
 fn place(path: &str, inside: bool) -> Place {
     Place {

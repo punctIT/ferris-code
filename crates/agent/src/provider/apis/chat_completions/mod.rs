@@ -1,23 +1,21 @@
+mod answer;
 mod models;
-mod stream;
-mod thoughts;
 mod wire;
-mod written;
 
 use common::{LimitOf, Sight};
 use reqwest::Client;
 use serde_json::json;
 
-use crate::provider::apis::chat_completions::written::Written;
+use crate::provider::apis::chat_completions::answer::written_calls::Written;
 use crate::provider::transport::http::{self, with_key};
 use crate::provider::{Answer, Endpoint, Failure, Heard, Question, RemoteModel, Thought};
 
 const STRICT_FAMILIES: [&str; 2] = ["stral", "xtral"];
 const MOST_PICTURES: usize = 4;
 
+pub(super) use answer::stream::{Keep, Reader};
+pub(in crate::provider) use answer::thoughts::{efforts_of_local, of_local as thinking_of_local};
 pub(super) use models::Known;
-pub(super) use stream::{Keep, Reader};
-pub(in crate::provider) use thoughts::{efforts_of_local, of_local as thinking_of_local};
 pub(super) use wire::Request;
 
 pub(in crate::provider) async fn local_models(
@@ -25,8 +23,8 @@ pub(in crate::provider) async fn local_models(
     endpoint: &Endpoint,
 ) -> Result<Vec<RemoteModel>, Failure> {
     let known = Known {
-        thinking: thoughts::of_local,
-        efforts: thoughts::efforts_of_local,
+        thinking: answer::thoughts::of_local,
+        efforts: answer::thoughts::efforts_of_local,
         sight: |_| Sight::Unknown,
     };
     models(http, endpoint, known).await

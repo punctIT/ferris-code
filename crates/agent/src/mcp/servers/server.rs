@@ -8,13 +8,13 @@ use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
+use crate::mcp::connection::messages::OTHER_HEADERS;
 use crate::mcp::connection::{Connection, LONGEST_START};
 use crate::mcp::definition::{Definition, Place};
-use crate::mcp::line::Problem;
 use crate::mcp::login::Login;
 use crate::mcp::servers::{Allowance, Around};
 use crate::mcp::tool::{Answer, ServedTool};
-use crate::mcp::wire::OTHER_HEADERS;
+use crate::mcp::transport::Problem;
 
 const NOT_RUNNING: &str = "It isn't running now. It starts again with the next message.";
 

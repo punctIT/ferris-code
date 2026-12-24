@@ -17,9 +17,9 @@ use webview2_com::{
 use windows::Win32::Foundation::{E_POINTER, RECT};
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result};
 
-use crate::platform::web::edge::hand::Hand;
+use crate::platform::web::edge::page::hand::Hand;
+use crate::platform::web::edge::page::{events, glimpse, stage};
 use crate::platform::web::edge::pane::Pane;
-use crate::platform::web::edge::{events, glimpse, stage};
 use crate::platform::web::{Area, Content, Move, News, Trouble};
 
 const TUNING: &str = "--disable-features=SpareRendererForSitePerProcess,msWebOOUI,msPdfOOUI --js-flags=--optimize-for-size";

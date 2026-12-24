@@ -4,7 +4,7 @@ use std::path::Path;
 use common::FileView;
 
 use crate::platform::pdf::Trouble;
-use crate::ui::pdf::{self, Pages, Wish};
+use crate::ui::images::pdf::{self, Pages, Wish};
 use crate::ui::theme::color;
 use crate::views::ViewContext;
 use crate::views::side_panels::preview::document::zoom::Zoom;

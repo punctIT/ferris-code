@@ -1,7 +1,7 @@
 use eframe::egui::{Color32, Pos2, Shape, Stroke, Vec2, pos2, vec2};
 use glam::Vec3;
 
-use crate::mascot::math::{PI, TAU, back_out, frac, mix, sstep};
+use crate::mascot::motion::math::{PI, TAU, back_out, frac, mix, sstep};
 use crate::mascot::render::effects::Stage;
 use crate::mascot::render::effects::shapes::{
     INK, cloud, ember, heart, honey, note, pale, rgba, rose, round_line, sky, star4,

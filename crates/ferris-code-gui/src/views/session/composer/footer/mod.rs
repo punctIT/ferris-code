@@ -15,11 +15,12 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::color;
 use crate::ui::widgets;
 use crate::views::ViewContext;
+use crate::views::session::composer::Options;
 use crate::views::session::composer::footer::mode_picker::mode_picker;
 use crate::views::session::composer::footer::model_picker::model_picker;
 use crate::views::session::composer::footer::thinking::Bulb;
 use crate::views::session::composer::footer::workspace_menu::Chip;
-use crate::views::session::composer::{Options, attachments};
+use crate::views::session::composer::lists::attachments;
 
 const HEIGHT: f32 = 34.0;
 const GAP: f32 = 4.0;

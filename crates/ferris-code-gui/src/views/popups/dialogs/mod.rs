@@ -1,9 +1,6 @@
-mod abilities;
-mod full_auto;
-mod not_yet;
-mod picture;
+mod information;
+mod permission;
 mod session;
-mod trust;
 
 use eframe::egui::{
     self, Align, Align2, Color32, Id, Label, Layout, Margin, Modal, RichText, Sense, Ui, Vec2, vec2,
@@ -48,7 +45,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
         return;
     };
     if let Dialog::Picture(shown) = dialog {
-        let shown = picture::show(ctx, shown, scenic, t);
+        let shown = information::picture::show(ctx, shown, scenic, t);
         cx.actions.extend(shown.wish);
         if shown.is_over {
             cx.state.dialog = None;
@@ -67,8 +64,8 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
             ui.set_width(WIDTH.min(ctx.content_rect().width() - 96.0));
             ui.spacing_mut().item_spacing.y = 0.0;
             match dialog {
-                Dialog::Trust(workspace) => trust::ask(ui, workspace, mode),
-                Dialog::FullAuto { .. } => full_auto::ask(ui),
+                Dialog::Trust(workspace) => permission::trust::ask(ui, workspace, mode),
+                Dialog::FullAuto { .. } => permission::full_auto::ask(ui),
                 Dialog::Rename { title, focus, .. } => rename::ask(ui, title, focus),
                 Dialog::Delete {
                     title, is_aside, ..
@@ -88,7 +85,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
                 Dialog::Undo {
                     files, more_after, ..
                 } => undo::ask(ui, *files, *more_after),
-                Dialog::NotYet(what) => not_yet::show(ui, what),
+                Dialog::NotYet(what) => information::not_yet::show(ui, what),
                 Dialog::Picture(_) => None,
             }
         });

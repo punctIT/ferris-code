@@ -1,6 +1,6 @@
 use eframe::egui::{Color32, Mesh, Painter, Pos2, Shape, Stroke, Vec2, pos2, vec2};
 
-use crate::mascot::math::{PI, TAU};
+use crate::mascot::motion::math::{PI, TAU};
 use crate::ui::theme::{blend, hex};
 
 macro_rules! tones {

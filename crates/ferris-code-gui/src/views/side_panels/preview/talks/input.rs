@@ -6,8 +6,8 @@ use eframe::egui::{
 use common::SessionId;
 
 use crate::state::Action;
-use crate::ui::text::keys::wants_to_send;
 use crate::ui::theme::{self, color};
+use crate::ui::widgets::keys::wants_to_send;
 use crate::views::ViewContext;
 use crate::views::session::composer::send_mark;
 

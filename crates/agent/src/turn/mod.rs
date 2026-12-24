@@ -1,11 +1,7 @@
-mod connect;
-mod draw;
-mod lead;
-mod patience;
+mod agent_loop;
+mod model_calls;
 mod step;
-mod summarize;
 mod task;
-
 #[cfg(test)]
 mod tests;
 
@@ -20,13 +16,13 @@ use tokio::select;
 use crate::context::Window;
 use crate::provider::{ChatMessage, Failure, Provider, Usage};
 use crate::subagent::{Dispatch, Errand, Former, Helper, Team};
-pub use crate::turn::draw::{Painter, draw};
-use crate::turn::lead::Lead;
-pub use crate::turn::lead::Words;
-pub use crate::turn::patience::Pace;
-use crate::turn::patience::Patience;
+use crate::turn::agent_loop::Lead;
+pub use crate::turn::agent_loop::Words;
+pub use crate::turn::model_calls::draw_picture::{Painter, draw};
+pub use crate::turn::model_calls::retry::Pace;
+use crate::turn::model_calls::retry::Patience;
+use crate::turn::model_calls::summarize::summarize;
 pub(crate) use crate::turn::step::Done;
-use crate::turn::summarize::summarize;
 pub use crate::turn::task::{Model, Task};
 
 pub const MOST_STEPS: usize = 150;

@@ -3,45 +3,42 @@
 ```text
 crates/service/src/
 ├── lib.rs          `run`: opens the pipe and starts the threads; `Owner` says if an app is waiting on it
-├── server.rs       one reader and one writer thread for each connected app; turns requests into `Input`s
-├── log.rs          the lines in the log; messages and API keys never get there
+├── server/         one reader and one writer thread for each connected app; turns requests into `Input`s
 ├── sessions/       the sessions, explained below
 ├── providers/      which providers there are, how they are and what they used
 ├── search/         which search engine the agent uses
 ├── mcp/            the MCP servers of the user and of the projects
 ├── consent/        what the user agreed to
 ├── project/        what can be read from the user's folder, and its git
-└── storage/        how things are kept on this computer
+└── storage/        how things are kept on this computer, and the log
 ```
 
 | File                     | What it does                                                                 |
 | ------------------------ | ---------------------------------------------------------------------------- |
 | `providers/mod.rs`       | Checks the providers and chooses the model                                   |
-| `providers/provider.rs`  | One provider                                                                 |
-| `providers/own.rs`       | Adds, changes and removes the providers of the user                          |
-| `providers/models/`      | `catalog.rs` has the providers we know, `wanted.rs` finds the model a file asks for, `asked.rs` the one the user names for an agent, and the list the main agent chooses from |
-| `providers/address.rs`   | Completes the address of a server in your network, or of a provider of the user |
-| `providers/saved.rs`     | What is in `providers.toml`                                                  |
+| `providers/provider/`    | One provider: `own_provider.rs` adds, changes and removes those of the user, `address.rs` completes the address of a server in your network or of a provider of the user, `saved.rs` is what is in `providers.toml` |
+| `providers/models/`      | `catalog.rs` has the providers we know, `by_name.rs` finds the model a file asks for, `asked_for.rs` the one the user names for an agent, and the list the main agent chooses from |
 | `providers/usage.rs`     | What was used in the last 7 days and the newest limits, in `usage.toml`      |
 | `consent/folders.rs`     | Which folders the user trusts, in `trusted.toml`                             |
 | `consent/command_lock.rs` | Whether commands are kept in the project, in `command-lock.toml`            |
 | `consent/per_folder.rs`  | What is always allowed in each folder: commands, sites, MCP servers and their tools, in a file for each |
 | `mcp/mod.rs`             | Keeps the running servers of each folder and stops those nobody uses         |
-| `mcp/own.rs`             | The servers the user added, in `mcp-servers.toml`, and their secrets         |
+| `mcp/own_servers.rs`     | The servers the user added, in `mcp-servers.toml`, and their secrets         |
 | `mcp/draft.rs`           | Turns what was written in Settings into a server, or says what is wrong      |
 | `mcp/choices.rs`         | Which servers are on, and which of a project may start                       |
-| `mcp/shown.rs`           | What the apps see of a server                                                |
-| `mcp/passes.rs`          | Keeps what a server gave after a sign-in, in pieces, because the credential store takes only short texts |
+| `mcp/shown_servers.rs`   | What the apps see of a server                                                |
+| `mcp/saved_passes.rs`    | Keeps what a server gave after a sign-in, in pieces, because the credential store takes only short texts |
 | `search/mod.rs`          | The search engine, in `search.toml`, and its key                             |
-| `project/files.rs`       | Reads a file for the preview, outside the folder of the session only when the user said so; saves a page changed by hand |
-| `project/board.rs`       | Lists the pages in `designs/`, and keeps where they lie on the board in `designs/board.json` |
-| `project/branches.rs`    | Reads the branches of a folder from its `.git` files, without running git    |
+| `project/files/`         | Reads a file for the preview, outside the folder of the session only when the user said so; saves a page changed by hand. `designs.rs` lists the pages in `designs/`, and keeps where they lie on the board in `designs/board.json` |
 | `project/workspaces.rs`  | Puts the folders of the sessions and those the user trusts in one list, each folder once |
-| `project/git/`           | Runs git: `reading.rs` for what changed, `working.rs` for commits, branches and pushes, `remote.rs` for the page of a new pull request |
+| `project/git/`           | Runs git: `status.rs` for what changed, `changing.rs` for commits, branches and pushes, `remote.rs` for the page of a new pull request. `branches.rs` reads the branches of a folder from its `.git` files, without running git |
 | `storage/keys.rs`        | API keys, in the credential store of the system                              |
+| `storage/log.rs`         | The lines in the log; messages and API keys never get there                  |
 | `storage/saved_file.rs`  | Reads and writes a TOML file; one it can't understand is set aside           |
 
-Several apps can be connected at once. An answer goes to the app that asked; changes go to all of them.
+Several apps can be connected at once. An answer goes to the app that asked; changes go to all of them, except what is said and done inside a conversation: that
+goes only to an app that has it open. `ServerEvent::only_where_open` in `common` says which events those are, and `hub/publishing/window.rs` remembers what each app opened last: a session, and a helper or a side chat next to it. With 64 agents at
+work, the words of two conversations travel instead of 65. Opening a conversation brings all of it, so nothing is missed.
 
 **One thread owns the state.** `sessions/hub/` gets `News`: a request from an app, progress from a running agent, or
 the result of a provider check. Agents run on a small `tokio` runtime and only send `News`, so nothing needs
@@ -50,21 +47,16 @@ methods spread by subject:
 
 | In `sessions/`      | What it does                                                                |
 | ------------------- | --------------------------------------------------------------------------- |
-| `session.rs`        | One session and its `Run`                                                   |
-| `archive.rs`        | The files on disk                                                           |
-| `wording.rs`        | Turns failures into sentences                                               |
+| `session/`          | One session and its `Run`; `archive/` has its file on disk, `wording.rs` turns failures into sentences |
 | `hub/mod.rs`        | Waits for news and sends each piece where it belongs                        |
-| `hub/requests.rs`   | Sends each request of an app to the method that answers it                  |
-| `hub/publishing/`   | Sends events to one app, to the others or to all; `spending.rs` counts what an answer used, for the session and for the provider |
-| `hub/managing.rs`   | Open, create, rename, pin, delete                                           |
+| `hub/requests/`     | Sends each request of an app to the method that answers it: `managing.rs` opens, creates, renames, pins and deletes, `serving.rs` adds, changes, switches, starts and signs in to MCP servers |
+| `hub/publishing/`   | Sends events to one app, to the others or to all; `window.rs` knows what an app shows, `spending.rs` counts what an answer used, for the session and for the provider, `saving.rs` writes a message down, and says so when that fails |
 | `hub/project/`      | What the app does in the folder: `lookups.rs` reads a folder, a file or the skills and agents, or saves a page, on another thread, `changing.rs` changes the mode while the agent works, stops a process and undoes changes, `in_git.rs` runs git on another thread, and refuses to change the branch where an agent works |
-| `hub/answering/`    | One answer: `mod.rs` starts it, `work.rs` runs the agent, `helpers/` keeps the agents it sends, `asides.rs` starts a side chat, `ending.rs` closes it |
-| `hub/answering/helpers/`  | `hiring.rs` makes the session of a helper, `engine.rs` picks its model, `calling.rs` lets one that was done go on, `cards.rs` keeps its card in the conversation of the lead, `letters.rs` writes down who wrote what to whom |
-| `hub/answering/starting/` | `preparation.rs` gathers what the model needs, `waiting.rs` keeps what the user writes meanwhile |
+| `hub/answering/`    | One answer: `mod.rs` starts it, `working/` runs the agent and closes it in `ending.rs`, `subagents/` keeps the agents it sends |
+| `hub/answering/subagents/` | `hiring.rs` makes the session of a helper, `engine.rs` picks its model, `calling.rs` lets one that was done go on, `cards.rs` keeps its card in the conversation of the lead, `letters.rs` writes down who wrote what to whom |
+| `hub/answering/starting/` | `preparation.rs` gathers what the model needs, `waiting.rs` keeps what the user writes meanwhile, `side_questions.rs` starts a side chat |
 | `hub/answering/content/`  | What the message holds: `progress.rs` writes down what the agent reports, `blocks.rs` changes a message, `pictures.rs` keeps its pictures |
 | `hub/answering/asking/`   | `asks.rs` handles questions, `looking.rs` gets the page in the panel from the app |
-| `hub/serving.rs`    | Adds, changes, switches, starts and signs in to MCP servers                 |
-| `hub/saving.rs`     | Writes a message down, and says so when that fails                          |
 
 **Every session has its own choice.** `SessionSummary::choice` holds the model, the mode, the thinking and the effort, and is saved in the first line of the
 session. `Choose` changes it, and so does every `SendPrompt`, which brings what the app showed. A yes to a plan or to all edits changes the mode there too.
@@ -72,7 +64,7 @@ A session without one follows what the app uses for new sessions. A model that i
 
 **Messages sent while the agent works.** A `SendPrompt` for a session that is busy goes in its line (`Session::waiting`), and
 the apps get the whole line with `WaitingChanged`. Before each step the agent asks `Host::words` for the next message
-(`turn/lead/listen.rs`). The hub then closes the answer so far, adds the message to the conversation and starts a new answer
+(`turn/agent_loop/user_messages.rs`). The hub then closes the answer so far, adds the message to the conversation and starts a new answer
 in the same run, so changes made after it are counted, and undone, with that message. What still waits when the answer ends
 starts the next one. `SendWaiting` stops nothing: it puts the message first
 in the line and marks it as urgent, so `Host::called` lets the agent leave even a long command in the background and read it. After a stop or a failure the line stays as
@@ -80,7 +72,7 @@ it is. It isn't saved on disk.
 
 **Trusted folders.** The app starts with no folder. When the user picks one, `ReadFolder` answers with a
 `FolderAccess`: `Trusted` comes with its branches, `Untrusted` with nothing, because nothing in it is read
-before the user agrees. The app then asks (`views/popups/dialogs/trust.rs`) and sends `TrustFolder`. The service decides, not the
+before the user agrees. The app then asks (`views/popups/dialogs/permission/trust.rs`) and sends `TrustFolder`. The service decides, not the
 app: it refuses a `NewSession` in a folder that isn't trusted. Trust covers the folders inside, and paths are
 compared after links and `..` are resolved. The list is kept with the app's data, never in the project, so a
 downloaded project can't trust itself. Commands that are always allowed are kept the same way, for the same reason.
@@ -94,7 +86,7 @@ end. Headers are read at start, messages when a session is opened.
 
 **Helpers are sessions too.** An agent sent by another one gets a session of its own, with `parent` set to the one that sent it, so
 its conversation streams, is saved and is opened like any other. The conversation of the lead holds a `Block::Agent` for it, the
-card, which `helpers/cards.rs` keeps in step with what the helper does. The apps get helpers in the list of sessions and leave them
+card, which `subagents/cards.rs` keeps in step with what the helper does. The apps get helpers in the list of sessions and leave them
 out of what they show. What belongs to both is kept once, with the lead: a question of a helper shows up in both conversations
 and can be answered in either, files it changes are undone from the lead, and what it used counts for both sessions but once for
 the provider. Stopping the lead stops its helpers, stopping a helper lets the lead go on, and deleting the lead deletes them all.

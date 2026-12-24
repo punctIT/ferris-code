@@ -1,8 +1,5 @@
 pub mod package;
-#[allow(unsafe_code)]
-pub mod payload;
 pub mod product;
 pub mod setup;
-mod wide;
 
-pub use wide::wide;
+pub use product::wide_text::wide;

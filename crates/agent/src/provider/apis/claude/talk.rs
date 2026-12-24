@@ -6,7 +6,7 @@ use anthropic::types::beta::messages::{
 use serde_json::{Value, json};
 
 use crate::pictures::Seen;
-use crate::provider::message::viewer::Viewer;
+use crate::provider::message::shown_pictures::Viewer;
 use crate::provider::{Call, ChatMessage, Failure, Original, Question, ToolSpec};
 
 const MOST_PICTURES: usize = 90;

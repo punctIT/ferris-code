@@ -1,15 +1,13 @@
 mod animation;
 pub mod desktop_pet;
-mod math;
 mod model;
-mod pathfinding;
+mod motion;
 mod render;
-mod state;
 mod widget;
 
-pub use animation::actor::Cue;
 pub use animation::acts::CELEBRATION;
-pub use pathfinding::route;
+pub use animation::performance::actor::Cue;
+pub use motion::pathfinding::route;
 pub use render::install;
-pub use state::MascotState;
+pub use widget::state::MascotState;
 pub use widget::{Mascot, draw, reduce_motion, set_reduce_motion, stage_rect};

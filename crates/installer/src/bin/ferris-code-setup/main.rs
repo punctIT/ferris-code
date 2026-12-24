@@ -2,9 +2,10 @@
 
 use std::process::ExitCode;
 
-use installer::setup::flow::{Flow, Next, carry_out};
-use installer::setup::pages::{self, Press, Wish};
-use installer::setup::{Installed, Unpacked, running, window};
+use installer::setup::steps::flow::{Flow, Next, carry_out};
+use installer::setup::steps::pages::{self, Press, Wish};
+use installer::setup::system::running_app;
+use installer::setup::{Installed, Unpacked, window};
 
 const IS_OPEN: u8 = 170;
 const OTHER: u8 = 1;
@@ -42,7 +43,7 @@ fn main() -> ExitCode {
 
 fn quietly(unpacked: &Unpacked, wish: Wish) -> ExitCode {
     let installed = Installed::find(&unpacked.product);
-    if installed.is_some_and(|installed| running::is_open(&installed.app())) {
+    if installed.is_some_and(|installed| running_app::is_open(&installed.app())) {
         return ExitCode::from(IS_OPEN);
     }
     match carry_out(&unpacked.product, &unpacked.package, wish) {

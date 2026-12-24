@@ -165,6 +165,14 @@ impl ToolCall {
             _ => None,
         }
     }
+
+    pub fn may_have_changed_files(&self) -> bool {
+        match self.kind {
+            ToolKind::Write | ToolKind::Edit => self.status == ToolStatus::Passed,
+            ToolKind::Command => matches!(self.status, ToolStatus::Passed | ToolStatus::Failed),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

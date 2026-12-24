@@ -1,9 +1,9 @@
 use agent::provider::Usage;
 use common::{Limit, LimitOf, ProviderKind, ProviderUsage, ServerEvent, SessionId, Spent, SpentOn};
 
-use crate::sessions::archive::Record;
 use crate::sessions::hub::Hub;
 use crate::sessions::hub::publishing::To;
+use crate::sessions::session::archive::Record;
 
 impl Hub {
     pub(in crate::sessions::hub) fn learn_limits(&mut self, id: SessionId, limits: Vec<Limit>) {

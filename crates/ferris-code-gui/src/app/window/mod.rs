@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use eframe::egui::{self, CursorIcon, ResizeDirection, ViewportCommand};
 
 use crate::app::FerrisCodeApp;
-use crate::app::launch::APP_NAME;
+use crate::app::startup::APP_NAME;
 use crate::platform::desktop::tray::{Tray, TrayCommand};
 use crate::platform::screen;
 use crate::state::View;

@@ -2,7 +2,7 @@ use common::{Look, Span};
 
 use super::*;
 use crate::project::documents::as_text;
-use crate::project::documents::package::pack;
+use crate::project::documents::word::package::pack;
 
 const STYLES: &str = r#"<w:styles xmlns:w="w">
 <w:style w:styleId="Titlu1"><w:name w:val="heading 1"/></w:style>

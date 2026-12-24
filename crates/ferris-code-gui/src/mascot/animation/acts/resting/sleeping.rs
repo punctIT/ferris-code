@@ -1,7 +1,7 @@
 use glam::vec3;
 
 use crate::mascot::animation::pose::{Fx, Hold, Pose, Prop, PropKind, beat, side};
-use crate::mascot::math::{TAU, bump, mix, nrm, sstep, window};
+use crate::mascot::motion::math::{TAU, bump, mix, nrm, sstep, window};
 
 fn asleep(t: f32, rate: f32, p: &mut Pose) -> f32 {
     let br = (t * TAU * rate).sin();

@@ -3,7 +3,7 @@ use serde_json::{Map, Value, json};
 
 use crate::pictures::Seen;
 use crate::provider::failure::problem::Problem;
-use crate::provider::message::viewer::Viewer;
+use crate::provider::message::shown_pictures::Viewer;
 use crate::provider::{Call, ChatMessage, Question, ToolSpec, Usage};
 
 const FROM_TOOLS: &str = "[The pictures that the tools gave]";

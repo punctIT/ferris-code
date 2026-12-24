@@ -11,7 +11,7 @@ use crate::platform::web::Move;
 use crate::state::TeamLook;
 use crate::state::composer::Pick;
 use crate::state::composer::suggestions::AppCommand;
-use crate::state::questions::dialog::Dialog;
+use crate::state::popups::dialog::Dialog;
 use crate::state::settings::{McpPage, SettingsPage};
 use crate::state::side_panels::panels::DetailsList;
 use crate::state::side_panels::preview::{PreviewKind, PreviewTab};

@@ -1,10 +1,7 @@
 mod answering;
-mod managing;
 mod project;
 mod publishing;
 mod requests;
-mod saving;
-mod serving;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -25,12 +22,12 @@ use crate::providers::{Check, Providers, Usage};
 use crate::search::Search;
 use crate::server::{ClientId, Input};
 use crate::sessions::Setup;
-use crate::sessions::archive::Archive;
+use crate::sessions::hub::answering::Asked;
 use crate::sessions::hub::answering::{CalledBack, Ending, Hired};
 use crate::sessions::hub::publishing::To;
+use crate::sessions::hub::publishing::window::Window;
+use crate::sessions::session::archive::Archive;
 use crate::sessions::session::{Answered, Looked, Session};
-
-use crate::sessions::hub::answering::Asked;
 
 pub use crate::sessions::hub::answering::Job;
 
@@ -73,7 +70,7 @@ pub struct Hub {
     usage: Usage,
     home: Option<PathBuf>,
     sessions: Vec<Session>,
-    apps: Vec<(ClientId, Sender<ServerEvent>)>,
+    windows: Vec<Window>,
     tell: Sender<News>,
     runs: u64,
     asks: u64,
@@ -115,7 +112,7 @@ impl Hub {
             usage: Usage::load(folder),
             home: setup.home,
             sessions,
-            apps: Vec::new(),
+            windows: Vec::new(),
             tell,
             runs: 0,
             asks: 0,
@@ -184,11 +181,11 @@ impl Hub {
     fn handle(&mut self, news: News) {
         match news {
             News::Input(Input::Joined(app, events)) => {
-                self.apps.push((app, events));
+                self.windows.push(Window::new(app, events));
                 self.emit(To::Only(app), &ServerEvent::Welcome(self.welcome()));
             }
             News::Input(Input::Asked(app, request)) => self.answer_app(app, request),
-            News::Input(Input::Left(app)) => self.apps.retain(|(id, _)| *id != app),
+            News::Input(Input::Left(app)) => self.windows.retain(|window| window.app != app),
             News::Input(Input::Quit) => {}
             News::Progress(id, number, progress) => {
                 if self.is_current(id, number) {

@@ -4,7 +4,6 @@ pub(super) mod mcp;
 mod prompts;
 pub(super) mod providers;
 pub(super) mod usage;
-mod web_search;
 
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, CursorIcon, Frame, Id, Key, Layout, Margin, Modal,
@@ -262,7 +261,7 @@ fn content(ui: &mut Ui, cx: &mut ViewContext<'_>, fade: f32) -> bool {
                         SettingsPage::Appearance => appearance::show(ui, cx),
                         SettingsPage::Providers => providers::show(ui, cx),
                         SettingsPage::Usage => usage::show(ui, cx),
-                        SettingsPage::WebSearch => web_search::show(ui, cx),
+                        SettingsPage::WebSearch => app::web_search::show(ui, cx),
                         SettingsPage::McpServers => mcp::show(ui, cx),
                         SettingsPage::Agents => prompts::agents(ui, cx),
                         SettingsPage::Skills => prompts::skills(ui, cx),

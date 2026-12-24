@@ -6,8 +6,8 @@ use eframe::egui::{Align2, Color32, FontId, Painter, Pos2};
 use glam::Vec3;
 
 use crate::mascot::animation::pose::{Fx, Pose};
-use crate::mascot::math::{frac, sstep};
-use crate::mascot::model::rig::Anchors;
+use crate::mascot::model::scene::rig::Anchors;
+use crate::mascot::motion::math::{frac, sstep};
 
 pub(super) struct Stage<'a, P: Fn(Vec3) -> Pos2> {
     p: &'a Painter,

@@ -2,7 +2,8 @@ use std::path::Path;
 
 use common::{GitWork, ServerEvent, SessionId};
 
-use crate::project::{branches, git};
+use crate::project::git;
+use crate::project::git::branches;
 use crate::server::ClientId;
 use crate::sessions::hub::publishing::To;
 use crate::sessions::hub::{Hub, News};

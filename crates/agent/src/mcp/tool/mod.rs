@@ -1,7 +1,7 @@
 mod answer;
-mod mirror;
+mod mirrored_headers;
 mod name;
-mod offer;
+mod offered_tools;
 mod schema;
 
 use std::collections::HashSet;
@@ -9,12 +9,12 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::mcp::tool::mirror::Mirrored;
+use crate::mcp::tool::mirrored_headers::Mirrored;
 use crate::prompts::markdown::shorten;
 use crate::provider::ToolSpec;
 pub use answer::Answer;
 pub use name::PREFIX;
-pub use offer::Offer;
+pub use offered_tools::Offer;
 
 const LONGEST_DESCRIPTION: usize = 2000;
 const LONGEST_INPUT: usize = 200;
@@ -37,7 +37,7 @@ impl ServedTool {
         let name = Some(text("name")).filter(|name| !name.is_empty())?;
         let schema = &written["inputSchema"];
         let mirrored = if mirrors_input {
-            mirror::find(schema)?
+            mirrored_headers::find(schema)?
         } else {
             Vec::new()
         };

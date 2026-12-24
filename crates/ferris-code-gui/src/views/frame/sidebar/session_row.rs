@@ -9,7 +9,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, IconButton};
 use crate::views::ViewContext;
-use crate::views::shared::session_menu;
+use crate::views::shared::menus::session_menu;
 
 const HEIGHT: f32 = 38.0;
 const DOTS: f32 = 26.0;

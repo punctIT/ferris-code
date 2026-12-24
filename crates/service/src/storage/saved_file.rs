@@ -5,7 +5,7 @@ use std::{fs, io};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::log;
+use crate::storage::log;
 
 pub struct SavedFile<T> {
     path: Option<PathBuf>,

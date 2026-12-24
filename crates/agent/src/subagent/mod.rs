@@ -1,12 +1,7 @@
-mod board;
 mod crew;
-mod dispatch;
-mod own;
-mod post;
-mod report;
-mod sharing;
-mod team;
-mod wanted;
+mod post_office;
+mod running;
+mod shared_tasks;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -18,15 +13,15 @@ use crate::provider::{ChatMessage, Failure};
 use crate::turn::{Host, Model, Outcome};
 
 pub use crate::tools::Errand;
-pub(crate) use board::NewTask;
-pub use board::words::left_over;
 pub use crew::Crew;
-pub(crate) use dispatch::Dispatch;
-pub use own::{OwnAgent, OwnAgents, describes_an_agent};
-pub(crate) use post::{Mailbox, Next};
-pub(crate) use report::report;
-pub(crate) use team::Team;
-pub(crate) use wanted::asks_for_agents;
+pub(crate) use crew::asked_for::asks_for_agents;
+pub use crew::own_agents::{OwnAgent, OwnAgents, describes_an_agent};
+pub(crate) use post_office::{Mailbox, Next};
+pub(crate) use running::dispatch::Dispatch;
+pub(crate) use running::report::report;
+pub(crate) use running::team::Team;
+pub(crate) use shared_tasks::NewTask;
+pub use shared_tasks::wording::left_over;
 
 pub trait Helper: Host + Send {
     fn model(&self) -> Option<&Model>;

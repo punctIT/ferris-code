@@ -4,8 +4,8 @@ use agent::fake::Asked;
 use common::SessionSummary;
 use serde_json::{Value, json};
 
-use crate::sessions::tests::helpers::helping::slowly;
 use crate::sessions::tests::project::changing::Work;
+use crate::sessions::tests::subagents::running::slowly;
 use crate::sessions::tests::*;
 
 const BESIDE: &str = "in a side chat";

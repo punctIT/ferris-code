@@ -6,7 +6,7 @@ use eframe::egui::{
     Visuals,
 };
 
-pub use palette::{DARK, LIGHT, Palette, blend, color, current, hex, is_light, lightness};
+pub use palette::{DARK, LIGHT, Palette, blend, color, hex, is_light, lightness};
 
 const FADE_SECS: f32 = 0.3;
 

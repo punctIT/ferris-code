@@ -1,15 +1,18 @@
 mod body;
 mod lists;
+pub(super) mod package;
 mod styles;
+#[cfg(test)]
+mod tests;
 
 use std::collections::HashMap;
 
 use common::Piece;
 use roxmltree::{Document, Node};
 
-use crate::project::documents::package::Package;
 use crate::project::documents::word::body::Body;
 use crate::project::documents::word::lists::Numbering;
+use crate::project::documents::word::package::Package;
 use crate::project::documents::word::styles::Styles;
 
 const MAIN: &str = "word/document.xml";
@@ -79,6 +82,3 @@ fn is_on(node: Option<Node<'_, '_>>, name: &str) -> bool {
     };
     !matches!(value(switch, "val"), Some("0" | "false" | "off" | "none"))
 }
-
-#[cfg(test)]
-mod tests;

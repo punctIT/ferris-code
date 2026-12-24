@@ -1,8 +1,8 @@
 use glam::vec3;
 
 use crate::mascot::animation::pose::{Fx, Gait, GaitDir, Hold, Pose, Prop, PropKind, beat, side};
-use crate::mascot::math::{PI, TAU, bump, frac, nrm, sstep};
 use crate::mascot::model::props::CRATE_HALF;
+use crate::mascot::motion::math::{PI, TAU, bump, frac, nrm, sstep};
 
 fn stride(t: f32, rate: f32, dir: f32, p: &mut Pose) -> f32 {
     let step = t * rate;

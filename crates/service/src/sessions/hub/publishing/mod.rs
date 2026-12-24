@@ -1,4 +1,6 @@
+pub(super) mod saving;
 mod spending;
+pub(super) mod window;
 
 use std::sync::mpsc::Sender;
 
@@ -6,6 +8,7 @@ use common::{ServerEvent, SessionId, SessionSummary, Welcome};
 
 use crate::server::ClientId;
 use crate::sessions::hub::Hub;
+use crate::sessions::hub::publishing::window::Window;
 
 #[derive(Clone, Copy)]
 pub enum To {
@@ -16,21 +19,21 @@ pub enum To {
 
 impl Hub {
     pub(super) fn emit(&self, to: To, event: &ServerEvent) {
-        for (app, events) in &self.apps {
+        for window in &self.windows {
             let wanted = match to {
                 To::Everyone => true,
-                To::Only(id) => id == *app,
-                To::Others(id) => id != *app,
+                To::Only(app) => app == window.app,
+                To::Others(app) => app != window.app,
             };
             if wanted {
-                let _ = events.send(event.clone());
+                window.tell(event);
             }
         }
     }
 
     pub(super) fn events_of(&self, app: ClientId) -> Option<Sender<ServerEvent>> {
-        let known = self.apps.iter().find(|(id, _)| *id == app);
-        known.map(|(_, events)| events.clone())
+        let known = self.windows.iter().find(|window| window.app == app);
+        known.map(Window::wire)
     }
 
     pub(super) fn complain(&self, to: To, session: Option<SessionId>, message: String) {
@@ -70,7 +73,8 @@ impl Hub {
     }
 
     pub(super) fn publish_details(&self, id: SessionId) {
-        if let Some(session) = self.session(id) {
+        let is_open = self.windows.iter().any(|window| window.shows(id));
+        if let Some(session) = self.session(id).filter(|_| is_open) {
             let details = session.details(self.providers.connected());
             let changed = ServerEvent::DetailsChanged {
                 session: id,

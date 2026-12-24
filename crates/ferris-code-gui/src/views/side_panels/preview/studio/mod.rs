@@ -13,11 +13,11 @@ use crate::state::{Action, PreviewKind};
 use crate::ui::icons::Icon;
 use crate::ui::theme::color;
 use crate::views::ViewContext;
-use crate::views::side_panels::preview::header::{Buttons, header};
 use crate::views::side_panels::preview::note;
 use crate::views::side_panels::preview::site::{AROUND, ROUNDING};
 use crate::views::side_panels::preview::studio::controls::{BAR, controls};
 use crate::views::side_panels::preview::studio::inspector::inspector;
+use crate::views::side_panels::preview::top::header::{Buttons, header};
 
 const LOWEST: f32 = 120.0;
 

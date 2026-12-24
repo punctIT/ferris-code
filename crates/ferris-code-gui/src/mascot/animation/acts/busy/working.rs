@@ -3,10 +3,10 @@ use glam::{Vec3, vec3};
 use crate::mascot::animation::pose::{
     Fx, Gait, GaitDir, Hold, Impact, Lamp, Pose, Prop, PropKind, beat, side,
 };
-use crate::mascot::math::{
+use crate::mascot::model::props::CRATE_HALF;
+use crate::mascot::motion::math::{
     PI, TAU, back_out, bump, clamp, frac, hash1, mix, nrm, sstep, wander, window,
 };
-use crate::mascot::model::props::CRATE_HALF;
 
 pub fn hammer(t: f32, p: &mut Pose) {
     let vx = (t * 1.1).cos();

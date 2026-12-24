@@ -1,6 +1,7 @@
 mod code;
 mod pdf;
 mod picture;
+pub(super) mod plan;
 mod written;
 mod zoom;
 
@@ -15,12 +16,12 @@ use crate::ui::text::{markdown, syntax};
 use crate::ui::theme::color;
 use crate::ui::widgets::Button;
 use crate::views::ViewContext;
-use crate::views::shared::files::icon_of;
+use crate::views::shared::content::files::icon_of;
 use crate::views::side_panels::preview::document::code::code;
 use crate::views::side_panels::preview::document::pdf::pdf;
 use crate::views::side_panels::preview::document::picture::picture;
 use crate::views::side_panels::preview::document::written::written;
-use crate::views::side_panels::preview::header::{Buttons, header, right_text};
+use crate::views::side_panels::preview::top::header::{Buttons, header, right_text};
 use crate::views::side_panels::preview::{loading, note};
 
 pub(super) fn document(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, path: &str) {

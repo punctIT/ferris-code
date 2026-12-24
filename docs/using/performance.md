@@ -53,12 +53,13 @@ than the one with him.
 
 | Part of the app             | More memory than with nothing to do | Of one logical processor |
 | --------------------------- | ----------------------------------: | -----------------------: |
-| The service, with 64 agents |                               10 MB |                      24% |
-| The window                  |                               16 MB |                      22% |
-| The window, with `/team`    |                               18 MB |                      29% |
+| The service, with 64 agents |                               10 MB |                       8% |
+| The window                  |                               11 MB |                      14% |
+| The window, with `/team`    |                               12 MB |                      23% |
 
 Measured on 24 December 2026 in a test build, with a pretend model that writes four words a second for each agent, so it says what the app costs and not how fast a real model
 is. The commands that agents run, such as a build, use much more than the agents: only as many run at once as there are cores.
+The service sends only the words of the conversations that are open. With 64 agents that write 40 words a second each, that is about 16% less work for it, and 10% less for the window.
 
 ## Long conversations
 
@@ -72,6 +73,22 @@ the app used while an answer was being written:
 | 160                      |                 98% |                             40% |
 
 Measured on 23 December 2026 in a test build, which is slower than the real one, so compare the columns and not the numbers themselves.
+
+## Code in an answer
+
+To colour code, the app prepares patterns for each language it meets, and they are heavy: about 20 MB for JavaScript and 60 MB for TypeScript. They are now prepared on another
+thread, so the window never waits for them, and a minute after the last new code they are let go. The colours are the same.
+
+| What was happening                                                   | Before |    Now |
+| -------------------------------------------------------------------- | -----: | -----: |
+| The longest wait for the window, when code in four languages appears |  1.4 s | 0.04 s |
+| Of one logical processor, while 300 lines of code are written        |    79% |    29% |
+| Memory in Task Manager, a minute after that                          | 221 MB |  99 MB |
+| Private memory, a minute after that                                  | 334 MB | 184 MB |
+| Private memory of the New session page                               | 191 MB | 164 MB |
+
+The last row is about the graphics card: the app asks it for as much as it uses, not for the most it could. Measured on 24 December 2026 in a test build, on the same computer,
+once for each version.
 
 ## Sites in the panel
 

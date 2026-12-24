@@ -1,7 +1,7 @@
 use glam::vec3;
 
 use crate::mascot::animation::pose::{Fx, Gait, GaitDir, Hold, Lamp, Pose, Prop, PropKind, beat};
-use crate::mascot::math::{PI, TAU, bump, frac, hash1, mix, nrm, sstep, window};
+use crate::mascot::motion::math::{PI, TAU, bump, frac, hash1, mix, nrm, sstep, window};
 
 pub fn lookout(t: f32, p: &mut Pose) {
     let cyc = t.rem_euclid(12.0);

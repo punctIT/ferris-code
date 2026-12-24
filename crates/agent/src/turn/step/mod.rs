@@ -1,8 +1,7 @@
-pub(super) mod card;
-mod command;
+mod commands;
+mod extensions;
 mod files;
-mod serve;
-mod tell;
+pub(super) mod tool_card;
 mod user;
 mod web;
 

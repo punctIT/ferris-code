@@ -1,7 +1,7 @@
 use glam::vec3;
 
 use crate::mascot::animation::pose::{Claw, Fx, Hold, Lamp, Pose, Prop, PropKind, beat};
-use crate::mascot::math::{TAU, bump, clamp, frac, mix, nrm, sstep, wander, window};
+use crate::mascot::motion::math::{TAU, bump, clamp, frac, mix, nrm, sstep, wander, window};
 
 pub fn ponder(t: f32, p: &mut Pose) {
     p.body.yaw = -0.42 + 0.22 * (t * 0.9).sin();

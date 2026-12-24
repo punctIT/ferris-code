@@ -1,7 +1,5 @@
-mod attachments;
 mod footer;
-mod suggestions;
-mod waiting;
+mod lists;
 
 use std::sync::Arc;
 
@@ -15,12 +13,12 @@ use common::{Prompts, SessionKind, Workspace, mentions};
 
 use crate::state::Action;
 use crate::state::composer::suggestions::missing_words;
-use crate::ui::text::keys::wants_to_send;
 use crate::ui::theme::{self, color};
+use crate::ui::widgets::keys::wants_to_send;
 use crate::views::ViewContext;
 use crate::views::session::composer::footer::footer;
 pub use crate::views::session::composer::footer::send_mark;
-pub use crate::views::session::composer::waiting::waiting;
+pub use crate::views::session::composer::lists::waiting::waiting;
 
 const TEXT: f32 = 15.0;
 
@@ -39,8 +37,8 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
     let state = TextEdit::load_state(ui.ctx(), id).filter(|_| focused);
     let cursor = state.and_then(|state| state.cursor.char_range());
     let cursor = cursor.map(|range| range.primary.index.0);
-    let entries = suggestions::entries(cx, focused, cursor);
-    suggestions::keys(ui, cx, &entries);
+    let entries = lists::suggestions::entries(cx, focused, cursor);
+    lists::suggestions::keys(ui, cx, &entries);
     let placeholder = match opts.kind {
         _ if opts.busy => "Tell the agent something while it works…",
         SessionKind::Code => "Describe what to build, fix or explain…",
@@ -64,14 +62,14 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
         })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            attachments::list(ui, cx);
-            attachments::warning(ui, cx);
+            lists::attachments::list(ui, cx);
+            lists::attachments::warning(ui, cx);
             input(ui, cx, id, placeholder, &opts);
             footer(ui, cx, &opts);
         })
         .response
         .rect;
-    suggestions::list(ui, cx, &entries, rect, opts.menu_down);
+    lists::suggestions::list(ui, cx, &entries, rect, opts.menu_down);
     rect
 }
 

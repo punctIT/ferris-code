@@ -4,7 +4,7 @@ use eframe::egui::{
 
 use crate::platform::web::{Move, Trouble};
 use crate::state::Action;
-use crate::state::side_panels::site::{Site, address_of};
+use crate::state::side_panels::preview::site::{Site, address_of};
 use crate::state::store::OpenSession;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{self, color};

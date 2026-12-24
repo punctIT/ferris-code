@@ -7,7 +7,7 @@ use agent::project::workspace::plain;
 use common::{FolderAccess, SessionId, WorkspaceInfo};
 
 use crate::consent::{TrustedFolders, known_name};
-use crate::project::branches;
+use crate::project::git::branches;
 
 pub struct Used {
     pub folder: String,

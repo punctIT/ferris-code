@@ -4,7 +4,7 @@ use crate::permission::Reach;
 use crate::project::workspace::Place;
 use crate::tools::Report;
 use crate::turn::Host;
-use crate::turn::step::card::{Card, Yes};
+use crate::turn::step::tool_card::{Card, Yes};
 use crate::turn::step::{Desk, Done};
 
 const SHOWN: &str = "The user has the file open in the panel next to the conversation.";

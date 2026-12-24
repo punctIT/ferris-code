@@ -1,4 +1,5 @@
 mod keys;
+pub(super) mod log;
 mod saved_file;
 
 #[cfg(test)]

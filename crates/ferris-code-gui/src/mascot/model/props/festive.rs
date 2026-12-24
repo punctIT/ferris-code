@@ -1,8 +1,8 @@
 use glam::{Quat, Vec3, vec3};
 
-use crate::mascot::math::{TAU, mix};
-use crate::mascot::model::material::{self as mat, Material};
 use crate::mascot::model::props::kit::Kit;
+use crate::mascot::model::shapes::material::{self as mat, Material};
+use crate::mascot::motion::math::{TAU, mix};
 
 const TICK: [Vec3; 3] = [
     Vec3::new(-0.4, 0.02, 0.0),

@@ -1,9 +1,7 @@
 mod actions;
 mod browsing;
-pub mod launch;
-mod notices;
 mod service;
-mod settings_file;
+pub mod startup;
 mod window;
 
 use std::sync::Arc;
@@ -14,11 +12,11 @@ use eframe::egui::{self, Context, ViewportId};
 use common::connection::pipe;
 use common::{Picture, SessionId, SessionKind, Workspace, data};
 
-use crate::app::actions::file_picker::{Answer, FilePicker};
+use crate::app::actions::folders::file_picker::{Answer, FilePicker};
 use crate::app::browsing::Browsing;
-use crate::app::settings_file::SettingsFile;
+use crate::app::service::connection::Connection;
+use crate::app::startup::settings_file::SettingsFile;
 use crate::app::window::Cover;
-use crate::connection::Connection;
 use crate::mascot;
 use crate::mascot::desktop_pet::DesktopFerris;
 use crate::platform::desktop::tray::Tray;
@@ -26,7 +24,8 @@ use crate::platform::process::service_process::ServiceProcess;
 use crate::platform::process::single_instance;
 use crate::state::store::Store;
 use crate::state::{Pick, Saved, ThemeChoice, UiState, View, Written};
-use crate::ui::{pdf, pictures, theme};
+use crate::ui::images::{pdf, pictures};
+use crate::ui::theme;
 use crate::views::home;
 use crate::views::popups::notices::NoticeWindow;
 
@@ -59,7 +58,7 @@ impl FerrisCodeApp {
     ) -> Self {
         theme::install(&cc.egui_ctx);
         pictures::install(&cc.egui_ctx, data::folder());
-        crate::ui::text::syntax::warm_up();
+        crate::ui::text::syntax::install(&cc.egui_ctx);
         if !mascot::install(cc) {
             eprintln!("ferris-code: no wgpu renderer, Ferris is drawn flat");
         }

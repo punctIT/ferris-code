@@ -1,9 +1,5 @@
-mod family;
-mod lock;
-mod running;
-mod shell;
-mod transcript;
-
+mod process;
+mod project_lock;
 #[cfg(test)]
 mod tests;
 
@@ -16,10 +12,10 @@ use tokio::sync::{Semaphore, SemaphorePermit};
 use tokio::time::sleep;
 
 use crate::machine::commands_at_once;
-pub(crate) use family::Family;
-pub use lock::{POSSIBLE as LOCK_POSSIBLE, is_ready as lock_is_ready};
-pub use running::{Reach, Running};
-pub(crate) use shell::quietly;
+pub(crate) use process::process_group::Family;
+pub use process::running_command::{Reach, Running};
+pub(crate) use process::shell::quietly;
+pub use project_lock::{POSSIBLE as LOCK_POSSIBLE, is_ready as lock_is_ready};
 
 const MOST_AT_ONCE: usize = 8;
 const MOST_FINISHED: usize = 12;

@@ -1,5 +1,4 @@
-mod package;
-mod text;
+mod plain_text;
 mod word;
 
 use std::fs::File;
@@ -8,7 +7,7 @@ use std::path::Path;
 
 use common::Piece;
 
-pub use text::as_text;
+pub use plain_text::as_text;
 
 const BIGGEST: u64 = 50 * 1024 * 1024;
 

@@ -1,6 +1,5 @@
 use std::ops::Range;
 
-use crate::ui::text::markdown::Alignment;
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{
     self, Align, CornerRadius, CursorIcon, Frame, Label, Layout, Margin, Rect, ScrollArea, Sense,
@@ -9,6 +8,7 @@ use eframe::egui::{
 
 use crate::state::Action;
 use crate::ui::icons::{self, Icon};
+use crate::ui::text::markdown::Alignment;
 use crate::ui::text::markdown::{self, Item, Line, Piece, Table, is_address};
 use crate::ui::text::{selection, syntax};
 use crate::ui::theme::{self, color};

@@ -1,5 +1,8 @@
+pub(super) mod characters;
 mod entities;
 mod part;
+#[cfg(test)]
+mod tests;
 mod tokens;
 mod writer;
 
@@ -108,6 +111,3 @@ pub(super) fn read(html: &str, address: &Url) -> Read {
     };
     Read { title, text }
 }
-
-#[cfg(test)]
-mod tests;

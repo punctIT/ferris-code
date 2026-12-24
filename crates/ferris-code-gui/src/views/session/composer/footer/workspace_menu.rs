@@ -7,7 +7,7 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::color;
 use crate::ui::widgets::{self, MenuRow};
 use crate::views::ViewContext;
-use crate::views::shared::files::tidy;
+use crate::views::shared::content::files::tidy;
 
 const MOST_FOLDERS: usize = 6;
 

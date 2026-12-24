@@ -1,12 +1,12 @@
 mod document;
-mod panel;
+mod site_panel;
 
 use common::{ToolKind, ToolOutput, ToolStatus};
 
 use crate::permission::Verdict;
 use crate::tools::{MOST_FOUND, ReadWebPage, Report, SearchWeb};
 use crate::turn::Host;
-use crate::turn::step::card::{Card, Yes};
+use crate::turn::step::tool_card::{Card, Yes};
 use crate::turn::step::{Desk, Done};
 use crate::web::visit;
 use crate::web::{Address, Answer};

@@ -6,7 +6,7 @@ use common::{AgentModels, SessionKind};
 use crate::state::{Action, SettingsPage};
 use crate::ui::widgets::{self, MenuRow};
 use crate::views::ViewContext;
-use crate::views::shared::model_search::ModelSearch;
+use crate::views::shared::menus::model_search::ModelSearch;
 
 const NO_MODEL: &str = "No model";
 const ONLY_CHATS: &str = "only chats";

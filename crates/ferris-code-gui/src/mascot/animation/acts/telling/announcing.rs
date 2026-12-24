@@ -1,7 +1,7 @@
 use glam::vec3;
 
 use crate::mascot::animation::pose::{Claw, Fx, Hold, Pose, Prop, PropKind, beat, side};
-use crate::mascot::math::{TAU, back_out, bump, mix, nrm, sstep, window};
+use crate::mascot::motion::math::{TAU, back_out, bump, mix, nrm, sstep, window};
 
 pub fn placard(t: f32, p: &mut Pose) {
     const LOOP: f32 = 6.0;

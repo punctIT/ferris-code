@@ -16,8 +16,8 @@ use crate::views::ViewContext;
 use crate::views::session::conversation::cards::page_card::page_card;
 use crate::views::session::conversation::cards::plan_card::plan_card;
 use crate::views::session::conversation::message::answer_text::answer_text;
-use crate::views::shared::output::{diff_box, terminal_box, text_box};
-use crate::views::shared::pictures;
+use crate::views::shared::content::output::{diff_box, terminal_box, text_box};
+use crate::views::shared::content::pictures;
 
 const SHORT_DIFF: usize = 14;
 const INSET: i8 = 26;

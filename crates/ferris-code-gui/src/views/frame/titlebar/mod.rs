@@ -21,7 +21,7 @@ use crate::views::frame::titlebar::navigation::{
 use crate::views::frame::titlebar::window_controls::{
     CONTROL_W, toggle_maximized, window_controls,
 };
-use crate::views::shared::session_menu;
+use crate::views::shared::menus::session_menu;
 
 pub const HEIGHT: f32 = 44.0;
 const MAC: bool = cfg!(target_os = "macos");

@@ -3,7 +3,7 @@ mod window;
 
 use eframe::egui::{Area, Context, Id, Order, vec2};
 
-use crate::state::notices::Place;
+use crate::state::popups::notices::Place;
 use crate::ui::motion;
 use crate::views::ViewContext;
 use crate::views::popups::notices::card::{Look, answer, pace, stack_after};

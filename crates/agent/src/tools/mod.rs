@@ -1,7 +1,10 @@
 mod action;
+mod agents;
 mod commands;
 mod extensions;
 mod files;
+#[cfg(test)]
+mod tests;
 mod toolbox;
 mod user;
 pub mod web;
@@ -12,11 +15,11 @@ pub use action::scene::{Scene, Wanted};
 pub use action::{
     Action, Look, changed_file, checks, gives_a_page, may_repeat, read_again, steps_in, touches,
 };
+pub use agents::share_tasks::{NAME as SHARE_TASKS, ShareTasks};
+pub use agents::spawn_agent::{Errand, NAME as SPAWN_AGENT, SpawnAgent};
+pub use agents::tell_agent::{NAME as TELL_AGENT, TellAgent};
 pub use commands::check_command::CheckCommand;
 pub use commands::run_command::{RunCommand, in_one_line};
-pub use extensions::share_tasks::{NAME as SHARE_TASKS, ShareTasks};
-pub use extensions::spawn_agent::{Errand, NAME as SPAWN_AGENT, SpawnAgent};
-pub use extensions::tell_agent::{NAME as TELL_AGENT, TellAgent};
 pub use extensions::use_skill::UseSkill;
 pub use files::changing::change::Change;
 pub use files::changing::write_file::NAME as WRITE_FILE;
@@ -31,6 +34,3 @@ pub use web::read_web_page::ReadWebPage;
 pub use web::search_web::{MOST_FOUND, SearchWeb};
 pub use web::see_page::SeePage;
 pub use web::show_page::ShowPage;
-
-#[cfg(test)]
-mod tests;

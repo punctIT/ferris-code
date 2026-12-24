@@ -1,8 +1,8 @@
 mod choices;
 mod draft;
-mod own;
-mod passes;
-mod shown;
+mod own_servers;
+mod saved_passes;
+mod shown_servers;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ use tokio::runtime::Handle;
 
 use crate::consent::real_name;
 use crate::mcp::choices::Choices;
-use crate::mcp::passes::SafePasses;
+use crate::mcp::saved_passes::SafePasses;
 use crate::storage::Keys;
 
 const REST_AFTER: Duration = Duration::from_secs(30 * 60);
@@ -127,7 +127,10 @@ impl McpServers {
             return Vec::new();
         };
         let servers = opened.pool.servers.all();
-        let servers: Vec<McpServer> = servers.iter().map(|server| shown::shown(server)).collect();
+        let servers: Vec<McpServer> = servers
+            .iter()
+            .map(|server| shown_servers::shown(server))
+            .collect();
         let folders = opened.asked_as.iter().cloned();
         folders.map(|folder| (folder, servers.clone())).collect()
     }

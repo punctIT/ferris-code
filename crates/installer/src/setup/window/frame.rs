@@ -38,8 +38,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 
-use crate::setup::flow::Next;
-use crate::setup::pages::{Page, Press};
+use crate::setup::steps::flow::Next;
+use crate::setup::steps::pages::{Page, Press};
 use crate::setup::window::art::Art;
 use crate::setup::window::canvas::{Canvas, Fonts};
 use crate::setup::window::scene::{Scene, Spot};
