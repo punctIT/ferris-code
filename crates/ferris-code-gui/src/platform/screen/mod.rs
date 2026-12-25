@@ -1,45 +1,56 @@
-mod overlay;
-#[cfg(not(windows))]
-mod unsupported;
-#[cfg(windows)]
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+mod missing;
+#[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 mod windows;
 
-use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
+use eframe::egui::{Pos2, Rect, Vec2, ViewportBuilder, pos2, vec2};
 
-#[cfg(not(windows))]
-use unsupported as imp;
-#[cfg(windows)]
-use windows as imp;
+#[cfg(target_os = "linux")]
+use linux as system;
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+use missing as system;
+#[cfg(target_os = "windows")]
+use windows as system;
 
-pub use overlay::Overlay;
+pub use system::Overlay;
+
+pub fn floating(window: ViewportBuilder) -> ViewportBuilder {
+    system::floating(window)
+}
+
+pub fn can_float() -> bool {
+    system::can_float()
+}
 
 pub fn is_covered(title: &str) -> bool {
-    imp::is_covered(title)
+    system::is_covered(title)
 }
 
 pub fn let_others_take_focus() {
-    imp::let_others_take_focus();
+    system::let_others_take_focus();
 }
 
 pub fn refresh_rate() -> Option<f32> {
-    imp::refresh_rate()
+    system::refresh_rate()
 }
 
 pub fn cursor() -> Option<Pos2> {
-    imp::cursor()
+    system::cursor()
 }
 
 pub fn on_screen(r: Rect) -> bool {
-    imp::on_screen(r)
+    system::on_screen(r)
 }
 
 pub fn primary_down() -> bool {
-    imp::primary_down()
+    system::primary_down()
 }
 
 pub fn work_area(fallback_size: Option<Vec2>) -> Rect {
-    imp::work_area().unwrap_or_else(|| {
+    system::work_area().unwrap_or_else(|| {
         let size = fallback_size.unwrap_or(vec2(1920.0, 1080.0));
         Rect::from_min_max(pos2(0.0, 0.0), pos2(size.x, size.y - 48.0))
     })

@@ -18,6 +18,9 @@ tokio.workspace = true
 toml.workspace = true
 url.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service.workspace = true
+
 [dev-dependencies]
 agent = { workspace = true, features = ["fake-model"] }
 

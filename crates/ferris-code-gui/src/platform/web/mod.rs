@@ -1,17 +1,26 @@
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 mod edge;
-#[cfg(not(windows))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 mod missing;
+mod place;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod scripts;
+#[cfg(target_os = "linux")]
+mod webkit;
 
 use std::path::Path;
 
 use common::PageSeen;
+use serde::{Deserialize, Serialize};
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 pub use edge::Browser;
-#[cfg(not(windows))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub use missing::Browser;
+pub use place::{Area, Place};
+#[cfg(target_os = "linux")]
+pub use webkit::{Browser, ROLE, helper};
 
 pub const HOST: &str = concat!(
     include_str!("stage/board.html"),
@@ -33,7 +42,7 @@ pub enum Content {
     Stage(&'static str),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum News {
     Address(String),
     Title(String),
@@ -48,13 +57,13 @@ pub enum News {
     Escaped,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Trouble {
     NoEngine,
     Stopped,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Move {
     Back,
     Forward,
@@ -62,27 +71,12 @@ pub enum Move {
     Stop,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Area {
-    pub left: i32,
-    pub top: i32,
-    pub right: i32,
-    pub bottom: i32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Place {
-    pub area: Area,
-    pub covered: Vec<Area>,
-    pub rounding: i32,
-}
-
 pub struct Start<'a> {
     pub content: Content,
     pub folder: &'a Path,
     pub place: Place,
     pub light: bool,
-    pub wake: Box<dyn Fn()>,
+    pub wake: Box<dyn Fn() + Send>,
 }
 
 pub fn may_open(address: &str) -> bool {

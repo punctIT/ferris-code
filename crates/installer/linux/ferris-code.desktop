@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ferris-code
+GenericName=Coding agent
+Comment=Describe what to build, fix or explain
+Exec=ferris-code
+Icon=ferris-code
+Terminal=false
+Categories=Development;IDE;
+Keywords=AI;agent;code;chat;
+StartupWMClass=ferris-code
+StartupNotify=true

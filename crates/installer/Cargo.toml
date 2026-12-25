@@ -1,6 +1,6 @@
 [package]
 name = "installer"
-description = "Makes the installers of ferris-code for Windows: an MSI and a setup program."
+description = "Makes the installers of ferris-code: an MSI and a setup program for Windows, a deb and an archive for Linux."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,11 +16,16 @@ name = "ferris-code-setup"
 path = "src/bin/ferris-code-setup/main.rs"
 
 [dependencies]
-getrandom.workspace = true
 sha2.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+getrandom.workspace = true
 windows = { workspace = true, features = ["Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_UI_Controls", "Win32_UI_HiDpi"] }
 windows-numerics = "0.3"
 windows-sys = { workspace = true, features = ["Win32_System_ApplicationInstallationAndServicing", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+flate2 = "1"
 
 [build-dependencies]
 embed-resource.workspace = true

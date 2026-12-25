@@ -1,5 +1,6 @@
 mod keys;
 pub(super) mod log;
+mod safe;
 mod saved_file;
 mod saved_passes;
 

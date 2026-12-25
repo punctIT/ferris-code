@@ -32,7 +32,7 @@ crates/service/src/
 | `project/files/`         | Reads a file for the preview, outside the folder of the session only when the user said so; saves a page changed by hand. `designs.rs` lists the pages in `designs/`, and keeps where they lie on the board in `designs/board.json` |
 | `project/workspaces.rs`  | Puts the folders of the sessions and those the user trusts in one list, each folder once |
 | `project/git/`           | Runs git: `status.rs` for what changed, `changing.rs` for commits, branches and pushes, `remote.rs` for the page of a new pull request. `branches.rs` reads the branches of a folder from its `.git` files, without running git |
-| `storage/keys.rs`        | API keys, in the credential store of the system                              |
+| `storage/keys.rs`        | API keys, in the credential store of the system; `safe/` asks for it when it is locked, on Linux |
 | `storage/saved_passes.rs` | Keeps what came with a sign-in, in pieces, because the credential store takes only short texts |
 | `storage/log.rs`         | The lines in the log; messages and API keys never get there                  |
 | `storage/saved_file.rs`  | Reads and writes a TOML file; one it can't understand is set aside           |

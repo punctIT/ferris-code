@@ -13,7 +13,8 @@ This page is about how they work together. Each one has a page of its own, with 
 
 A fourth one, [the installer](installer.md) (`crates/installer`), makes the files that others download. The app knows nothing about it.
 
-To build it and to find where a change goes, see [Development](development.md).
+To build it and to find where a change goes, see [Development](development.md). What differs from one system to another is in
+[Windows and Linux](systems.md).
 
 ## The idea in one minute
 
@@ -37,14 +38,14 @@ only read it, and every change goes through a single function.
 `ClientRequest` and `ServerEvent` live in `crates/common/src/connection/protocol.rs`.
 
 Everything both sides know is in `crates/common`: `connection/` (the pipe and the protocol), `sessions/`,
-`providers/`, `project/`, `prompts/`, `mcp/`, `web/`, and `data.rs`, which says where the app keeps its files, and brings along
+`providers/`, `project/`, `prompts/`, `mcp/`, `web/`, and `data/`, which says where the app keeps its files, and brings along
 what it saved while it was called rust-code. The types are used by their name
 alone, `common::Message`, whatever folder they are in.
 
 ## The connection
 
 The two programs talk over a named pipe, `ferris-code-service`.
-`crates/common/src/connection/pipe.rs` opens it, with the `interprocess` crate. `wire.rs`, next to it, has the format:
+`crates/common/src/connection/pipe/` opens it, with the `interprocess` crate. `wire.rs`, next to it, has the format:
 each message is one line of JSON.
 
 1. Both sides send a `Greeting` with their `PROTOCOL` number. Raise it when a change to the messages would
@@ -72,7 +73,7 @@ a session, when the service is fine but the model can't be reached.
 ## One program to start, one to stop
 
 The app starts the service: the same executable, with the argument `--service`. That way the two always
-speak the same protocol. `platform/process/service_process.rs` does it, when `connection.rs` finds nobody at the
+speak the same protocol. `platform/process/service_process/` does it, when `connection.rs` finds nobody at the
 other end of the pipe, and again if the service stops by accident.
 
 Everything must stop with the app, even when the app crashes. There are two ways out, and each is enough:
@@ -80,11 +81,12 @@ Everything must stop with the app, even when the app crashes. There are two ways
 1. The service's standard input is a pipe held by the app. When the app goes away the pipe closes, and the
    service saves what it was doing and leaves. This works on every system.
 2. On Windows the service is in a **job object** that the app holds. When the last handle to the job is
-   gone, Windows ends every process in it, and whatever those processes started.
+   gone, Windows ends every process in it, and whatever those processes started. On Linux the service leads a session of its own;
+   the app looks for its members and ends them.
 
-`on_exit` closes the pipe, waits up to 1.5 seconds, then closes the job. Agents are tasks inside the service,
-not processes, so they need nothing more. Each command they run gets a job of its own inside this one, so it can
-be stopped with everything it started. On other systems a command gets its own process group.
+`on_exit` closes the pipe, waits up to 1.5 seconds, then closes the job or the session. Agents are tasks inside the service,
+not processes, so they need nothing more. Each command they run gets a job of its own inside this one, on Linux a process group, so it can
+be stopped with everything it started.
 
 Each one is started by the one above, so Task Manager can show them as one entry, `ferris-code`, with the service and the
 commands inside it. The name and the icon there come from `windows/app.rc`, which `build.rs` puts in the
@@ -115,7 +117,7 @@ The notices are shared (`SharedNotices`) because the last two draw on their own,
 click ends in `Notices::open`; the app picks it up on its next frame and shows that session.
 
 Ferris on the desktop lets clicks through to the programs below until the mouse moves onto him. A click counts as
-his only if Windows says his window is the one on top at that point (`Overlay::is_on_top_at`); otherwise clicks
+his only if the system says his window is the one on top at that point (`Overlay::is_on_top_at`); otherwise clicks
 meant for other programs would open the app. For the same reason one click only makes him celebrate: it takes a double
 click to open the window. A click on his speech bubble opens the session it talks about.
 

@@ -119,23 +119,25 @@ MascotState  ──▶  Act  ──▶  Pose  ──▶  Scene  ──▶  pixel
 
 | Module      | What it does                                                                |
 | ----------- | --------------------------------------------------------------------------- |
-| `screen/`   | Windows and monitors: `mod.rs` is the interface the rest of the app calls, `windows.rs` implements it, `unsupported.rs` is the fallback for other systems; `overlay.rs` is the window Ferris walks in |
-| `desktop/`  | `tray.rs`, `app_icon.rs`, and `file_manager.rs`, which shows a file in its folder or opens it in its program |
-| `process/`  | `service_process.rs` starts and stops the service, `single_instance.rs` finds the copy that is already running |
-| `pdf/`      | Opens a PDF and draws its pages, with the engine that Windows has            |
+| `screen/`   | Windows and monitors: `mod.rs` is the interface the rest of the app calls; `overlay.rs` is the window Ferris walks in |
+| `desktop/`  | `tray/`, `app_icon.rs`, `file_dialog/`, which asks for a file or a folder, and `file_manager/`, which shows a file in its folder or opens it in its program. `wording/` has the sentences that are not the same everywhere |
+| `process/`  | `service_process/` starts and stops the service, `single_instance.rs` finds the copy that is already running |
+| `pdf/`      | Opens a PDF and draws its pages, with the engine of Windows or with Poppler |
 | `web/`      | The web page in the panel                                                   |
 
-Only `screen/windows.rs` and `web/edge/` have `unsafe` code.
+Each of them has files of its own for Windows and for Linux; [Windows and Linux](systems.md) says how they are kept apart. Only `screen/windows/`, `pdf/linux/`,
+`web/edge/` and `web/webkit/helper/` have `unsafe` code.
 
 **The web page in the panel.** `web/` is a browser that other parts of the app can use without knowing which one it is: `Browser` starts, goes to an address,
 shows itself in a `Place`, and tells its `News`. On Windows it is `web/edge/`, with WebView2, the engine of Microsoft Edge: `engine.rs` starts and tunes it,
-`page/events.rs` listens to it and refuses what a site may not do, `page/glimpse.rs` takes a picture of it, `pane.rs` is the small window it is drawn in. On other systems `web/missing.rs` answers that there is none.
+`page/events.rs` listens to it and refuses what a site may not do, `page/glimpse.rs` takes a picture of it, `pane.rs` is the small window it is drawn in. On Linux it is `web/webkit/`, with the same names inside
+`helper/`, which runs in [a process of its own](systems.md#how-it-works-on-linux). What both run in a page is in `web/scripts/`. On other systems `web/missing.rs` answers that there is none.
 
 The page is drawn by the engine, not by egui. The view only keeps a place for it, an `egui::EmbeddedView` that the page lies above. After each frame egui says where that place is
 and what the app painted over it, so `place_page` in `app/browsing/mod.rs` moves the window there and cuts out the menus and hints; when something covers it all, such as Settings, the page is hidden.
 
 A site has one engine at most, started when it is first seen, and so has the board of Ferris Studio. Out of sight, whatever the reason, it goes through `STAGES`: less memory, standing still, closed. A page that is heard
-stays awake. The `Site` of the session remembers the address, so a closed page loads again when it is back on the screen. To add another system, write a `Browser` next to `edge/`.
+stays awake. The `Site` of the session remembers the address, so a closed page loads again when it is back on the screen. To add another system, write a `Browser` next to `edge/` and `webkit/`.
 
 **The board of Ferris Studio.** It is drawn in a second `Browser`, which gets `Content::Stage` instead of an address. The page it loads is ours: `web/mod.rs` joins the files of `web/stage/` into one, `HOST`.
 In `stage/board/`, `view.js` has the zoom and the place of the board, `pages.js` the pages on it, `parts.js` what is chosen in a page and `hands.js` the mouse and the keys. `stage/wire.js` talks with the app: orders come in (`Order`), news go out (`Said`).
@@ -146,7 +148,7 @@ Each page of the project is in a frame. On the board a frame runs no scripts and
 The file is what counts: `Design` changes its text, tells the board to show the same change, and sends `SavePage` a moment later. The service writes it only when the file is still the one that was seen, so what the agent wrote
 meanwhile is never lost.
 
-The engine of the board has its own folder and no network: `FOR_THE_STAGE` in `edge/engine.rs` sends every connection to a proxy that isn't there, and the policy in `board.html` refuses it before that. The policy alone isn't enough: the
+The engine of the board has its own folder and no network: `FOR_THE_STAGE` in `edge/engine.rs` sends every connection to a proxy that isn't there, `helper/page/stage/` does the same on Linux, and the policy in `board.html` refuses it before that. The policy alone isn't enough: the
 engine opens connections ahead of time, and WebRTC goes around it.
 
 **A PDF.** `ui/images/pdf.rs` has one thread for each open document. The view asks for the pages it shows, as wide as they are on the screen, and the thread draws the newest wishes first; what isn't seen for a while is dropped.

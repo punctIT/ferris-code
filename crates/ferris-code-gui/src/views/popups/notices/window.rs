@@ -98,7 +98,7 @@ impl NoticeWindow {
 }
 
 fn builder(start: Pos2) -> ViewportBuilder {
-    ViewportBuilder::default()
+    let window = ViewportBuilder::default()
         .with_title(TITLE)
         .with_inner_size(SIZE)
         .with_position(start)
@@ -107,7 +107,8 @@ fn builder(start: Pos2) -> ViewportBuilder {
         .with_resizable(false)
         .with_always_on_top()
         .with_taskbar(false)
-        .with_active(false)
+        .with_active(false);
+    screen::floating(window)
 }
 
 impl Board {
@@ -132,6 +133,11 @@ impl Board {
         let now = ctx.input(|i| i.time);
         let cards = stack_after(&self.notices, now, pointer, corner, self.look);
 
+        let parts: Vec<Rect> = cards
+            .iter()
+            .map(|card| (card.rect.translate(-screen.min.to_vec2())) * ppp)
+            .collect();
+        self.overlay.catch_at(&parts);
         let through = !touches(&cards, pointer);
         if self.through != Some(through) {
             self.overlay.click_through(through);

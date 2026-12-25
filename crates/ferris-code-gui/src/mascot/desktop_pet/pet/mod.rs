@@ -299,6 +299,12 @@ impl Pet {
             }
             self.sent = Some(target);
         }
+        let parts = [
+            Some(self.body(ppp).translate(-target.to_vec2())),
+            self.bubble.map(|b| b * ppp),
+        ];
+        let parts: Vec<Rect> = parts.into_iter().flatten().collect();
+        self.overlay.catch_at(&parts);
         let passthrough = !(self.hover || self.press.is_some());
         if self.passthrough != Some(passthrough) {
             if !self.overlay.click_through(passthrough) {

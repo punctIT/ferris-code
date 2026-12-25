@@ -1,7 +1,7 @@
 mod folder;
 pub mod mcp;
 mod picture;
-#[cfg(windows)]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 mod plan;
 mod reply;
 mod site;
@@ -16,7 +16,7 @@ use std::time::Duration;
 
 pub use folder::TestFolder;
 pub use picture::picture;
-#[cfg(windows)]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub use plan::{EMAIL, FakePlan};
 pub use reply::Reply;
 pub use site::FakeSite;
@@ -150,15 +150,23 @@ fn serve(stream: &TcpStream, shared: &Shared) {
     }
 }
 
+fn next_line(reader: &mut impl BufRead, line: &mut String) -> io::Result<()> {
+    line.clear();
+    match reader.read_line(line)? {
+        0 => Err(io::ErrorKind::UnexpectedEof.into()),
+        _ => Ok(()),
+    }
+}
+
 fn read(stream: &TcpStream) -> io::Result<Asked> {
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
-    reader.read_line(&mut line)?;
+    next_line(&mut reader, &mut line)?;
     let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
     let mut headers = Vec::new();
     loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 || line.trim().is_empty() {
+        next_line(&mut reader, &mut line)?;
+        if line.trim().is_empty() {
             break;
         }
         if let Some((name, value)) = line.split_once(':') {

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use eframe::egui::{Context, Pos2, ViewportBuilder, ViewportClass, ViewportId};
 
 use crate::mascot::desktop_pet::pet::{Pet, stage_in_window, window_size};
+use crate::platform::screen;
 use crate::state::SharedNotices;
 
 pub(super) const TITLE: &str = "Ferris";
@@ -68,7 +69,7 @@ impl DesktopFerris {
 }
 
 fn builder(start: Pos2) -> ViewportBuilder {
-    ViewportBuilder::default()
+    let window = ViewportBuilder::default()
         .with_title(TITLE)
         .with_inner_size(window_size())
         .with_position(start)
@@ -77,6 +78,6 @@ fn builder(start: Pos2) -> ViewportBuilder {
         .with_resizable(false)
         .with_always_on_top()
         .with_taskbar(false)
-        .with_active(false)
-        .with_mouse_passthrough(!cfg!(windows))
+        .with_active(false);
+    screen::floating(window)
 }

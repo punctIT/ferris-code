@@ -58,7 +58,7 @@ The model can also run on a stronger computer in the same network:
 
 1. On that computer, start Atomic Chat, load a model, and set the host of its local API server to `0.0.0.0`, so other
    computers can connect. When Windows asks, allow it on private networks. For Ollama, set `OLLAMA_HOST=0.0.0.0`.
-2. Find the address of that computer with `ipconfig`. It looks like `192.168.1.20`.
+2. Find the address of that computer with `ipconfig`, on Linux `ip address`. It looks like `192.168.1.20`.
 3. Here, open **Settings → Providers → Atomic Chat**, write that address and press **Connect**. The rest of the address,
    `http://` in front and `:1337/v1` at the end, is filled in for you.
 4. If you set an API key there, write it here too.

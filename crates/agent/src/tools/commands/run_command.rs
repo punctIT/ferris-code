@@ -3,15 +3,10 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::project::commands::about_shell;
 use crate::provider::ToolSpec;
 
 pub const NAME: &str = "run_command";
-
-#[cfg(windows)]
-const ABOUT: &str = "Run a command in the project folder with Windows PowerShell 5.1; separate commands with ; because && doesn't exist there. Nobody can type into it. Use background for what doesn't end by itself, like a server.";
-
-#[cfg(not(windows))]
-const ABOUT: &str = "Run a command in the project folder with sh. Nobody can type into it. Use background for what doesn't end by itself, like a server.";
 
 const USUAL_SECONDS: u64 = 120;
 const MOST_SECONDS: u64 = 1200;
@@ -40,7 +35,11 @@ pub fn spec(locked: bool) -> ToolSpec {
     }
     ToolSpec {
         name: NAME.into(),
-        description: ABOUT.into(),
+        description: format!(
+            "Run a command in the project folder {}. Nobody can type into it. Use background for what doesn't end by itself, like a server.",
+            about_shell()
+        )
+        .into(),
         parameters: json!({
             "type": "object",
             "properties": properties,

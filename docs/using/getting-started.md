@@ -2,7 +2,11 @@
 
 ## Install it
 
-You need Windows 10 or 11, 64-bit. On [Releases](https://github.com/punctIT/ferris-code/releases) there are two files, and you need
+This is for Windows. If you use Linux, [On Linux](linux.md#install-it) says how to install it there; the rest of this page is the same.
+
+### On Windows
+
+You need Windows 10 or 11, 64-bit. On [Releases](https://github.com/punctIT/ferris-code/releases) there are two files for it, and you need
 only one of them:
 
 | File                         | For whom                                                                        |
@@ -26,7 +30,8 @@ If something goes wrong, the setup program shows what Windows said, and the whol
 
 ## Build it yourself
 
-You need [Rust](https://rust-lang.org/tools/install) 1.95 or newer. Get the code, then start the app:
+You need [Rust](https://rust-lang.org/tools/install) 1.95 or newer, and on Linux
+[a few packages](../developing/systems.md#build-it-on-linux). Get the code, then start the app:
 
 ```sh
 git clone https://github.com/punctIT/ferris-code.git
@@ -38,7 +43,7 @@ The app starts everything else it needs, and closes it again when you quit. Clos
 hide the app in the tray, where it keeps working; use **Quit** in the tray menu to stop it. Meanwhile Ferris
 walks along the bottom of your screen and tells you when an answer is ready. **Settings → Appearance** turns that off.
 
-ferris-code is made for Windows and doesn't work on Linux or macOS. [Another system](../../CONTRIBUTING.md#another-system) says what is missing there, for who wants to help.
+It isn't made for macOS. [Another system](../developing/systems.md#another-system) says what is missing there, for who wants to help.
 
 ## Your first task
 

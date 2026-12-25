@@ -2,6 +2,7 @@ use eframe::egui::{Sense, Ui, pos2, vec2};
 
 use common::{ModelInfo, PlanInfo, PlanState, ProviderInfo, SignInStep};
 
+use crate::platform::desktop::wording;
 use crate::state::Action;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, Button};
@@ -12,15 +13,14 @@ use crate::views::settings::providers::list::placeholder;
 use crate::views::settings::providers::models::model_row;
 use crate::views::settings::providers::{models_of, set_enabled};
 
-const ABOUT: &str = if cfg!(windows) {
-    "Use a plan you already pay for, without an API key. You sign in on the page of the provider, and the sign-in is kept in Windows Credential Manager."
-} else {
-    "Use a plan you already pay for, without an API key. You sign in on the page of the provider, and the sign-in is kept in the password store of your system."
-};
 const WAITING: &str = "Finish the sign-in in your browser";
 
 pub(super) fn plans(ui: &mut Ui, cx: &mut ViewContext<'_>) {
-    note(ui, ABOUT);
+    let store = wording::KEY_STORE;
+    let about = format!(
+        "Use a plan you already pay for, without an API key. You sign in on the page of the provider, and the sign-in is kept in {store}."
+    );
+    note(ui, &about);
     if !cx.store.ready() {
         placeholder(ui, cx);
         return;

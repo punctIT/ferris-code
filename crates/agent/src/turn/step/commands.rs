@@ -5,7 +5,7 @@ use common::{ProcessStatus, ToolKind, ToolOutput, ToolStatus};
 use tokio::select;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
-use crate::project::commands::{Reach, Running, lock_is_ready};
+use crate::project::commands::{LOCK_SIGNS, Reach, Running, lock_is_ready};
 use crate::project::workspace::plain;
 use crate::tools::{CheckCommand, Report, RunCommand, in_one_line};
 use crate::turn::step::tool_card::{Card, Yes};
@@ -21,21 +21,10 @@ const FIRST_TIME: &str = "Getting this folder ready, so commands can't write out
 const WANTED_ELSEWHERE: &str =
     "The user has written to you, so you don't wait for this command any more. It goes on";
 const KEPT_OUT: &str = "\n[It couldn't write outside the project or in .git. If it needs that, run it again with outside.]";
-const SIGNS: [&str; 9] = [
-    "denied",
-    "eacces",
-    "eperm",
-    "errno 13",
-    "os error 5",
-    "unauthorizedaccess",
-    "win32 error 5",
-    "winerror 5",
-    "not permitted",
-];
 
 fn was_kept_out(output: &str) -> bool {
     let output = output.to_lowercase();
-    SIGNS.iter().any(|sign| output.contains(sign))
+    LOCK_SIGNS.iter().any(|sign| output.contains(sign))
 }
 
 fn cant_start(err: &io::Error, reach: Reach) -> String {

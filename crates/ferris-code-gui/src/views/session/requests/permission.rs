@@ -2,6 +2,7 @@ use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Stroke, Ui};
 
 use common::{AskReply, Concern, FileView, Permission, ToolKind, ToolOutput};
 
+use crate::platform::desktop::wording;
 use crate::ui::icons::Icon;
 use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
@@ -231,9 +232,7 @@ fn reason(permission: &Permission) -> &'static str {
         Concern::SearchesWeb => {
             "These words are sent to the search engine chosen in Settings. What it finds is sent to the model you chose."
         }
-        Concern::RunsLocked => {
-            "It can't write outside this project. It can still read or delete what you can, and use the internet."
-        }
+        Concern::RunsLocked => wording::COMMAND_LOCK,
         Concern::RunsCommand => {
             "It runs with your rights, so it can reach outside this project. What it does can't be undone here."
         }

@@ -1,0 +1,8 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ferris-code /usr/bin/ferris-code flags=(unconfined) {
+  userns,
+
+  include if exists <local/ferris-code>
+}

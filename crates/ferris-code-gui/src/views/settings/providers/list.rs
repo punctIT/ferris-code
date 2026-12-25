@@ -4,6 +4,7 @@ use eframe::egui::{
 
 use common::{ProviderInfo, ProviderStatus};
 
+use crate::platform::desktop::wording;
 use crate::state::OwnForm;
 use crate::ui::icons::{self, Icon};
 use crate::ui::motion::frame_pacing;
@@ -18,14 +19,10 @@ const ROW: f32 = 56.0;
 const BLEED: f32 = 14.0;
 const MODELS_THAT_FIT: usize = 12;
 
-const KEYS: &str = if cfg!(windows) {
-    "Keys are kept in Windows Credential Manager, never in a file, and only shown masked."
-} else {
-    "Keys are kept in the password store of your system, never in a file, and only shown masked."
-};
-
 pub(super) fn list(ui: &mut Ui, cx: &mut ViewContext<'_>) {
-    note(ui, KEYS);
+    let store = wording::KEY_STORE;
+    let kept = format!("Keys are kept in {store}, never in a file, and only shown masked.");
+    note(ui, &kept);
     if !cx.store.ready() {
         placeholder(ui, cx);
         return;

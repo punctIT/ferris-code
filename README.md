@@ -10,7 +10,7 @@ after the crab, Ferris, and written in Rust.
 It is **open source** under the [MIT license](LICENSE), [everybody can help](CONTRIBUTING.md), and it is made with
 [Claude Opus 5.6](#made-with-claude-opus-56).
 
-> **Early days, and only for Windows.** It isn't made for Linux or macOS; if you want to bring it there, [you are welcome](CONTRIBUTING.md#another-system). The terminal app is a placeholder.
+> **Early days.** It runs on Windows and [on Linux](docs/using/linux.md), where it is new. It isn't made for macOS; if you want to bring it there, [you are welcome](docs/developing/systems.md#another-system). The terminal app is a placeholder.
 
 ## Ferris stays with you
 
@@ -89,9 +89,12 @@ See your app before it is built. The agent draws its pages on a board, and you c
 
 ## Start
 
-Download `ferris-code-…-setup.exe` from [Releases](https://github.com/punctIT/ferris-code/releases) and open it. It installs the
-app only for you, without an administrator, and the same file updates it or uninstalls it.
-[Getting started](docs/using/getting-started.md#install-it) says what to do when Windows warns about it.
+Download it from [Releases](https://github.com/punctIT/ferris-code/releases):
+
+- **Windows**: open `ferris-code-…-setup.exe`. It installs the app only for you, without an administrator, and the same file updates it or
+  uninstalls it. [Getting started](docs/using/getting-started.md#on-windows) says what to do when Windows warns about it.
+- **Ubuntu and Debian**: `sudo apt install ./ferris-code_*_amd64.deb`.
+- **Other Linux systems**: unpack `ferris-code-…-linux-x64.tar.gz` and run `./install.sh`. [On Linux](docs/using/linux.md) says what it needs.
 
 Or build it yourself, with [Rust](https://rust-lang.org/tools/install) 1.95 or newer:
 
@@ -109,6 +112,7 @@ through your first task.
 | Page                                                         | What you find there                                              |
 | ------------------------------------------------------------ | ---------------------------------------------------------------- |
 | [Getting started](docs/using/getting-started.md)             | Install it, start it, give it a first task                       |
+| [On Linux](docs/using/linux.md)                              | Install it there, what it needs, and what depends on your desktop |
 | [Providers](docs/using/providers.md)                         | Connect a model, also one on another computer, and what it costs |
 | [Working with the agent](docs/using/using-the-agent.md)      | What it asks, modes, plans, side chats, pictures, git, undo      |
 | [Files and documents](docs/using/panel/files.md)             | PDF, Word, Markdown, pictures and code in the panel              |
@@ -121,7 +125,8 @@ through your first task.
 | [What it uses](docs/using/performance.md)                    | Memory, processor and graphics card, measured                    |
 | [Architecture](docs/developing/architecture.md)              | How the parts work together                                      |
 | [Development](docs/developing/development.md)                | Build it, check it, and where to make a change                   |
-| [The installer](docs/developing/installer.md)                | What makes the MSI and the setup program, and how to make a release |
+| [Windows and Linux](docs/developing/systems.md)              | Where the code of each system is, and how to add another         |
+| [The installer](docs/developing/installer.md)                | What makes the files for Windows and Linux, and how to make a release |
 
 ## Contribute
 

@@ -2,6 +2,9 @@ const RESOURCES: &str = "windows/app.rc";
 const ICON: &str = "../../assets/icon/ferris-code.ico";
 
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     println!("cargo:rerun-if-changed={RESOURCES}");
     println!("cargo:rerun-if-changed={ICON}");
     let part = |name: &str| std::env::var(format!("CARGO_PKG_VERSION_{name}")).unwrap();

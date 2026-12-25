@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+profile=/etc/apparmor.d/ferris-code
+
+if [ "$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
+    cp /usr/share/ferris-code/apparmor "$profile"
+    chmod 644 "$profile"
+    if command -v aa-enabled >/dev/null && aa-enabled --quiet 2>/dev/null; then
+        apparmor_parser --replace --write-cache "$profile" || true
+    fi
+fi

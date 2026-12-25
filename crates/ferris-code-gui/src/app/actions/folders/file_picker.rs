@@ -9,7 +9,11 @@ use eframe::egui::{ColorImage, Context, ViewportId};
 use image::{ExtendedColorType, ImageReader, ImageResult, save_buffer};
 use rfd::FileDialog;
 
+use crate::platform::desktop::file_dialog;
 use crate::state::Pick;
+
+const NO_DIALOG: &str =
+    "This system has no window for choosing files. Install xdg-desktop-portal or zenity.";
 
 pub enum Answer {
     Picked(Pick, Vec<PathBuf>),
@@ -47,11 +51,13 @@ impl FilePicker {
             dialog = dialog.set_directory(folder);
         }
         let (reply, ctx) = (self.reply.clone(), ctx.clone());
-        let ask = move || {
-            let _ = reply.send(Answer::Picked(pick, ask(dialog, pick)));
+        file_dialog::start(move || {
+            let _ = reply.send(match file_dialog::can_open() {
+                true => Answer::Picked(pick, ask(dialog, pick)),
+                false => Answer::Failed(NO_DIALOG),
+            });
             ctx.request_repaint_of(ViewportId::ROOT);
-        };
-        show(ask);
+        });
     }
 
     pub fn save(&mut self, ctx: &Context, frame: &eframe::Frame, from: PathBuf, name: &str) {
@@ -66,11 +72,14 @@ impl FilePicker {
             .add_filter("Picture", &[&*ending])
             .set_file_name(file_name(name, &ending));
         let (reply, ctx) = (self.reply.clone(), ctx.clone());
-        show(move || {
-            let saved = dialog.save_file().map(|to| fs::copy(&from, to));
-            let _ = reply.send(match saved {
-                Some(Err(_)) => Answer::Failed("The picture can't be saved there."),
-                Some(Ok(_)) | None => Answer::Saved,
+        file_dialog::start(move || {
+            let _ = reply.send(if file_dialog::can_open() {
+                match dialog.save_file().map(|to| fs::copy(&from, to)) {
+                    Some(Err(_)) => Answer::Failed("The picture can't be saved there."),
+                    Some(Ok(_)) | None => Answer::Saved,
+                }
+            } else {
+                Answer::Failed(NO_DIALOG)
             });
             ctx.request_repaint_of(ViewportId::ROOT);
         });
@@ -106,14 +115,6 @@ impl FilePicker {
             ));
             ctx.request_repaint_of(ViewportId::ROOT);
         });
-    }
-}
-
-fn show(ask: impl FnOnce() + Send + 'static) {
-    if cfg!(target_os = "macos") {
-        ask();
-    } else {
-        std::thread::spawn(ask);
     }
 }
 

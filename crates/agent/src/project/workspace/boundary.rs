@@ -58,7 +58,8 @@ impl Boundary {
             Component::Normal(name) => Some(name.to_string_lossy()),
             _ => None,
         });
-        let strange = |name: &str| name.contains('\0') || (cfg!(windows) && name.contains(':'));
+        let strange =
+            |name: &str| name.contains('\0') || (cfg!(target_os = "windows") && name.contains(':'));
         if named.into_iter().any(|name| strange(&name)) {
             return Err(wrong());
         }

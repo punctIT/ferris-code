@@ -1,7 +1,7 @@
 mod managing_sessions;
 mod mcp_servers;
 mod own_provider;
-#[cfg(windows)]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 mod plan_sign_in;
 mod spending;
 
