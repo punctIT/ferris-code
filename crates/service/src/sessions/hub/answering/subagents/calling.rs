@@ -6,7 +6,8 @@ use crate::sessions::hub::Hub;
 use crate::sessions::hub::answering::subagents::engine::Engine;
 use crate::sessions::hub::answering::working::CalledBack;
 use crate::sessions::hub::answering::{Asked, Begun, Job};
-use crate::sessions::session::wording;
+use crate::sessions::hub::publishing::To;
+use crate::sessions::session::{RunsOn, wording};
 
 impl Hub {
     pub(in crate::sessions::hub::answering) fn tell_helper(
@@ -22,13 +23,17 @@ impl Hub {
     pub(in crate::sessions::hub::answering) fn call_helper(&mut self, id: SessionId) {
         let session = self.session(id).filter(|s| s.run.is_none());
         let waits = session.and_then(|s| Some((s.summary.title.clone(), s.waiting.first()?)));
-        let Some((title, how)) = waits.map(|(title, first)| (title, first.how.clone())) else {
+        let Some((title, mut how)) = waits.map(|(title, first)| (title, first.how.clone())) else {
             return;
         };
         let Some(lead) = self.lead_of(id) else {
             return;
         };
         if !self.is_running(lead) {
+            let choice = self.session(lead).and_then(|s| s.summary.choice.clone());
+            if let Some(choice) = choice {
+                how.choice = choice;
+            }
             self.begin(lead, &how, Begun::default(), Job::Assist);
         }
         let run = self.session(lead).and_then(|s| s.run.as_ref());
@@ -94,6 +99,7 @@ impl Hub {
                 return Err(why);
             }
         };
+        self.now_runs_on(lead, helper, &runs_on);
         let desk = self.sit_down(helper, runs_on, other).ok_or(wording::GONE)?;
         let history = self.session(helper).map(|s| s.history());
         self.set_activity(helper, Activity::Queued);
@@ -102,5 +108,24 @@ impl Hub {
             kind: card.kind,
             history: history.unwrap_or_default(),
         })
+    }
+
+    fn now_runs_on(&mut self, lead: SessionId, helper: SessionId, runs_on: &RunsOn) {
+        let choice = &runs_on.how.choice;
+        let before = self.session(helper).and_then(|s| s.summary.choice.as_ref());
+        if before.is_some_and(|before| before.model == choice.model) {
+            return;
+        }
+        let of_lead = self.session(lead).and_then(|s| s.run.as_ref());
+        let is_the_same = of_lead
+            .is_some_and(|run| run.provider == runs_on.provider && run.model == runs_on.model);
+        let shown = match is_the_same {
+            true => None,
+            false => self.providers.short_name(runs_on.provider, &runs_on.model),
+        };
+        let _ = self.change_card(helper, |card| card.model = shown);
+        self.change(To::Everyone, helper, |summary| {
+            summary.choice = Some(choice.clone());
+        });
     }
 }

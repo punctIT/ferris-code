@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use common::{
-    AskId, AskReply, Effort, GitWork, McpDraft, MessageId, PermissionMode, Picture, ProcessId,
-    ProviderDraft, ProviderKind, ProviderUpdate, SearchEngine, SearchUpdate, SessionId,
+    AllowedModels, AskId, AskReply, Effort, GitWork, McpDraft, MessageId, PermissionMode, Picture,
+    ProcessId, ProviderDraft, ProviderKind, ProviderUpdate, SearchEngine, SearchUpdate, SessionId,
     SessionKind, SignInStep, SubagentKind, WaitingId, Workspace,
 };
 use eframe::egui::ColorImage;
@@ -124,6 +124,7 @@ pub enum Action {
     ReadPrompts,
     ReadUsage,
     LockCommands(bool),
+    AllowAgentModels(AllowedModels),
     UpdateSearch(SearchUpdate),
     ForgetSearchKey(SearchEngine),
     Compact(SessionId),

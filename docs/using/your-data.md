@@ -15,6 +15,7 @@
 | Servers of projects you turned off | `servers-off.toml`                                          |
 | Which search engine you use, and whether the agent may search | `search.toml`                 |
 | Whether commands are kept in the project | `command-lock.toml`                                |
+| Which models agents may use | `agent-models.toml`                                             |
 | Pictures you sent, and those a model made | `pictures/`, one folder for each session, deleted with it |
 | Files as they were before a change | `changes/`, one folder for each session, deleted with it    |
 | What you used                | `usage.toml`, the last 7 days                                     |
@@ -39,6 +40,7 @@ Everything above stays, so that you find it again if you install the app later. 
 
 - What you write in a conversation, and what the agent reads to answer it, goes to the provider you chose. With Ollama or Atomic
   Chat it stays in your network, as long as the model you pick runs there.
+- Its helper agents use the same model, so nothing goes to another provider, until you [allow others](extending/agents.md#which-models-they-may-use).
 - When the agent searches the web, the words go to the search engine you chose. You are asked first.
 - When the agent reads or opens a [web page](panel/web-pages.md), the site sees the visit. You are asked first.
 - When you let the agent look at the page in the panel or use it, the text of the page goes to the provider, and a picture of it when the agent asks for one. What is in password and card fields isn't part of that text, but a picture shows what you see.

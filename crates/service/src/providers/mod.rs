@@ -14,6 +14,7 @@ use agent::turn::{Model, Painter};
 use common::{Choice, ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thinking};
 
 pub use crate::providers::models::asked_for::Asked;
+pub use crate::providers::models::bounds::Bounds;
 pub use crate::providers::models::by_name::can_be_another;
 use crate::providers::models::catalog::{KNOWN, Known};
 use crate::providers::provider::plan::plan_at;

@@ -327,7 +327,13 @@ gets says which tools it has, which model its file asks for and what its instruc
 that Claude Code uses as well as ours. It can only take tools away: what is left still goes through `permission/`. Plan mode
 leaves an agent only the tools that look, and refuses one that has none of those. The service picks the model in
 `hub/answering/subagents/engine.rs`: what the user chose in Settings, then what the file asks for (`providers/models/by_name.rs`), then the model of the
-conversation.
+conversation. The model that a message names comes before all of them.
+
+**Which models an agent may use.** `Bounds` (`providers/models/bounds.rs`) is what the user allows in Settings, together with the provider and
+the model of the lead's own run: `SameModel` unless they say otherwise, `SameProvider` or `AnyModel`. The lists that a model is looked up in are cut to it, and
+`engine_on`, the only way to an engine other than the lead's, checks it once more. An agent that goes on after it was done is checked again too, because the user
+or the lead may have changed models since. The main agent sees only the models it may give away, and `OtherModels::Locked` adds one sentence to `spawn_agent` when there
+are others, so that it can tell the user where to allow them.
 
 **`@` in a message.** `common::mentions` finds the names written after `@`, and both sides use it: the app to color them, the
 service to know who was asked for. A path such as `@src/main.rs` is not a name. The message is shown and saved as it was typed;

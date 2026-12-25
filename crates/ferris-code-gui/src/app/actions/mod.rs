@@ -306,6 +306,9 @@ impl FerrisCodeApp {
                     self.request(ClientRequest::ForgetSearchKey(engine));
                 }
                 Action::LockCommands(on) => self.request(ClientRequest::LockCommands(on)),
+                Action::AllowAgentModels(allowed) => {
+                    self.request(ClientRequest::AllowAgentModels(allowed));
+                }
                 Action::ReadUsage => self.connection.send(ClientRequest::ReadUsage),
                 Action::Compact(session) => self.compact(session),
                 Action::Interrupt => {

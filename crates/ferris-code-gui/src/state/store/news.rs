@@ -72,6 +72,7 @@ impl Store {
                 self.providers = welcome.providers;
                 self.search = Some(welcome.search);
                 self.lock = Some(welcome.lock);
+                self.agent_models = welcome.agent_models;
                 return Applied::Connected;
             }
             ServerEvent::FolderRead(info) => return Applied::FolderRead(info),
@@ -98,6 +99,7 @@ impl Store {
             }
             ServerEvent::Search(info) => self.search = Some(info),
             ServerEvent::Lock(lock) => self.lock = Some(lock),
+            ServerEvent::AgentModels(allowed) => self.agent_models = allowed,
             ServerEvent::SessionCreated(summary) => {
                 let id = summary.id;
                 self.sessions.insert(0, summary);

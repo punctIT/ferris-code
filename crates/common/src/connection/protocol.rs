@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Activity, Ask, AskId, AskReply, Block, BusyFor, Choice, CommandLock, DesignInfo, FileView,
-    FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft, McpServer, Message,
-    MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts, ProviderDraft,
-    ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine, SearchInfo,
-    SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary, SignInStep, TeamChange,
-    TeamSoFar, WaitingId, WaitingMessage, Workspace, WorkspaceInfo,
+    Activity, AllowedModels, Ask, AskId, AskReply, Block, BusyFor, Choice, CommandLock, DesignInfo,
+    FileView, FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft, McpServer,
+    Message, MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts,
+    ProviderDraft, ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine,
+    SearchInfo, SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary, SignInStep,
+    TeamChange, TeamSoFar, WaitingId, WaitingMessage, Workspace, WorkspaceInfo,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -120,6 +120,7 @@ pub enum ClientRequest {
     RemoveOwnProvider(ProviderKind),
     ReadUsage,
     LockCommands(bool),
+    AllowAgentModels(AllowedModels),
     UpdateSearch(SearchUpdate),
     ForgetSearchKey(SearchEngine),
     ReadMcpServers(Option<String>),
@@ -154,6 +155,7 @@ pub struct Welcome {
     pub providers: Vec<ProviderInfo>,
     pub search: SearchInfo,
     pub lock: CommandLock,
+    pub agent_models: AllowedModels,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -167,6 +169,7 @@ pub enum ServerEvent {
     Providers(Vec<ProviderInfo>),
     Search(SearchInfo),
     Lock(CommandLock),
+    AgentModels(AllowedModels),
     SessionCreated(SessionSummary),
     AsideStarted {
         session: SessionId,

@@ -1,21 +1,21 @@
 use std::fs;
 
-use common::{MessageId, ModelInfo, SessionSummary, Subagent, SubagentKind, SubagentState};
+use common::{MessageId, SessionSummary, Subagent, SubagentKind, SubagentState};
 use serde_json::{Value, json};
 
 use crate::sessions::tests::project::changing::{Work, write};
 use crate::sessions::tests::*;
 
-fn errand(kind: &str, title: &str) -> (&'static str, Value) {
+pub(super) fn errand(kind: &str, title: &str) -> (&'static str, Value) {
     let input = json!({ "kind": kind, "title": title, "task": format!("{title}, please") });
     ("spawn_agent", input)
 }
 
-fn send(errands: &[(&'static str, Value)]) -> Reply {
+pub(super) fn send(errands: &[(&'static str, Value)]) -> Reply {
     Reply::calls(&[], errands)
 }
 
-fn asked_to(title: &str) -> String {
+pub(super) fn asked_to(title: &str) -> String {
     format!("\"content\":\"{title}, please\"")
 }
 
@@ -50,22 +50,6 @@ impl Work {
                 session: id,
                 activity,
             } => (id == session && activity == wanted).then_some(()),
-            _ => None,
-        });
-    }
-
-    pub(in crate::sessions::tests) fn connect_elsewhere(&self, model: &FakeModel, enabled: bool) {
-        self.app.ask(ClientRequest::UpdateProvider(ProviderUpdate {
-            kind: ProviderKind::AtomicChat,
-            enabled,
-            api_key: None,
-            base_url: model.url(),
-        }));
-        self.app.wait_for(|event| match event {
-            ServerEvent::Models { models, .. } => {
-                let known = |m: &ModelInfo| m.provider == ProviderKind::AtomicChat && m.available;
-                (models.iter().any(known) == enabled).then_some(())
-            }
             _ => None,
         });
     }
@@ -135,97 +119,6 @@ fn an_agent_has_its_own_conversation_even_after_a_restart() {
 }
 
 #[test]
-fn an_agent_can_use_the_model_of_another_provider() {
-    let work = Work::new(
-        "helper-elsewhere",
-        vec![
-            send(&[errand("explore", "Look here")]),
-            Reply::answer(&["It looks"]),
-            Reply::answer(&["One"]),
-            send(&[errand("explore", "Look again")]),
-            Reply::answer(&["It is away"]),
-        ],
-    );
-    let elsewhere = FakeModel::start(vec![Reply::answer(&["It says one"])]);
-    elsewhere.offer(&["org/qwen-9.gguf"]);
-    let say = || {
-        let mut how = how(PermissionMode::AskBeforeEdits);
-        how.agents.explore = Some("atomic-chat/org/qwen-9.gguf".into());
-        work.app.ask(ClientRequest::SendPrompt {
-            session: work.session,
-            text: "Look".into(),
-            pictures: Vec::new(),
-            how,
-        });
-        work.is_now(work.session, Activity::Done);
-    };
-    work.connect_elsewhere(&elsewhere, true);
-    say();
-    let cards = cards(&work.app.messages(work.session));
-    assert_eq!(cards[0].state, SubagentState::Done);
-    assert_eq!(cards[0].model.as_deref(), Some("qwen-9"));
-    let asked = elsewhere.requests().into_iter();
-    let asked: Vec<_> = asked.filter(|asked| !asked.body.is_empty()).collect();
-    assert_eq!(asked.len(), 1);
-    assert!(asked[0].body.contains("org/qwen-9.gguf"));
-    assert!(!format!("{asked:?}").contains("gsk_"));
-    assert_eq!(work.model.requests().len(), 3);
-    let spent = work.details().spent;
-    let spent = spent.iter().map(|on| (on.provider, on.spent.requests));
-    let spent: Vec<_> = spent.collect();
-    assert_eq!(
-        spent,
-        [(ProviderKind::Groq, 3), (ProviderKind::AtomicChat, 1)]
-    );
-
-    work.connect_elsewhere(&elsewhere, false);
-    say();
-    let last = &work.model.requests()[4].body;
-    assert!(last.contains("can't be used right now"));
-    work.app.quit();
-}
-
-#[test]
-fn the_user_can_ask_for_an_agent_with_another_model() {
-    let on = |model: &str| {
-        let (name, mut input) = errand("explore", "Look");
-        input["model"] = json!(model);
-        (name, input)
-    };
-    let work = Work::new(
-        "helper-asked-model",
-        vec![
-            send(&[on("Atomic Chat"), on("gemini"), errand("explore", "Look")]),
-            Reply::answer(&["Here"]),
-            Reply::answer(&["Ok"]),
-        ],
-    );
-    let elsewhere = FakeModel::start(vec![Reply::answer(&["There"])]);
-    elsewhere.offer(&["qwen-9"]);
-    work.connect_elsewhere(&elsewhere, true);
-    work.app.ask(ClientRequest::SendPrompt {
-        session: work.session,
-        text: "Send one with the local model".into(),
-        pictures: Vec::new(),
-        how: how(PermissionMode::AskBeforeEdits),
-    });
-    work.is_now(work.session, Activity::Done);
-    let cards = cards(&work.app.messages(work.session));
-    let models: Vec<_> = cards.iter().map(|card| card.model.as_deref()).collect();
-    assert_eq!(models, [Some("qwen-9"), None]);
-    assert!(cards.iter().all(|card| card.state == SubagentState::Done));
-    let requests = work.model.requests();
-    assert!(
-        requests[0]
-            .body
-            .contains("groq: fake-1; atomic chat: qwen-9")
-    );
-    let last = &requests.last().unwrap().body;
-    assert!(last.contains("No model that can work as an agent fits") && last.contains("There"));
-    work.app.quit();
-}
-
-#[test]
 fn an_agent_from_a_file_can_be_asked_for_by_its_name() {
     let work = Work::new(
         "helper-own",
@@ -267,47 +160,6 @@ fn an_agent_from_a_file_can_be_asked_for_by_its_name() {
     let its = requests.iter().find(|asked| asked.body.contains(&its));
     let its = &its.unwrap().body;
     assert!(its.contains("Be strict.") && !its.contains("edit_file"));
-    work.app.quit();
-}
-
-#[test]
-fn a_file_can_name_the_model_of_its_agent() {
-    let work = Work::new(
-        "helper-own-model",
-        vec![
-            send(&[errand("scout", "Look")]),
-            Reply::answer(&["It is away"]),
-            send(&[errand("scout", "Look again")]),
-            Reply::answer(&["It looks"]),
-            Reply::answer(&["Ok"]),
-        ],
-    );
-    work.model.reply_to(&asked_to("Look again"), done_in(0));
-    work.folder.write(
-        "app/.agents/agents/scout.md",
-        "---\ndescription: Looks around\nmodel: qwen-9\n---\n",
-    );
-    let say = |chosen: Option<&str>| {
-        let mut how = how(PermissionMode::AskBeforeEdits);
-        let kind = SubagentKind::Own("scout".into());
-        how.agents.set(kind, chosen.map(str::to_owned));
-        work.app.ask(ClientRequest::SendPrompt {
-            session: work.session,
-            text: "Look".into(),
-            pictures: Vec::new(),
-            how,
-        });
-        work.is_now(work.session, Activity::Done);
-    };
-    say(None);
-    let requests = work.model.requests();
-    assert_eq!(requests.len(), 2);
-    assert!(requests[1].body.contains("asks for the model qwen-9"));
-    let own = MODEL.to_owned();
-    say(Some(&own));
-    assert_eq!(work.model.requests().len(), 6);
-    let cards = cards(&work.app.messages(work.session));
-    assert_eq!(cards.last().unwrap().state, SubagentState::Done);
     work.app.quit();
 }
 

@@ -150,6 +150,10 @@ impl Hub {
                 self.lock.turn(on);
                 self.emit(To::Everyone, &ServerEvent::Lock(self.lock.info()));
             }
+            ClientRequest::AllowAgentModels(allowed) => {
+                self.agent_models.allow(allowed);
+                self.emit(To::Everyone, &ServerEvent::AgentModels(allowed));
+            }
             ClientRequest::ReadUsage => self.publish_usage(To::Only(app)),
             ClientRequest::ReadMcpServers(folder) => self.read_servers(folder.as_deref()),
             ClientRequest::SaveMcpServer { folder, draft } => {

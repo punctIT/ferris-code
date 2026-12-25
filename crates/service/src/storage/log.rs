@@ -93,6 +93,7 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::UpdateSearch(update) => format!("save the web search, {:?}", update.engine),
         ClientRequest::ForgetSearchKey(engine) => format!("remove the key of {engine:?}"),
         ClientRequest::LockCommands(on) => format!("lock commands: {on}"),
+        ClientRequest::AllowAgentModels(allowed) => format!("models for agents: {allowed:?}"),
         ClientRequest::ReadUsage => "read usage".into(),
         ClientRequest::ReadMcpServers(_) => "read MCP servers".into(),
         ClientRequest::SaveMcpServer { .. } => "save an MCP server".into(),

@@ -1,4 +1,5 @@
 use crate::providers::Providers;
+use crate::providers::models::bounds::Bounds;
 use crate::providers::provider::Provider;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -35,17 +36,18 @@ impl Candidate<'_> {
 }
 
 impl Providers {
-    pub fn asked_for(&self, written: &str) -> Asked {
+    pub fn asked_for(&self, written: &str, bounds: &Bounds) -> Asked {
         let written = written.trim().to_lowercase();
         let words = words(&written);
         if words.is_empty() {
             return Asked::Nothing;
         }
         if let Some(provider) = self.list.iter().find(|p| is_called(p, &written)) {
-            let best = candidates(provider).into_iter().next();
+            let best = candidates(provider, bounds).into_iter().next();
             return best.map_or(Asked::Nothing, |best| Asked::One(best.id));
         }
-        let mut known: Vec<_> = self.list.iter().flat_map(candidates).collect();
+        let known = self.list.iter().flat_map(|p| candidates(p, bounds));
+        let mut known: Vec<_> = known.collect();
         if let Some(place) = known.iter().position(|model| model.is_called(&written)) {
             return Asked::One(known.swap_remove(place).id);
         }
@@ -65,8 +67,11 @@ impl Providers {
         }
     }
 
-    pub fn for_agents(&self, room: usize) -> Option<String> {
-        let known = self.list.iter().map(|p| (&p.known.label, candidates(p)));
+    pub fn for_agents(&self, room: usize, bounds: &Bounds) -> Option<String> {
+        let known = self
+            .list
+            .iter()
+            .map(|p| (&p.known.label, candidates(p, bounds)));
         let known: Vec<_> = known.filter(|(_, models)| !models.is_empty()).collect();
         if known.iter().map(|(_, models)| models.len()).sum::<usize>() < 2 {
             return None;
@@ -129,13 +134,14 @@ fn is_called(provider: &Provider, written: &str) -> bool {
         .any(|name| name.to_lowercase() == written)
 }
 
-fn candidates(provider: &Provider) -> Vec<Candidate<'_>> {
+fn candidates<'a>(provider: &'a Provider, bounds: &Bounds) -> Vec<Candidate<'a>> {
     if !provider.usable() {
         return Vec::new();
     }
     let known = &provider.known;
     let models = provider.saved.models.iter();
-    let models = models.filter(|model| provider.uses_tools(model));
+    let models =
+        models.filter(|model| provider.uses_tools(model) && bounds.has(known.kind, &model.id));
     let mut found: Vec<_> = models
         .map(|model| {
             let id = format!("{}/{}", known.slug, model.id);

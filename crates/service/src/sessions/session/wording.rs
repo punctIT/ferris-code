@@ -4,7 +4,7 @@ use agent::project::files::Undone;
 use agent::provider::{ChatMessage, Failure};
 use agent::subagent::left_over;
 use agent::turn::{Halt, MOST_STEPS};
-use common::{Notice, ProviderKind, Remedy, TeamTask};
+use common::{AllowedModels, Notice, ProviderKind, Remedy, TeamTask};
 
 pub const NOT_STARTED: &str = "The agent can't be started.";
 pub const STOPPED: &str = "The user stopped this before it finished.";
@@ -29,6 +29,18 @@ pub fn no_such_model(asked: &str, known: Option<&str>) -> String {
     let known = known.map(|known| format!(" There are: {known}."));
     format!(
         "No model that can work as an agent fits \"{asked}\" right now.{} Tell the user, who can connect others in Settings > Providers. Don't send the agent with another model unless they agree.",
+        known.unwrap_or_default()
+    )
+}
+
+pub fn model_not_allowed(asked: &str, allowed: AllowedModels, known: Option<&str>) -> String {
+    let kept = match allowed {
+        AllowedModels::SameModel => "with the model",
+        AllowedModels::SameProvider | AllowedModels::AnyModel => "with the provider",
+    };
+    let known = known.map(|known| format!(" There are: {known}."));
+    format!(
+        "The user lets agents work only {kept} of this conversation, and \"{asked}\" doesn't fit that.{} Tell the user, who can allow others in Settings > Agents. Don't send the agent with another model unless they agree.",
         known.unwrap_or_default()
     )
 }

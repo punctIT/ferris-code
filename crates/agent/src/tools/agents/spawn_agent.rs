@@ -21,6 +21,14 @@ pub struct Errand {
     pub effort: Option<Effort>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum OtherModels {
+    #[default]
+    None,
+    Locked,
+    These(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SpawnAgent {
     pub kind: String,
@@ -32,8 +40,9 @@ pub struct SpawnAgent {
 
 const WORKS_NOW: &str = "Start an agent (a subagent) that works now, beside you. Only this starts one: a file or a script never does. When the user asks for agents, use it at once, also for a small test. Else use it for separate work, such as searching through many files, and do small things yourself. It knows only the task you write, and only its report comes back. They work at the same time, each with its own files, and are a team: they know each other by title and talk with tell_agent, never through files. When they need each other, start all of them and write in each task what to tell whom, by title.";
 const ONLY_LOOKS: &str = "Send an agent that looks something up for your plan, such as searching through many files. It changes nothing, and only its report comes back. The agents that do the work start after the user says yes to the plan: say in the plan who does what.";
+const LOCKED: &str = " Agents here work only with the model of this conversation. If the user asks for another one, tell them that Settings > Agents can allow it.";
 
-pub fn spec(kinds: &[String], models: Option<&str>, only_plans: bool) -> ToolSpec {
+pub fn spec(kinds: &[String], models: &OtherModels, only_plans: bool) -> ToolSpec {
     let known = |name: &str| kinds.iter().any(|kind| kind == name);
     let what = match (known("explore"), known("general")) {
         (true, true) => "explore only looks, general also changes files and runs commands",
@@ -53,18 +62,23 @@ pub fn spec(kinds: &[String], models: Option<&str>, only_plans: bool) -> ToolSpe
             "description": task,
         },
     });
-    if let Some(models) = models {
+    if let OtherModels::These(models) = models {
         let about = format!(
             "Only when the user asks for a model or a provider for this agent: a name from here, or just the provider. Else leave it out. {models}"
         );
         properties["model"] = json!({ "type": "string", "description": about });
     }
+    let about = match only_plans {
+        true => ONLY_LOOKS,
+        false => WORKS_NOW,
+    };
+    let locked = match models {
+        OtherModels::Locked => LOCKED,
+        OtherModels::None | OtherModels::These(_) => "",
+    };
     ToolSpec {
         name: NAME.into(),
-        description: match only_plans {
-            true => ONLY_LOOKS.into(),
-            false => WORKS_NOW.into(),
-        },
+        description: format!("{about}{locked}").into(),
         parameters: json!({
             "type": "object",
             "properties": properties,
@@ -113,13 +127,16 @@ mod tests {
     #[test]
     fn a_model_is_offered_only_when_there_is_a_choice() {
         let kinds = ["explore".to_owned()];
-        let model = |models| {
-            let spec = spec(&kinds, models, false);
-            spec.parameters["properties"]["model"]["description"].clone()
+        let offered = |models| {
+            let spec = spec(&kinds, &models, false);
+            let model = &spec.parameters["properties"]["model"]["description"];
+            let model = model.as_str().map(str::to_owned);
+            (model, spec.description.contains("Settings > Agents"))
         };
-        assert!(model(None).is_null());
-        let about = model(Some("groq: a, b"));
-        assert!(about.as_str().unwrap().ends_with("groq: a, b"));
+        assert_eq!(offered(OtherModels::None), (None, false));
+        assert_eq!(offered(OtherModels::Locked), (None, true));
+        let (about, is_locked) = offered(OtherModels::These("groq: a, b".into()));
+        assert!(about.unwrap().ends_with("groq: a, b") && !is_locked);
         let asked = |model: serde_json::Value| {
             let input = json!({ "kind": "explore", "title": "", "task": "Look", "model": model });
             read(&input).unwrap().model

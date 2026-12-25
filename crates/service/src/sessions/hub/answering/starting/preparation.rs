@@ -6,7 +6,7 @@ use agent::project::workspace::Boundary;
 use agent::prompts::rules::Rules;
 use agent::prompts::skills::Skills;
 use agent::provider::ChatMessage;
-use agent::subagent::{Crew, OwnAgents};
+use agent::subagent::{Crew, OtherModels, OwnAgents};
 use agent::tools::{Kit, Toolbox, at_a_glance};
 use agent::web::Engine;
 use chrono::Local;
@@ -27,7 +27,7 @@ pub struct Preparation {
     pub team_tasks: Vec<TeamTask>,
     pub servers: Option<Pool>,
     pub engine: Option<Engine>,
-    pub models: Option<String>,
+    pub models: OtherModels,
 }
 
 pub struct Ready {

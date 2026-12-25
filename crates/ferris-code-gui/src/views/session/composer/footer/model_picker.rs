@@ -1,7 +1,7 @@
 use eframe::egui::style::ScrollAnimation;
 use eframe::egui::{Align, Popup, RectAlign, Ui};
 
-use common::{AgentModels, SessionKind};
+use common::{AgentModels, AllowedModels, SessionKind};
 
 use crate::state::{Action, SettingsPage};
 use crate::ui::widgets::{self, MenuRow};
@@ -43,7 +43,8 @@ fn model_menu(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         widgets::menu_label(ui, "no models yet");
     } else {
         widgets::menu_divider(ui);
-        let own = cx.state.composer.agents != AgentModels::default();
+        let open = cx.store.agent_models != AllowedModels::SameModel;
+        let own = open && cx.state.composer.agents != AgentModels::default();
         let note = if own { "own model" } else { "same model" };
         if widgets::menu_item(ui, "Agents", Some(note)).clicked() {
             cx.act(Action::OpenSettings(Some(SettingsPage::Agents)));

@@ -11,8 +11,7 @@ commands it ran. Drag the edge to make it wider, or very narrow to close it. You
 
 Type `@` in a message to ask for one yourself. You can also [write your own](#write-your-own), for a kind of work you need often.
 
-They use the model of the conversation unless you pick others in **Settings → Agents**, one for each kind. That model
-can be from another provider: Claude can lead while Gemini or a local model does the searching. They all work at the
+They use [the model of the conversation](#which-models-they-may-use), unless you allow others. They all work at the
 same time, next to the main agent, which can start another one while the first is still busy. Each one gets files of its own to change, and
 what it reports reaches the main agent as soon as it is ready.
 
@@ -23,9 +22,27 @@ Plain words are enough: "start two agents, one writes the code and one tests it"
 tool starts them. A file about agents that it wants to write before any of them is at work is sent back once, without asking you, because models sometimes write a script that plays the
 agents instead of starting them.
 
-You can also name a model: "send an agent on Groq to look for the tests" or "ask Gemini to review this". The main agent
-knows which models you have connected and starts the one you named, whatever the settings say. The name of a provider is enough:
-then it takes the usual model of that provider. When several models fit, or none, no agent starts with another model behind your back.
+## Which models they may use
+
+What an agent reads is sent to the provider of its model. So that private code doesn't end up with a provider you didn't
+choose for it, agents stay on the model of their conversation. **Settings → Agents → Models agents may use** changes that, for all projects:
+
+| Choice            | What agents run on                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| **Same model**    | Only the model of the conversation. This is how it starts                                           |
+| **Same provider** | Also the other models of that provider, such as a quicker one for searching                         |
+| **Any model**     | Every model you have connected: Claude can lead while Gemini or a local model does the searching    |
+
+The choice stands above everything else: the model picked for a kind of agent in Settings, the one in the file of an agent, and the
+one that a message or the main agent asks for. A model from Settings or from a file that isn't allowed is left out, and the agent
+runs on the model of the conversation. When a message names one that isn't allowed, no agent starts for it, and the main agent tells you why.
+
+The choice counts for each agent that starts or goes on after you make it. One that is already at work finishes on the model it has;
+stop it if you don't want that.
+
+When others are allowed, pick one for each kind of agent on the same page, or name it in a message: "send an agent on Groq to look for the
+tests" or "ask Gemini to review this". The name of a provider is enough: then it takes the usual model of that provider. When several
+models fit, or none, no agent starts with another model behind your back.
 
 ## A shared list of tasks
 
@@ -99,7 +116,7 @@ Agents made for Claude Code work too: `.claude/agents` is read from the same two
 have the same name, the one of the project comes first. The main agent sees the names and descriptions and sends one when it
 fits. To ask for one yourself, type `@` in a message, pick it from the list and write what it should do, for example
 `@reviewer look at src/login.py, then ask @explore who uses it`. The built-in ones are in the list too, and in plan mode only
-those that look. **Settings → Agents** shows them all, with what each can do, and there you can give one another model.
+those that look. **Settings → Agents** shows them all, with what each can do, and there you can give one another model, when [you allow it](#which-models-they-may-use).
 
 | In the front matter          | What it does                                                                     |
 | ---------------------------- | -------------------------------------------------------------------------------- |
@@ -107,7 +124,7 @@ those that look. **Settings → Agents** shows them all, with what each can do, 
 | `name`                       | Its name. Without it, the name of the file                                       |
 | `tools`                      | The only tools it gets: `Read`, `Grep`, `Glob`, `WebFetch`, `Edit`, `Write`, `Bash`. Without it, all of them |
 | `disallowedTools`            | Tools it doesn't get                                                             |
-| `model`                      | A model you have connected, such as `opus` or `gpt-oss-120b`. Without it, or with `inherit`, the one of the conversation |
+| `model`                      | A model you have connected, such as `opus` or `gpt-oss-120b`, when [you allow others](#which-models-they-may-use). Without it, or with `inherit`, the one of the conversation |
 | `effort`                     | How hard it thinks: `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. A level its model doesn't have becomes the closest one. Without it, the effort of the conversation |
 | `permissionMode: plan`       | It only looks                                                                    |
 

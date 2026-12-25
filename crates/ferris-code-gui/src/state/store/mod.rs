@@ -8,9 +8,9 @@ mod tests;
 use std::collections::HashMap;
 
 use common::{
-    Activity, Choice, CommandLock, DesignInfo, FileView, GitState, McpServer, ModelInfo, NoFile,
-    Prompts, ProviderInfo, ProviderKind, ProviderUsage, SearchInfo, SessionId, SessionKind,
-    SessionSummary, WorkspaceInfo,
+    Activity, AllowedModels, Choice, CommandLock, DesignInfo, FileView, GitState, McpServer,
+    ModelInfo, NoFile, Prompts, ProviderInfo, ProviderKind, ProviderUsage, SearchInfo, SessionId,
+    SessionKind, SessionSummary, WorkspaceInfo,
 };
 
 pub use news::Applied;
@@ -50,6 +50,7 @@ pub struct Store {
     pub providers: Vec<ProviderInfo>,
     pub search: Option<SearchInfo>,
     pub lock: Option<CommandLock>,
+    pub agent_models: AllowedModels,
     pub usage: Option<Vec<ProviderUsage>>,
     pub open: Option<OpenSession>,
     pub agent: Option<OpenSession>,

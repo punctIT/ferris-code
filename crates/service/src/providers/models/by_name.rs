@@ -1,18 +1,20 @@
 use common::{ModelInfo, ProviderKind};
 
 use crate::providers::Providers;
+use crate::providers::models::bounds::Bounds;
 
 const CLAUDE: &str = "claude";
 const FAMILIES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
 
 impl Providers {
-    pub fn named(&self, written: &str) -> Option<String> {
+    pub fn named(&self, written: &str, bounds: &Bounds) -> Option<String> {
         let written = bare(written);
         let models = self.models();
         let known = || {
             models
                 .iter()
                 .filter(|model| model.available && !model.draws)
+                .filter(|model| self.is_within(&model.id, bounds))
         };
         let called = |model: &&ModelInfo| {
             let id = model.id.to_lowercase();

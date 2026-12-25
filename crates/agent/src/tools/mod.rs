@@ -16,7 +16,7 @@ pub use action::{
     Action, Look, changed_file, checks, gives_a_page, may_repeat, read_again, steps_in, touches,
 };
 pub use agents::share_tasks::{NAME as SHARE_TASKS, ShareTasks};
-pub use agents::spawn_agent::{Errand, NAME as SPAWN_AGENT, SpawnAgent};
+pub use agents::spawn_agent::{Errand, NAME as SPAWN_AGENT, OtherModels, SpawnAgent};
 pub use agents::tell_agent::{NAME as TELL_AGENT, TellAgent};
 pub use commands::check_command::CheckCommand;
 pub use commands::run_command::{RunCommand, in_one_line};

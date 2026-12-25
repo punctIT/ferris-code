@@ -12,7 +12,7 @@ use crate::project::files::Seen;
 use crate::provider::{ChatMessage, Failure};
 use crate::turn::{Host, Model, Outcome};
 
-pub use crate::tools::Errand;
+pub use crate::tools::{Errand, OtherModels};
 pub use crew::Crew;
 pub(crate) use crew::asked_for::asks_for_agents;
 pub use crew::own_agents::{OwnAgent, OwnAgents, describes_an_agent};
