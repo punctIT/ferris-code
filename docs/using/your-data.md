@@ -4,7 +4,7 @@
 
 | What                         | Where                                                             |
 | ---------------------------- | ----------------------------------------------------------------- |
-| API keys, also of search engines; the variables, headers and sign-ins of your MCP servers | The credential store of your system (Credential Manager on Windows), never in a file |
+| API keys, also of search engines; the variables, headers and sign-ins of your MCP servers; the sign-in of your ChatGPT plan | The credential store of your system (Credential Manager on Windows), never in a file |
 | MCP servers you added        | `mcp-servers.toml`, without their secrets                         |
 | Conversations, helpers, what they wrote to each other, side chats | `sessions/`, one file each                               |
 | Providers and their models, also [your own](providers.md#a-provider-of-your-own) | `providers.toml`, without the keys |
@@ -32,7 +32,7 @@ To forget them all, quit ferris-code and delete the folder.
 
 Everything above stays, so that you find it again if you install the app later. To delete it too:
 
-1. before you uninstall the app, take out the keys in **Settings → Providers**; later you find them in Credential Manager, in Windows;
+1. before you uninstall the app, take out the keys in **Settings → Providers**, and sign out under *Subscriptions*; later you find them in Credential Manager, in Windows;
 2. after that, delete the folders `%APPDATA%\ferris-code` and `%LOCALAPPDATA%\ferris-code`.
 
 ## What leaves your computer

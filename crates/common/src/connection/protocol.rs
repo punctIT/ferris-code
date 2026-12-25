@@ -2,10 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Activity, Ask, AskId, AskReply, Block, BusyFor, Choice, CommandLock, DesignInfo, FileView,
-    FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft, McpServer, McpSignIn,
-    Message, MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts,
-    ProviderDraft, ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine,
-    SearchInfo, SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary, TeamChange,
+    FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft, McpServer, Message,
+    MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts, ProviderDraft,
+    ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine, SearchInfo,
+    SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary, SignInStep, TeamChange,
     TeamSoFar, WaitingId, WaitingMessage, Workspace, WorkspaceInfo,
 };
 
@@ -112,6 +112,10 @@ pub enum ClientRequest {
     UpdateProvider(ProviderUpdate),
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
+    SignInProvider {
+        kind: ProviderKind,
+        step: SignInStep,
+    },
     SaveOwnProvider(ProviderDraft),
     RemoveOwnProvider(ProviderKind),
     ReadUsage,
@@ -136,7 +140,7 @@ pub enum ClientRequest {
     SignInMcpServer {
         folder: Option<String>,
         name: String,
-        step: McpSignIn,
+        step: SignInStep,
     },
 }
 

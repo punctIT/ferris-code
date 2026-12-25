@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::provider::{Failure, RemoteModel};
 
-const LEAST_WINDOW: u32 = 128_000;
+pub(super) const LEAST_WINDOW: u32 = 128_000;
 const FAMILIES: [&str; 3] = ["gpt-", "o3", "o4"];
 const FOR_PICTURES: &str = "gpt-image-";
 const CAN_STOP_THINKING: [&str; 12] = [
@@ -86,7 +86,7 @@ fn draws(id: &str) -> bool {
     id.starts_with(FOR_PICTURES)
 }
 
-fn thinking(id: &str) -> Thinking {
+pub(super) fn thinking(id: &str) -> Thinking {
     let name = undated(id).unwrap_or(id);
     if draws(id) {
         return Thinking::Never;
@@ -100,7 +100,7 @@ fn thinking(id: &str) -> Thinking {
     }
 }
 
-fn efforts(id: &str) -> Vec<Effort> {
+pub(super) fn efforts(id: &str) -> Vec<Effort> {
     let name = undated(id).unwrap_or(id);
     let one_of = |known: &[&str]| known.iter().any(|start| name.starts_with(start));
     if thinking(id) == Thinking::Never {
@@ -121,7 +121,7 @@ fn efforts(id: &str) -> Vec<Effort> {
     Effort::between(least, most)
 }
 
-fn sight(id: &str) -> Sight {
+pub(super) fn sight(id: &str) -> Sight {
     (!id.starts_with(BLIND)).into()
 }
 

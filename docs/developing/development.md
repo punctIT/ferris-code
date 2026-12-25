@@ -63,6 +63,9 @@ The beach has its own table at the top of `beach.wgsl`.
 `provider/apis/chat_completions/` and add it to `Api`. The settings page and the model picker follow.
 Say which of its models think (`Thinking`), how to turn it on and off, and which levels of `Effort` each one has.
 
+A provider that is paid with a subscription also says `plan` in `KNOWN`, and moves from the tab *API keys* to *Subscriptions*. Its sign-in goes next to `provider/plan/`;
+add one only if the provider allows it for other apps.
+
 Say too how a picture goes in, and whether the thoughts of earlier answers have to come back; `mistral/` is a good example.
 
 **Add a search engine.** Add it to `SearchEngine` in `crates/common/src/web/search.rs`, say where its key comes from in `service/src/search/mod.rs`, and

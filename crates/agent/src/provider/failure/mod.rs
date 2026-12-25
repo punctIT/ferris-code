@@ -1,3 +1,4 @@
+mod plan;
 pub(super) mod problem;
 
 use std::time::Duration;
@@ -18,11 +19,16 @@ pub enum Failure {
     BadCall,
     Declined,
     NoTools,
+    SignInNeeded,
+    PlanUsedUp,
     Refused(String),
 }
 
 impl Failure {
     pub(super) fn of(status: u16, wait: Option<Duration>, message: &str, code: &str) -> Self {
+        if let Some(failure) = plan::failure(code) {
+            return failure;
+        }
         match status {
             403 if NOT_THE_KEY.contains(&code) => Self::refused(status, message),
             403 if message.contains(NOT_VERIFIED) => Self::refused(status, message),
@@ -58,6 +64,9 @@ impl Failure {
     }
 
     pub(super) fn midway(message: &str, code: &str) -> Self {
+        if let Some(failure) = plan::failure(code) {
+            return failure;
+        }
         match code {
             "tool_use_failed" => Self::BadCall,
             "rate_limit_exceeded" | "429" => Self::LimitReached { wait: None },

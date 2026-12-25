@@ -177,9 +177,12 @@ impl Patience {
                 let again = again && another(&mut troubles.limits, MOST_LIMITS);
                 (asked + self.pace.0 / 4, again)
             }
-            Failure::KeyRejected | Failure::Declined | Failure::NoTools | Failure::Refused(_) => {
-                (Duration::ZERO, false)
-            }
+            Failure::KeyRejected
+            | Failure::SignInNeeded
+            | Failure::PlanUsedUp
+            | Failure::Declined
+            | Failure::NoTools
+            | Failure::Refused(_) => (Duration::ZERO, false),
         };
         again.then_some(wait)
     }

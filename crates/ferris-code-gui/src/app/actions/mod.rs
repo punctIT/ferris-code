@@ -224,12 +224,14 @@ impl FerrisCodeApp {
                     }
                 }
                 Action::OpenSettings(page) => {
+                    let tab = self.state.providers_tab(&self.store);
                     let settings = &mut self.state.settings;
                     settings.open = true;
                     settings.usage_read = None;
                     if let Some(page) = page {
                         settings.page = page;
                         settings.back();
+                        settings.tab = tab;
                     }
                     if self.state.settings.page.shows_prompts() {
                         self.read_prompts();
@@ -271,6 +273,9 @@ impl FerrisCodeApp {
                     self.request(ClientRequest::ForgetProviderKey(kind));
                 }
                 Action::TestProvider(kind) => self.request(ClientRequest::TestProvider(kind)),
+                Action::SignInProvider { kind, step } => {
+                    self.request(ClientRequest::SignInProvider { kind, step });
+                }
                 Action::SaveOwnProvider(draft) => {
                     self.request(ClientRequest::SaveOwnProvider(draft));
                 }

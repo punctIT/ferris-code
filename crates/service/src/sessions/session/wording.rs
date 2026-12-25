@@ -4,7 +4,7 @@ use agent::project::files::Undone;
 use agent::provider::{ChatMessage, Failure};
 use agent::subagent::left_over;
 use agent::turn::{Halt, MOST_STEPS};
-use common::{Notice, Remedy, TeamTask};
+use common::{Notice, ProviderKind, Remedy, TeamTask};
 
 pub const NOT_STARTED: &str = "The agent can't be started.";
 pub const STOPPED: &str = "The user stopped this before it finished.";
@@ -50,7 +50,7 @@ fn notice(text: impl Into<String>, remedy: impl Into<Option<Remedy>>) -> Notice 
 }
 
 pub fn no_model() -> Notice {
-    let text = "There is no model to answer yet. Add an API key first.";
+    let text = "There is no model to answer yet. Add an API key or sign in first.";
     notice(text, Remedy::CheckProviders)
 }
 
@@ -138,11 +138,20 @@ pub fn helper_halted(halt: Halt) -> Notice {
     notice(text, None)
 }
 
-pub fn explain(failure: &Failure, provider: &str) -> Notice {
+pub fn explain(failure: &Failure, kind: ProviderKind, provider: &str) -> Notice {
     let text = match failure {
         Failure::KeyRejected => {
             let text = format!("{provider} didn't accept the API key.");
             return notice(text, Remedy::CheckProviders);
+        }
+        Failure::SignInNeeded => {
+            let text = format!("Your {provider} sign-in has ended. Sign in again to go on.");
+            return notice(text, Remedy::CheckProviders);
+        }
+        Failure::PlanUsedUp => {
+            let text =
+                format!("Usage limit reached. Your {provider} plan has nothing left for now.");
+            return notice(text, Remedy::SeeUsage(kind));
         }
         Failure::TooLarge => {
             let text = format!(

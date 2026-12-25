@@ -1,12 +1,13 @@
 use serde_json::{Value, json};
 
 use crate::pictures::Seen;
+use crate::provider::apis::responses::Thoughts;
 use crate::provider::message::shown_pictures::Viewer;
 use crate::provider::{Call, ChatMessage, Question, Thought, ToolSpec};
 
 const MOST_PICTURES: usize = 50;
 
-pub(super) fn request(question: &Question<'_>, tells_thoughts: bool) -> Value {
+pub(super) fn request(question: &Question<'_>, thoughts: Thoughts) -> Value {
     let mut input = Vec::new();
     let mut viewer = Viewer::new(question, MOST_PICTURES);
     for message in question.messages {
@@ -31,9 +32,9 @@ pub(super) fn request(question: &Question<'_>, tells_thoughts: bool) -> Value {
     if !system.is_empty() {
         request["instructions"] = system.into();
     }
-    if let Some(thought) = question.thought {
+    if let Some(thought) = question.thought.filter(|_| thoughts != Thoughts::NotAsked) {
         request["reasoning"] = json!({ "effort": thought.effort() });
-        if tells_thoughts && thought != Thought::Off {
+        if thoughts == Thoughts::Told && thought != Thought::Off {
             request["reasoning"]["summary"] = "auto".into();
         }
     }
@@ -128,7 +129,7 @@ mod tests {
                 pictures: Vec::new(),
             },
         ];
-        let request = request(&Question::plain(model, &talk), true);
+        let request = request(&Question::plain(model, &talk), Thoughts::Told);
         assert_eq!(request["instructions"], "Be brief.");
         assert_eq!(request["store"], false);
         assert!(request.get("tools").is_none());

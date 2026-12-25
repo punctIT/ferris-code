@@ -59,9 +59,8 @@ impl Hub {
         let models = self.providers.models();
         let providers = self.providers.infos().into_iter().map(|info| {
             let slug = self.providers.slug(info.kind);
-            let ready = info.enabled && (info.key_hint.is_some() || !info.needs_key);
             let mut limits = self.usage.limits(slug);
-            limits.retain(|_| ready);
+            limits.retain(|_| info.is_ready());
             for limits in &mut limits {
                 let id = format!("{slug}/{}", limits.model);
                 if let Some(model) = models.iter().find(|model| model.id == id) {

@@ -5,8 +5,8 @@ use reqwest::header::AUTHORIZATION;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::mcp::login::access_pass::token_answers::{Granted, Trouble, form, hear};
 use crate::mcp::login::discovery::endpoints::Places;
+use crate::sign_in::token_answers::{Granted, Trouble, form, hear};
 
 const NOT_ALONE: &str =
     "This server doesn't let an app that it doesn't know sign in. Add a key instead.";

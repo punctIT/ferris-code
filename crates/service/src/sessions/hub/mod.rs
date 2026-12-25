@@ -51,6 +51,7 @@ pub enum News {
     WindowSeen(SessionId, u64, u32),
     ServersChanged(Option<String>),
     SignInPage(ClientId, String),
+    SignedIn(ProviderKind, Result<(), String>),
     GitWorked(String),
 }
 
@@ -86,7 +87,9 @@ impl Hub {
             .enable_all()
             .build()
             .map_err(|err| err.to_string())?;
+        let providers = Providers::load(folder, setup.keys.clone(), setup.plans_at);
         let client = Provider::new().map_err(|err| err.to_string())?;
+        let client = client.with_plan(providers.plan().clone());
         let mut archive = Archive::new(folder);
         archive.forget_pasted();
         let known = archive.list();
@@ -101,7 +104,7 @@ impl Hub {
             client,
             pace: setup.pace,
             archive,
-            providers: Providers::load(folder, setup.keys.clone()),
+            providers,
             trust: Trust::load(folder),
             lock: LockChoice::load(folder),
             commands: PerFolder::allowed_commands(folder),
@@ -241,6 +244,11 @@ impl Hub {
             News::ServersChanged(folder) => self.publish_servers(&folder),
             News::SignInPage(app, page) => {
                 self.emit(To::Only(app), &ServerEvent::SignInPage(page));
+            }
+            News::SignedIn(kind, visit) => {
+                let check = self.providers.visit_ended(kind, visit);
+                self.start(check.into_iter().collect());
+                self.publish_providers();
             }
             News::GitWorked(folder) => self.learn_branches(&folder),
             News::WindowSeen(id, number, tokens) => {

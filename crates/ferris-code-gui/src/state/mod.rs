@@ -26,7 +26,8 @@ pub use popups::dialog::Dialog;
 pub use popups::notices::SharedNotices;
 pub use settings::saved::Saved;
 pub use settings::{
-    McpForm, McpPage, McpRow, OwnForm, Prefs, SettingsPage, SettingsState, ThemeChoice,
+    McpForm, McpPage, McpRow, OwnForm, Prefs, ProvidersTab, SettingsPage, SettingsState,
+    ThemeChoice,
 };
 pub use side_panels::panels::{DetailsList, SidePanel};
 pub use side_panels::preview::git::GitDesk;
@@ -133,6 +134,15 @@ impl UiState {
             choice.model = self.usual_model(store).to_owned();
         }
         choice
+    }
+
+    pub fn providers_tab(&self, store: &Store) -> ProvidersTab {
+        let model = store.model(&self.choice(store).model);
+        let provider = model.and_then(|model| store.provider(model.provider));
+        match provider.and_then(|provider| provider.plan.as_ref()) {
+            Some(_) => ProvidersTab::Plans,
+            None => ProvidersTab::Keys,
+        }
     }
 
     pub fn usual_model<'a>(&'a self, store: &'a Store) -> &'a str {

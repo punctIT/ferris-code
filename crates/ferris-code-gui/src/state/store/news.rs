@@ -4,6 +4,7 @@ use common::{
 };
 
 use crate::state::PlanId;
+use crate::state::store::entered_plan::entered_plan;
 use crate::state::store::{Link, OpenSession, Service, Store};
 
 pub enum Applied {
@@ -39,6 +40,7 @@ pub enum Applied {
     McpServerSaved(String),
     McpServerRefused(String),
     SignInPage(String),
+    PlanEntered(String),
     Refused,
 }
 
@@ -88,7 +90,12 @@ impl Store {
                 self.models = models;
                 self.default_model = default_model;
             }
-            ServerEvent::Providers(list) => self.providers = list,
+            ServerEvent::Providers(list) => {
+                let before = std::mem::replace(&mut self.providers, list);
+                if let Some(name) = entered_plan(&before, &self.providers) {
+                    return Applied::PlanEntered(name);
+                }
+            }
             ServerEvent::Search(info) => self.search = Some(info),
             ServerEvent::Lock(lock) => self.lock = Some(lock),
             ServerEvent::SessionCreated(summary) => {

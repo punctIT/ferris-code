@@ -86,6 +86,7 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::PlaceDesign { path, .. } => format!("place design {path}"),
         ClientRequest::UpdateProvider(update) => format!("save provider {:?}", update.kind),
         ClientRequest::ForgetProviderKey(kind) => format!("remove the key of {kind:?}"),
+        ClientRequest::SignInProvider { kind, step } => format!("sign in to {kind:?}: {step:?}"),
         ClientRequest::TestProvider(kind) => format!("test provider {kind:?}"),
         ClientRequest::SaveOwnProvider(_) => "save a provider of their own".into(),
         ClientRequest::RemoveOwnProvider(kind) => format!("remove provider {kind:?}"),

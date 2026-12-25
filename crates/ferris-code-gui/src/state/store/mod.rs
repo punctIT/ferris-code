@@ -1,3 +1,4 @@
+mod entered_plan;
 mod news;
 mod open_session;
 mod reader;

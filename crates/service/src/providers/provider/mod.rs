@@ -1,15 +1,17 @@
 pub(super) mod address;
 pub(super) mod own_provider;
+pub(super) mod plan;
 pub(super) mod saved;
 
 use std::time::{Duration, Instant};
 
-use agent::provider::{Abilities, Endpoint, Failure, Key, RemoteModel};
+use agent::provider::{Abilities, Endpoint, Failure, Key, Plan, RemoteModel};
 use agent::turn::Painter;
 use common::{ModelInfo, OwnProvider, ProviderInfo, ProviderStatus, key_hint};
 
 use crate::providers::Check;
 use crate::providers::models::catalog::Known;
+use crate::providers::provider::plan::PlanLogin;
 use crate::providers::provider::saved::{SavedModel, SavedProvider};
 use crate::storage::Keys;
 use crate::storage::log;
@@ -28,6 +30,7 @@ pub enum Health {
 pub struct Provider {
     pub known: Known,
     pub key: Option<Key>,
+    pub login: Option<PlanLogin>,
     pub saved: SavedProvider,
     pub health: Health,
     pub problem: String,
@@ -45,6 +48,7 @@ impl Provider {
         Self {
             known,
             key,
+            login: None,
             saved,
             health: Health::Unknown,
             problem: String::new(),
@@ -53,12 +57,21 @@ impl Provider {
         }
     }
 
+    pub fn with(self, plan: &Plan) -> Self {
+        let login = self.known.plan;
+        let login = login.map(|about| PlanLogin::new(plan.clone(), about));
+        Self { login, ..self }
+    }
+
     fn is_away(&self) -> bool {
-        self.known.needs_key || self.saved.own.is_some()
+        self.known.needs_key || self.saved.own.is_some() || self.login.is_some()
     }
 
     fn ready(&self) -> bool {
-        self.key.is_some() || !self.known.needs_key
+        match &self.login {
+            Some(login) => login.plan.is_in(),
+            None => self.key.is_some() || !self.known.needs_key,
+        }
     }
 
     pub fn usable(&self) -> bool {
@@ -102,12 +115,14 @@ impl Provider {
                 speaks: own.speaks,
                 models: own.models.clone(),
             }),
+            plan: self.login.as_ref().map(PlanLogin::info),
             status: self.status(),
         }
     }
 
     fn status(&self) -> ProviderStatus {
-        if !self.ready() {
+        let explains = self.login.is_some() && self.health == Health::Refused;
+        if !self.ready() && !explains {
             return ProviderStatus::NotConfigured;
         }
         match self.health {
@@ -132,6 +147,7 @@ impl Provider {
         let available = self.usable();
         let note = match self.health {
             _ if !self.saved.enabled => Some("Turned off"),
+            _ if !self.ready() && self.login.is_some() => Some("Not signed in"),
             _ if !self.ready() => Some("No API key"),
             Health::Away if self.is_away() => Some("Can't be reached"),
             Health::Away => Some("Not running"),
@@ -219,7 +235,7 @@ impl Provider {
     pub fn fail(&mut self, health: Health, problem: String) {
         self.health = health;
         self.problem = problem;
-        let expected = self.known.needs_key || self.saved.address.is_some();
+        let expected = self.is_away() || self.saved.address.is_some();
         let again = health == Health::Away && expected;
         self.next_check = again.then(|| Instant::now() + TRY_AGAIN);
     }
@@ -233,6 +249,11 @@ impl Provider {
                 Health::Away,
                 format!("Your {name} limit is used up for now"),
             ),
+            Failure::PlanUsedUp => (
+                Health::Away,
+                format!("The usage limit of your {name} plan is reached"),
+            ),
+            Failure::SignInNeeded => (Health::Refused, "Your sign-in has ended".into()),
             Failure::KeyRejected if self.key.is_none() => {
                 (Health::Refused, "It asks for an API key".into())
             }

@@ -49,6 +49,12 @@ fn never_told(info: &ProviderInfo) -> Option<String> {
     if info.own.is_some() {
         return Some(format!("{} doesn't tell how much is left.", info.name));
     }
+    if info.plan.is_some() {
+        return Some(format!(
+            "{} doesn't tell apps how much of your plan is left. You can see it in your account.",
+            info.name
+        ));
+    }
     if !info.needs_key {
         return Some("It runs on your own computers, so there is no limit.".into());
     }

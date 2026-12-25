@@ -9,7 +9,6 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 const HERE: &str = "http://127.0.0.1";
-const PATH: &str = "/callback";
 const LONGEST_REQUEST: usize = 16 * 1024;
 const PATIENCE: Duration = Duration::from_secs(10);
 const WELL: &str = "Done. You can close this page and go back to ferris-code.";
@@ -19,6 +18,7 @@ const REFUSED: &str = "The site didn't let you in.";
 
 pub struct Doorway {
     listener: TcpListener,
+    path: &'static str,
     address: String,
 }
 
@@ -26,15 +26,17 @@ pub struct Doorway {
 pub struct Visit {
     pub code: Result<String, String>,
     pub issuer: Option<String>,
+    pub client: Option<String>,
 }
 
 impl Doorway {
-    pub async fn open() -> io::Result<Self> {
+    pub async fn open(path: &'static str) -> io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = listener.local_addr()?.port();
         Ok(Self {
             listener,
-            address: format!("{HERE}:{port}{PATH}"),
+            path,
+            address: format!("{HERE}:{port}{path}"),
         })
     }
 
@@ -48,9 +50,9 @@ impl Doorway {
             select! {
                 Some(visit) = visits.recv() => return visit,
                 Ok((stream, _)) = self.listener.accept() => {
-                    let (tell, state) = (tell.clone(), state.to_owned());
+                    let (tell, state, path) = (tell.clone(), state.to_owned(), self.path);
                     tokio::spawn(async move {
-                        let visit = timeout(PATIENCE, meet(stream, &state)).await;
+                        let visit = timeout(PATIENCE, meet(stream, path, &state)).await;
                         if let Ok(Ok(Some(visit))) = visit {
                             let _ = tell.send(visit).await;
                         }
@@ -61,7 +63,7 @@ impl Doorway {
     }
 }
 
-async fn meet(mut stream: TcpStream, state: &str) -> io::Result<Option<Visit>> {
+async fn meet(mut stream: TcpStream, path: &str, state: &str) -> io::Result<Option<Visit>> {
     let mut asked = Vec::new();
     while !asked.windows(4).any(|end| end == b"\r\n\r\n") {
         let read = stream.read_buf(&mut asked).await?;
@@ -69,7 +71,7 @@ async fn meet(mut stream: TcpStream, state: &str) -> io::Result<Option<Visit>> {
             return Ok(None);
         }
     }
-    let visit = visit(&String::from_utf8_lossy(&asked), state);
+    let visit = visit(&String::from_utf8_lossy(&asked), path, state);
     let (status, words) = match &visit {
         Some(Visit { code: Ok(_), .. }) => ("200 OK", WELL),
         Some(_) => ("200 OK", BADLY),
@@ -80,7 +82,7 @@ async fn meet(mut stream: TcpStream, state: &str) -> io::Result<Option<Visit>> {
     Ok(visit)
 }
 
-fn visit(asked: &str, state: &str) -> Option<Visit> {
+fn visit(asked: &str, path: &str, state: &str) -> Option<Visit> {
     let mut words = asked.lines().next()?.split(' ');
     let place = (words.next()? == "GET").then(|| words.next()).flatten()?;
     let place = Url::parse(HERE).ok()?.join(place).ok()?;
@@ -89,7 +91,7 @@ fn visit(asked: &str, state: &str) -> Option<Visit> {
         let value = pairs.find(|(known, _)| known == name)?.1.into_owned();
         (!value.is_empty()).then_some(value)
     };
-    if place.path() != PATH || given("state").as_deref() != Some(state) {
+    if place.path() != path || given("state").as_deref() != Some(state) {
         return None;
     }
     let code = match (given("error"), given("code")) {
@@ -105,6 +107,7 @@ fn visit(asked: &str, state: &str) -> Option<Visit> {
     Some(Visit {
         code,
         issuer: given("iss"),
+        client: given("client_id"),
     })
 }
 
@@ -129,10 +132,15 @@ mod tests {
 
     #[test]
     fn only_the_answer_that_was_asked_for_is_let_in() {
-        let ask = |line: &str| visit(&format!("{line} HTTP/1.1\r\nhost: x\r\n\r\n"), "s1");
-        let good = ask("GET /callback?code=a%2Fb&state=s1&iss=https%3A%2F%2Fa.b").unwrap();
+        let ask = |line: &str| {
+            let asked = format!("{line} HTTP/1.1\r\nhost: x\r\n\r\n");
+            visit(&asked, "/callback", "s1")
+        };
+        let good = ask("GET /callback?code=a%2Fb&state=s1&iss=https%3A%2F%2Fa.b&client_id=c1");
+        let good = good.unwrap();
         assert_eq!(good.code.as_deref(), Ok("a/b"));
         assert_eq!(good.issuer.as_deref(), Some("https://a.b"));
+        assert_eq!(good.client.as_deref(), Some("c1"));
         for wrong in [
             "GET /callback?code=a&state=other",
             "GET /callback?code=a",

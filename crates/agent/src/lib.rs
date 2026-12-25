@@ -6,6 +6,7 @@ pub mod pictures;
 pub mod project;
 pub mod prompts;
 pub mod provider;
+pub mod sign_in;
 pub mod subagent;
 pub mod tools;
 pub mod turn;

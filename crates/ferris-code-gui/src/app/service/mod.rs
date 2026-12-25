@@ -61,6 +61,12 @@ impl FerrisCodeApp {
                     Applied::McpServerSaved(name) => self.server_saved(name),
                     Applied::McpServerRefused(why) => self.server_refused(why),
                     Applied::SignInPage(page) => ctx.open_url(OpenUrl::new_tab(page)),
+                    Applied::PlanEntered(name) => {
+                        let knows = &mut self.state.prefs.knows_plans;
+                        if !std::mem::replace(knows, true) && self.state.dialog.is_none() {
+                            self.state.dialog = Some(Dialog::PlanInUse(name));
+                        }
+                    }
                     Applied::Refused => self.give_prompt_back(),
                 },
                 Update::Lost => self.lost(now),

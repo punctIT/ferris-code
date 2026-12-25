@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent::fake::TestFolder;
+use agent::provider::PlanSite;
 use agent::turn::Pace;
 use common::connection::pipe;
 use common::{Activity, FolderAccess, FolderInfo, SessionKind, Welcome, Workspace};
@@ -75,6 +76,7 @@ impl Service {
             home: None,
             keys: Arc::new(MemoryKeys::default()),
             pace: Pace(Duration::from_millis(4)),
+            plans_at: PlanSite::default(),
         };
         let work = thread::spawn(move || sessions::run(queue, setup).unwrap());
         let asked = inputs.clone();

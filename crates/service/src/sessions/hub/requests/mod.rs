@@ -1,5 +1,6 @@
 pub(super) mod managing;
 pub(super) mod serving;
+mod signing_in;
 
 use std::path::Path;
 
@@ -120,6 +121,7 @@ impl Hub {
                 self.start(check.into_iter().collect());
                 self.publish_providers();
             }
+            ClientRequest::SignInProvider { kind, step } => self.sign_in(app, kind, step),
             ClientRequest::SaveOwnProvider(draft) => match self.providers.save_own(draft) {
                 Ok((kind, check)) => {
                     self.start(check.into_iter().collect());

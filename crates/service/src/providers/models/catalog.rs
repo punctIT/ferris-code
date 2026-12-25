@@ -17,6 +17,7 @@ pub struct Known {
     pub key_looks_like: &'static str,
     pub key_page: Option<&'static str>,
     pub usage_page: Option<&'static str>,
+    pub plan: Option<&'static str>,
     pub first_limit: Option<u32>,
     pub favourites: &'static [&'static str],
 }
@@ -38,6 +39,7 @@ impl Known {
             key_looks_like: "",
             key_page: None,
             usage_page: None,
+            plan: None,
             first_limit: None,
             favourites: &[],
         }
@@ -49,7 +51,7 @@ pub fn number_of(slug: &str) -> u32 {
     slug.bytes().fold(2_166_136_261, mix)
 }
 
-pub const KNOWN: [Known; 9] = [
+pub const KNOWN: [Known; 10] = [
     Known {
         kind: ProviderKind::Groq,
         api: Api::Groq,
@@ -62,6 +64,7 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "gsk_…",
         key_page: Some("https://console.groq.com/keys"),
         usage_page: Some("https://console.groq.com/settings/limits"),
+        plan: None,
         first_limit: Some(8000),
         favourites: &["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
     },
@@ -77,6 +80,7 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "sk-ant-…",
         key_page: Some("https://platform.claude.com/settings/keys"),
         usage_page: Some("https://platform.claude.com/spending/api-usage"),
+        plan: None,
         first_limit: None,
         favourites: &["claude-opus-5-6"],
     },
@@ -92,6 +96,25 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "sk-…",
         key_page: Some("https://platform.openai.com/api-keys"),
         usage_page: Some("https://platform.openai.com/usage"),
+        plan: None,
+        first_limit: None,
+        favourites: &["gpt-6.3-astra", "gpt-6.2-sol"],
+    },
+    Known {
+        kind: ProviderKind::ChatGpt,
+        api: Api::ChatGpt,
+        slug: Borrowed("chatgpt"),
+        name: Borrowed("ChatGPT"),
+        label: Borrowed("chatgpt plan"),
+        url: Borrowed("https://api.openai.com/v1"),
+        needs_key: false,
+        takes_key: false,
+        key_looks_like: "",
+        key_page: None,
+        usage_page: Some("https://chatgpt.com/settings/usage"),
+        plan: Some(
+            "For the Go, Plus, Pro and Business plans. What ferris-code uses counts toward the limits of your plan.",
+        ),
         first_limit: None,
         favourites: &["gpt-6.3-astra", "gpt-6.2-sol"],
     },
@@ -107,6 +130,7 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "",
         key_page: Some("https://aistudio.google.com/apikey"),
         usage_page: Some("https://aistudio.google.com/usage"),
+        plan: None,
         first_limit: None,
         favourites: &["gemini-helium", "gemini-4-neon"],
     },
@@ -122,6 +146,7 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "",
         key_page: Some("https://console.mistral.ai/api-keys"),
         usage_page: Some("https://console.mistral.ai/usage"),
+        plan: None,
         first_limit: None,
         favourites: &["mistral-large-4-0", "mistral-medium-3-5"],
     },
@@ -137,6 +162,7 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "sk-…",
         key_page: Some("https://platform.deepseek.com/api_keys"),
         usage_page: Some("https://platform.deepseek.com/usage"),
+        plan: None,
         first_limit: None,
         favourites: &["deepseek-v4-pro", "deepseek-flash"],
     },
@@ -152,6 +178,7 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "sk-or-…",
         key_page: Some("https://openrouter.ai/settings/keys"),
         usage_page: Some("https://openrouter.ai/activity"),
+        plan: None,
         first_limit: None,
         favourites: &[
             "anthropic/claude-sonnet-5.6",
@@ -170,6 +197,7 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "",
         key_page: None,
         usage_page: None,
+        plan: None,
         first_limit: None,
         favourites: &[],
     },
@@ -185,6 +213,7 @@ pub const KNOWN: [Known; 9] = [
         key_looks_like: "",
         key_page: None,
         usage_page: None,
+        plan: None,
         first_limit: None,
         favourites: &[],
     },

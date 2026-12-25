@@ -2,12 +2,12 @@ use reqwest::{Client, Url};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::mcp::login::access_pass::token_answers::{Trouble, hear};
+use crate::mcp::login::app_registration::App;
 use crate::mcp::login::discovery::challenge::Challenge;
-use crate::mcp::login::sign_in::app_registration::App;
-use crate::mcp::login::sign_in::one_time_secrets;
 use crate::mcp::login::{NOBODY_ASKS, REFRESHES};
 use crate::provider::is_safe;
+use crate::sign_in::one_time_secrets;
+use crate::sign_in::token_answers::{Trouble, hear};
 
 const ABOUT_THE_SERVER: &str = "/.well-known/oauth-protected-resource";
 const ABOUT_THE_SITE: &str = "/.well-known/oauth-authorization-server";

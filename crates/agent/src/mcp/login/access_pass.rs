@@ -1,14 +1,11 @@
-pub(super) mod token_answers;
-
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::mcp::login::access_pass::token_answers::{Granted, Trouble, hear};
+use crate::mcp::login::app_registration::App;
 use crate::mcp::login::discovery::endpoints::Places;
-use crate::mcp::login::sign_in::app_registration::App;
 use crate::provider::Key;
+use crate::sign_in::now;
+use crate::sign_in::token_answers::{Granted, Trouble, hear};
 
 const SOON: u64 = 60;
 const OVER: &str = "the sign-in is over";
@@ -27,11 +24,6 @@ pub struct Pass {
     #[serde(skip_serializing_if = "Option::is_none")]
     revoke_at: Option<String>,
     app: App,
-}
-
-fn now() -> u64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    since.map_or(0, |since| since.as_secs())
 }
 
 impl Pass {
@@ -66,7 +58,7 @@ impl Pass {
 
     pub async fn renewed(&self, http: &Client) -> Result<Self, Trouble> {
         let Some(refresh) = &self.refresh else {
-            return Err(Trouble::Refused(OVER.into()));
+            return Err(Trouble::refused(OVER));
         };
         let given = [
             ("grant_type", "refresh_token"),

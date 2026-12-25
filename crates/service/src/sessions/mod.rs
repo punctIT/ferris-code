@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
+use agent::provider::PlanSite;
 use agent::turn::Pace;
 
 use crate::server::Input;
@@ -19,6 +20,7 @@ pub struct Setup {
     pub home: Option<PathBuf>,
     pub keys: Arc<dyn Keys>,
     pub pace: Pace,
+    pub plans_at: PlanSite,
 }
 
 pub fn run(queue: Receiver<Input>, setup: Setup) -> Result<(), String> {

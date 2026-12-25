@@ -11,14 +11,23 @@ const UNREACHABLE: &str = "The page where you sign in can't be reached. Try agai
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trouble {
-    Refused(String),
+    Refused { code: String, why: String },
     Unreachable,
+}
+
+impl Trouble {
+    pub fn refused(why: &str) -> Self {
+        Self::Refused {
+            code: String::new(),
+            why: why.into(),
+        }
+    }
 }
 
 impl From<Trouble> for String {
     fn from(trouble: Trouble) -> Self {
         match trouble {
-            Trouble::Refused(why) => format!("The site answered: {why}"),
+            Trouble::Refused { why, .. } => format!("The site answered: {why}"),
             Trouble::Unreachable => UNREACHABLE.into(),
         }
     }
@@ -28,6 +37,7 @@ impl From<Trouble> for String {
 pub struct Granted {
     pub access_token: String,
     pub refresh_token: Option<String>,
+    pub id_token: Option<String>,
     pub expires_in: Option<Value>,
     pub scope: Option<String>,
 }
@@ -54,14 +64,22 @@ impl Said {
             return Trouble::Unreachable;
         }
         let body: Value = serde_json::from_slice(&self.body).unwrap_or_default();
-        let words = ["error_description", "error"].map(|name| body[name].as_str());
-        let words = words.into_iter().flatten().next();
+        let error = &body["error"];
+        let code = first([error, &error["code"], &body["code"]]);
+        let words = first([&body["error_description"], &error["message"], error]);
         let words = words.map(|words| words.chars().filter(|c| !c.is_control()));
-        Trouble::Refused(match words {
-            Some(words) => words.take(LONGEST_WORDS).collect(),
-            None => format!("error {}", self.status),
-        })
+        Trouble::Refused {
+            code: code.unwrap_or_default().to_owned(),
+            why: match words {
+                Some(words) => words.take(LONGEST_WORDS).collect(),
+                None => format!("error {}", self.status),
+            },
+        }
     }
+}
+
+fn first(known: [&Value; 3]) -> Option<&str> {
+    known.into_iter().find_map(Value::as_str)
 }
 
 pub async fn hear(request: RequestBuilder) -> Result<Said, Trouble> {

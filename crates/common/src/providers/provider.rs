@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{OwnProvider, ProviderKind};
+use crate::{OwnProvider, PlanInfo, ProviderKind};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProviderStatus {
@@ -26,12 +26,24 @@ pub struct ProviderInfo {
     pub key_hint: Option<String>,
     pub base_url: String,
     pub own: Option<OwnProvider>,
+    pub plan: Option<PlanInfo>,
     pub status: ProviderStatus,
 }
 
 impl ProviderInfo {
     pub fn is_connected(&self) -> bool {
         self.enabled && matches!(self.status, ProviderStatus::Connected { .. })
+    }
+
+    pub fn has_access(&self) -> bool {
+        match &self.plan {
+            Some(plan) => plan.state.is_in(),
+            None => self.key_hint.is_some() || !self.needs_key,
+        }
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.enabled && self.has_access()
     }
 }
 

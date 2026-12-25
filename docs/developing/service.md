@@ -16,7 +16,7 @@ crates/service/src/
 | File                     | What it does                                                                 |
 | ------------------------ | ---------------------------------------------------------------------------- |
 | `providers/mod.rs`       | Checks the providers and chooses the model                                   |
-| `providers/provider/`    | One provider: `own_provider.rs` adds, changes and removes those of the user, `address.rs` completes the address of a server in your network or of a provider of the user, `saved.rs` is what is in `providers.toml` |
+| `providers/provider/`    | One provider: `own_provider.rs` adds, changes and removes those of the user, `plan.rs` signs in to a subscription and out of it, `address.rs` completes the address of a server in your network or of a provider of the user, `saved.rs` is what is in `providers.toml` |
 | `providers/models/`      | `catalog.rs` has the providers we know, `by_name.rs` finds the model a file asks for, `asked_for.rs` the one the user names for an agent, and the list the main agent chooses from |
 | `providers/usage.rs`     | What was used in the last 7 days and the newest limits, in `usage.toml`      |
 | `consent/folders.rs`     | Which folders the user trusts, in `trusted.toml`                             |
@@ -27,12 +27,12 @@ crates/service/src/
 | `mcp/draft.rs`           | Turns what was written in Settings into a server, or says what is wrong      |
 | `mcp/choices.rs`         | Which servers are on, and which of a project may start                       |
 | `mcp/shown_servers.rs`   | What the apps see of a server                                                |
-| `mcp/saved_passes.rs`    | Keeps what a server gave after a sign-in, in pieces, because the credential store takes only short texts |
 | `search/mod.rs`          | The search engine, in `search.toml`, and its key                             |
 | `project/files/`         | Reads a file for the preview, outside the folder of the session only when the user said so; saves a page changed by hand. `designs.rs` lists the pages in `designs/`, and keeps where they lie on the board in `designs/board.json` |
 | `project/workspaces.rs`  | Puts the folders of the sessions and those the user trusts in one list, each folder once |
 | `project/git/`           | Runs git: `status.rs` for what changed, `changing.rs` for commits, branches and pushes, `remote.rs` for the page of a new pull request. `branches.rs` reads the branches of a folder from its `.git` files, without running git |
 | `storage/keys.rs`        | API keys, in the credential store of the system                              |
+| `storage/saved_passes.rs` | Keeps what came with a sign-in, in pieces, because the credential store takes only short texts |
 | `storage/log.rs`         | The lines in the log; messages and API keys never get there                  |
 | `storage/saved_file.rs`  | Reads and writes a TOML file; one it can't understand is set aside           |
 
@@ -49,7 +49,7 @@ methods spread by subject:
 | ------------------- | --------------------------------------------------------------------------- |
 | `session/`          | One session and its `Run`; `archive/` has its file on disk, `wording.rs` turns failures into sentences |
 | `hub/mod.rs`        | Waits for news and sends each piece where it belongs                        |
-| `hub/requests/`     | Sends each request of an app to the method that answers it: `managing.rs` opens, creates, renames, pins and deletes, `serving.rs` adds, changes, switches, starts and signs in to MCP servers |
+| `hub/requests/`     | Sends each request of an app to the method that answers it: `managing.rs` opens, creates, renames, pins and deletes, `serving.rs` adds, changes, switches, starts and signs in to MCP servers, `signing_in.rs` signs in to a plan |
 | `hub/publishing/`   | Sends events to one app, to the others or to all; `window.rs` knows what an app shows, `spending.rs` counts what an answer used, for the session and for the provider, `saving.rs` writes a message down, and says so when that fails |
 | `hub/project/`      | What the app does in the folder: `lookups.rs` reads a folder, a file or the skills and agents, or saves a page, on another thread, `changing.rs` changes the mode while the agent works, stops a process and undoes changes, `in_git.rs` runs git on another thread, and refuses to change the branch where an agent works |
 | `hub/answering/`    | One answer: `mod.rs` starts it, `working/` runs the agent and closes it in `ending.rs`, `subagents/` keeps the agents it sends |
@@ -112,6 +112,11 @@ parent too, and deleting the parent deletes it. The app that asked gets `AsideSt
 **Providers of the user.** `SaveOwnProvider` brings what was written in Settings. `save_own` completes the address, keeps the key in the credential store under a name of its own (`own-` and the name
 of the provider), writes the rest in `providers.toml` and starts a check. The answer goes only to the app that asked: `OwnProviderSaved`, or `OwnProviderRefused` with a sentence. In
 `Providers` they stand in the same list as the known ones, so the rest of the service doesn't tell them apart. When the provider has no list of models, or the user wrote some, `with_typed` takes those.
+
+**Subscriptions.** A provider of the catalog with a `plan` has no key but a `PlanLogin`: the `Plan` of the agent crate and the visit to the page, while there is one.
+`SignInProvider` starts a visit, gives it up or signs out. The visit runs apart, sends the page to the app that asked (`SignInPage`) and ends as `News::SignedIn`; then the models are
+read, like after a new key. The apps see it as `ProviderInfo::plan`, and `is_ready` says if its models can be used. What is kept goes through `SafePasses` into the credential
+store, never into `providers.toml` or the log.
 
 **Thoughts.** What a model thinks comes as `Progress::Thought` and is kept in a `Block::Thoughts`, in the place where it was thought. It is open, with
 no `seconds`, while the model thinks; the first word of the answer, a tool or the end of the run closes it. When an answer starts over, its thoughts go away with it.

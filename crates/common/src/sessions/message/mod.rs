@@ -3,7 +3,7 @@ pub(super) mod picture;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Letter, MessageId, Picture, Subagent, WaitingId};
+use crate::{Letter, MessageId, Picture, ProviderKind, Subagent, WaitingId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Role {
@@ -87,6 +87,7 @@ pub struct Notice {
 pub enum Remedy {
     TryAgain,
     CheckProviders,
+    SeeUsage(ProviderKind),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

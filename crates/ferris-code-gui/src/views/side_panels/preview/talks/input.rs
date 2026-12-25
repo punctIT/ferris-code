@@ -1,13 +1,13 @@
 use eframe::egui::{
-    EventFilter, Frame, Id, Margin, Rect, RichText, Role, ScrollArea, Stroke, TextEdit, Ui,
-    UiBuilder, Vec2, WidgetInfo,
+    EventFilter, Frame, Id, Margin, Rect, RichText, Role, Stroke, TextEdit, Ui, UiBuilder, Vec2,
+    WidgetInfo,
 };
 
 use common::SessionId;
 
 use crate::state::Action;
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::keys::wants_to_send;
+use crate::ui::widgets::{self, keys::wants_to_send};
 use crate::views::ViewContext;
 use crate::views::session::composer::send_mark;
 
@@ -74,12 +74,7 @@ impl Input {
                     vertical_arrows: true,
                     escape: true,
                 });
-            let area = ScrollArea::vertical()
-                .id_salt(input)
-                .max_height(MOST_HEIGHT)
-                .min_scrolled_height(MOST_HEIGHT)
-                .show(ui, |ui| ui.add(edit));
-            let written = area.inner;
+            let written = widgets::scrolled_text(ui, input, MOST_HEIGHT, |ui| ui.add(edit));
             written.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, self.label));
             if self.takes_focus && !draft.was_shown {
                 written.request_focus();

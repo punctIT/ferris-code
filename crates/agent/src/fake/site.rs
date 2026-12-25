@@ -32,12 +32,12 @@ struct Inside {
     asked: Vec<Asked>,
 }
 
-fn pairs(query: &str) -> BTreeMap<String, String> {
+pub(super) fn pairs(query: &str) -> BTreeMap<String, String> {
     let url = Url::parse(&format!("http://form/?{query}")).expect("a query");
     url.query_pairs().into_owned().collect()
 }
 
-fn json_reply(status: u16, body: &Value) -> Reply {
+pub(super) fn json_reply(status: u16, body: &Value) -> Reply {
     Reply::status(status, &body.to_string()).header(JSON)
 }
 
@@ -210,7 +210,7 @@ impl Inside {
     }
 }
 
-fn go_back(address: &str, answer: &[(&str, &str)]) -> String {
+pub(super) fn go_back(address: &str, answer: &[(&str, &str)]) -> String {
     let url = Url::parse_with_params(address, answer).expect("an address");
     let port = url.port().expect("a port");
     let place = format!("{}?{}", url.path(), url.query().unwrap_or_default());

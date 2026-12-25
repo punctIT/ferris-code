@@ -36,7 +36,10 @@ pub(super) fn list(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         cx.state.settings.own = Some(OwnForm::empty());
     }
     let store = cx.store;
-    let (yours, more): (Vec<_>, Vec<_>) = store.providers.iter().partition(|p| is_set_up(p));
+    let (yours, more): (Vec<_>, Vec<_>) = {
+        let with_keys = store.providers.iter().filter(|p| p.plan.is_none());
+        with_keys.partition(|p| is_set_up(p))
+    };
     let others = if yours.is_empty() {
         "available"
     } else {
@@ -57,7 +60,7 @@ pub(super) fn list(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     }
 }
 
-fn placeholder(ui: &mut Ui, cx: &ViewContext<'_>) {
+pub(super) fn placeholder(ui: &mut Ui, cx: &ViewContext<'_>) {
     ui.add_space(24.0);
     let shimmer = connection::shimmer(cx, 0.0);
     for share in [0.24, 0.32, 0.2, 0.28] {
@@ -211,6 +214,7 @@ mod tests {
             key_placeholder: String::new(),
             key_page: None,
             usage_page: None,
+            plan: None,
             default_url: "http://localhost:11434/v1".into(),
             enabled: true,
             base_url: "http://localhost:11434/v1".into(),

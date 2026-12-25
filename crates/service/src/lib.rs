@@ -72,6 +72,7 @@ fn work(queue: Receiver<Input>) -> Result<(), String> {
             home: std::env::home_dir(),
             keys: Arc::new(storage::SystemKeys),
             pace: agent::turn::Pace::default(),
+            plans_at: agent::provider::PlanSite::default(),
         },
     )
 }

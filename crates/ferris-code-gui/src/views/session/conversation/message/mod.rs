@@ -169,6 +169,13 @@ fn notice(ui: &mut Ui, cx: &mut ViewContext<'_>, notice: &Notice, last_of: Optio
                 if settings && widgets::Button::strong("Open Providers").show(ui).clicked() {
                     cx.act(Action::OpenSettings(Some(SettingsPage::Providers)));
                 }
+                if let Remedy::SeeUsage(kind) = remedy
+                    && let Some(info) = cx.store.provider(kind)
+                    && let Some(page) = &info.usage_page
+                    && widgets::Button::strong("Manage usage").show(ui).clicked()
+                {
+                    cx.act(Action::OpenOutside(page.clone()));
+                }
                 if widgets::Button::quiet("Try again")
                     .enabled(cx.store.online())
                     .show(ui)

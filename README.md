@@ -83,6 +83,7 @@ See your app before it is built. The agent draws its pages on a board, and you c
 - **Uses your tools**: skills, project rules and MCP servers, also those made for Claude Code and those you sign in to.
 - **Runs on the model you choose**: Groq, Claude, OpenAI, Gemini, Mistral, DeepSeek, everything on OpenRouter, your own computer
   with Ollama or Atomic Chat, or [any other provider](docs/using/providers.md#a-provider-of-your-own) you add in Settings. When the model has levels of effort, you pick how hard it thinks.
+- **Works with the ChatGPT plan you have**: [sign in](docs/using/providers.md#with-your-chatgpt-plan) and use Go, Plus, Pro or Business without an API key.
 - **Stays small**: about 100 MB in Task Manager while it works, [measured](docs/using/performance.md). A site or a design you open
   needs more, only while you see it.
 

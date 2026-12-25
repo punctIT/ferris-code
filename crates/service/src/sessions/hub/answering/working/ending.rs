@@ -65,8 +65,8 @@ impl Hub {
                 self.call_waiting_helpers(id);
             }
             Ending::Finished(Err(failure)) => {
-                if failure == Failure::KeyRejected {
-                    self.providers.key_rejected(kind);
+                if matches!(failure, Failure::KeyRejected | Failure::SignInNeeded) {
+                    self.providers.rejected(kind, &failure);
                     self.publish_providers();
                 }
                 if failure == Failure::NoTools {
@@ -77,7 +77,7 @@ impl Hub {
                     "the answer in session {} failed: {failure:?}",
                     id.0
                 ));
-                let why = wording::explain(&failure, self.providers.name(kind));
+                let why = wording::explain(&failure, kind, self.providers.name(kind));
                 self.close_answer(id, run, Some(said(why)));
                 self.helper_ended(id, began, SubagentState::Failed);
                 self.set_activity(id, Activity::Idle);

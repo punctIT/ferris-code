@@ -1,4 +1,4 @@
-use common::{McpServer, McpSignIn, McpStatus, McpTool, Origin};
+use common::{McpServer, McpStatus, McpTool, Origin, SignInStep};
 use eframe::egui::{Frame, Id, Label, Margin, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::state::{Action, McpForm, McpPage};
@@ -146,7 +146,7 @@ fn actions(ui: &mut Ui, cx: &mut ViewContext<'_>, server: &McpServer) {
         let next = match server.status {
             McpStatus::Resting => Some(("Start now", Action::StartMcpServer(name()))),
             McpStatus::Failed { .. } => Some(("Try again", Action::StartMcpServer(name()))),
-            McpStatus::NeedsSignIn => Some(("Sign in", sign_in(McpSignIn::Start))),
+            McpStatus::NeedsSignIn => Some(("Sign in", sign_in(SignInStep::Start))),
             _ => None,
         };
         if let Some((label, action)) = next
@@ -157,10 +157,10 @@ fn actions(ui: &mut Ui, cx: &mut ViewContext<'_>, server: &McpServer) {
         if server.status == McpStatus::SigningIn
             && widgets::Button::quiet("Stop waiting").show(ui).clicked()
         {
-            cx.act(sign_in(McpSignIn::GiveUp));
+            cx.act(sign_in(SignInStep::GiveUp));
         }
         if server.signed_in && widgets::Button::quiet("Sign out").show(ui).clicked() {
-            cx.act(sign_in(McpSignIn::Leave));
+            cx.act(sign_in(SignInStep::Leave));
         }
         if server.origin == Origin::Personal {
             if widgets::Button::quiet("Change").show(ui).clicked() {

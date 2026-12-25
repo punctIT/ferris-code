@@ -10,6 +10,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use agent::fake::{FakeModel, Reply, TestFolder};
+use agent::provider::PlanSite;
 use agent::turn::Pace;
 use common::{
     Activity, AgentModels, Ask, AskReply, Block, Choice, ClientRequest, HowToAnswer, Message,
@@ -45,12 +46,17 @@ fn how(mode: PermissionMode) -> HowToAnswer {
 
 impl App {
     fn start(folder: PathBuf, keys: &MemoryKeys) -> Self {
+        Self::start_with(folder, keys, PlanSite::default())
+    }
+
+    fn start_with(folder: PathBuf, keys: &MemoryKeys, plans_at: PlanSite) -> Self {
         let (inputs, queue) = mpsc::channel();
         let setup = Setup {
             home: Some(folder.join("home")),
             folder: Some(folder),
             keys: Arc::new(keys.clone()),
             pace: Pace(Duration::from_millis(4)),
+            plans_at,
         };
         let service = thread::spawn(move || sessions::run(queue, setup).unwrap());
         let (tell, events) = mpsc::channel();

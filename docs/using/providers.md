@@ -4,7 +4,8 @@ A provider runs the model that thinks for the agent. You can connect several and
 
 ## Connect a model
 
-Open **Settings → Providers** and pick one:
+Open **Settings → Providers**. The tab *API keys* has those that need a key, or run on your own computer; *Subscriptions* is for
+[the ChatGPT plan you already pay for](#with-your-chatgpt-plan). Under *API keys*, pick one:
 
 - **Groq** has a free plan. Make a key at [console.groq.com/keys](https://console.groq.com/keys) and paste
   it there. The free plan allows about 8,000 tokens a minute; when they run out, the app waits and goes on
@@ -14,8 +15,8 @@ Open **Settings → Providers** and pick one:
   models need the standard 30-day data retention, and when one of them declines a request, Anthropic may answer
   with another Claude model instead.
 - **OpenAI** gives you the models behind ChatGPT. Make a key at
-  [platform.openai.com/api-keys](https://platform.openai.com/api-keys). It is paid by use, and a ChatGPT subscription
-  doesn't include it: the two are billed apart.
+  [platform.openai.com/api-keys](https://platform.openai.com/api-keys). It is paid by use, apart from a ChatGPT
+  subscription. To use the subscription instead, [sign in](#with-your-chatgpt-plan).
 - **Gemini** needs a key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey). What it costs, and which
   models you may use without paying, depends on your Google project.
 - **Mistral** makes its key at [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys). What you may use without
@@ -32,6 +33,24 @@ What you write in a conversation, and what the agent reads to answer it, is sent
 The name of the model is under the text box; click it for the others. When there are many, write a part of the name you look for and
 press Enter. Models that can't use tools are marked *only chats*: they can talk, but they can't work in a project. Some providers don't say which
 ones those are, so the app learns it the first time such a model refuses.
+
+## With your ChatGPT plan
+
+If you have ChatGPT Go, Plus, Pro or Business, you can use it here without an API key:
+
+1. Open **Settings → Providers → Subscriptions** and press **Continue with ChatGPT**.
+2. Your browser opens the page of OpenAI. Sign in there and allow ferris-code to use your plan. ferris-code never sees your password.
+3. Come back to the app. The models of your plan are in the list under the text box, in the group *chatgpt plan*.
+
+The agent does everything it does with a key: it reads and changes files, runs commands and sends other agents. Good to know:
+
+- What it uses counts toward the limits of your plan, the same ones as in ChatGPT, and an agent usually needs more than a chat. When the limit is reached, the
+  answer stops with *Usage limit reached*, and **Manage usage** opens the page where OpenAI shows what is left. ferris-code can't see that.
+- OpenAI calls this way of signing in a preview, so it may still change.
+- Pictures can't be made with the plan; that needs an API key for one of [those that make them](#who-makes-pictures).
+- **Sign out** takes the sign-in off this computer and asks OpenAI to end it too. The switch above it only hides the models.
+
+There is nothing like it for Claude and Gemini: their subscriptions are for their own apps, so here they need an API key.
 
 ## A model on another computer
 
@@ -84,7 +103,7 @@ A new model that the app doesn't know yet may have no levels until the app learn
 
 ## Who shows the thoughts
 
-- **Claude** and **OpenAI** send a summary of them. OpenAI does it only for organizations that are verified; for the others you see just the steps.
+- **Claude** and **OpenAI** send a summary of them. With a key, OpenAI does it only for organizations that are verified; for the others you see just the steps.
 - **Groq**, **DeepSeek**, **Mistral** and most models of **OpenRouter** send them as they are.
 - **Ollama** and **Atomic Chat** too, when the model thinks.
 - **Gemini** keeps them to itself.
@@ -115,7 +134,7 @@ The app counts what providers report at the end of an answer, so
 an answer you stop halfway may be missing, and so is anything you use outside ferris-code.
 
 What is left comes from the provider too. Groq reports your requests for the day and your tokens for the minute, but not
-the tokens left for the day. Claude and OpenAI report only limits for the minute, and the others none; your budget is in
+the tokens left for the day. Claude and OpenAI report only limits for the minute, and the others, also the ChatGPT plan, none; your budget is in
 your account, and the page has a link to it.
 
 ---

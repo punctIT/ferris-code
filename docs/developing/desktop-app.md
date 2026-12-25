@@ -28,7 +28,7 @@ src/
 
 ## `state`
 
-`store/` holds what came from the service: `news.rs` takes in each event, `open_session.rs` is the session on the screen. The rest holds what belongs to
+`store/` holds what came from the service: `news.rs` takes in each event, `open_session.rs` is the session on the screen, `entered_plan.rs` notices that a sign-in just worked. The rest holds what belongs to
 the window:
 
 | File            | What it holds                                                       |
@@ -38,7 +38,7 @@ the window:
 | `action.rs`     | Everything a user can do                                            |
 | `composer/`     | The message being written: text, files, folder, branch, model, mode, thinking, effort; `drafts.rs` keeps what was written in each session, `greeting.rs` is the line at the top of the New session screen, another one each time, `reply.rs` the answer to a question of the agent, until it is sent |
 | `composer/suggestions/` | The list that opens after `/` and `@`: `app_command.rs` has the commands of the app, `typed.rs` reads what is at the cursor, `entry.rs` finds what fits, `list.rs` remembers what is selected |
-| `popups/`       | `dialog.rs` is the dialog that is open: trust, rename, delete, remove a workspace, undo or “not implemented yet”; `notices.rs` has the answers to announce |
+| `popups/`       | `dialog.rs` is the dialog that is open: trust, rename, delete, remove a workspace, undo, “you're using your plan” or “not implemented yet”; `notices.rs` has the answers to announce |
 | `side_panels/`  | `panels.rs` has the side panels and their sizes; `preview/` the open tabs, `git.rs` what is chosen in the Git tab, `site.rs` the site of a session: address, title, whether it loads; `address_of` turns what was typed into an address or a search; `talks/` what is being written to a side chat or an agent (`draft.rs`) and what is shown of a team (`team_view.rs`); `studio/` the board: `mod.rs` has its pages, `design.rs` is one of them, `markup.rs` finds its parts in the file, `style.rs` changes a `style`, `stage.rs` is what the app and the board say to each other |
 | `settings/`     | Settings and preferences; `mcp.rs` is the form for a server, `own_provider.rs` the one for a provider of the user, `saved.rs` is what is remembered between runs |
 
@@ -58,11 +58,11 @@ an Enter meant for a message must not become a yes.
 | `workspaces/`           | The page with the folders you work in: `card.rs` is one of them, with its sessions, `head.rs` the row that is always seen, `menu.rs` what can be done with it |
 | `side_panels/details/`  | Panel with the environment and the lists of agents, MCP servers, processes and changed files, each one in `lists/`; in `parts/`, `section.rs` is a list with a name that hides and shows it, `entry.rs` a row, `more.rs` the *Show more* under them; `lists/usage.rs` is the row with what is left for the chosen model |
 | `side_panels/preview/`  | Panel with tabs: `code/` for changes, git and processes, `document/` for a plan or a file, one module for each kind, `studio/` for the board and what changes the chosen part, `site.rs` for a web page, `talks/` for who can be talked to: `agents/` all of them or one, `aside.rs` a side chat, `team/` what the agents wrote to each other, `input.rs` the box they share. In `top/`, `tabs.rs` switches between them and `header.rs` is the row above each |
-| `popups/dialogs/`       | `permission/` has trust a folder and turn on full auto, which share the list in `abilities.rs`; `session/` has rename, delete, undo and removing a workspace; `information/` has `picture.rs`, which shows one large, to copy or save, and `not_yet.rs`, which stands in for what isn't built |
+| `popups/dialogs/`       | `permission/` has trust a folder and turn on full auto, which share the list in `abilities.rs`; `session/` has rename, delete, undo and removing a workspace; `information/` has `picture.rs`, which shows one large, to copy or save, `plan_in_use.rs`, which says once what a plan is used for, and `not_yet.rs`, which stands in for what isn't built |
 | `popups/copy_menu.rs`   | What a right click on a text offers |
 | `popups/notices/`       | “Answer ready” and “Needs your answer”: `card.rs` is one card, `window.rs` shows them over other programs |
 | `popups/search/`        | Session search; `matching.rs` ranks the results                |
-| `settings/`             | `app/` has the pages about the app itself and the search engine, `providers/`, `mcp/` and `prompts/` (skills and agents) those of what the agent uses, `usage/` what was used and what is left, one `card.rs` for each provider, `controls/` the switches and fields they share |
+| `settings/`             | `app/` has the pages about the app itself and the search engine, `providers/` (`list.rs` those with a key, `plans.rs` the subscriptions), `mcp/` and `prompts/` (skills and agents) those of what the agent uses, `usage/` what was used and what is left, one `card.rs` for each provider, `controls/` the switches and fields they share |
 | `shared/`               | What more than one of them draws: in `agents/` how an agent or a letter between two looks; in `content/` plans, diffs and terminal text (`output/`), pictures, files and folders; in `menus/` `session_menu.rs`, the menu of a session, and `model_search.rs`, which finds a model in a long list |
 
 Everything that opens over the page is a little transparent, from a small menu to Settings: `ui/surfaces/glass.rs` says how much for each. egui can't blur what is
@@ -77,7 +77,7 @@ the list of actions.
 | Module             | What it has                                                          |
 | ------------------ | -------------------------------------------------------------------- |
 | `theme/`           | Colours for the dark and light themes, fonts                         |
-| `widgets/controls/` | Buttons, inputs, menus; `keys.rs` says which keys send a message    |
+| `widgets/controls/` | Buttons, inputs, menus; `scrolled_text.rs` keeps a long text in a box with a scrollbar, `keys.rs` says which keys send a message |
 | `widgets/display/` | Text, shimmering placeholders, `fold.rs` for what opens and closes, `indicators.rs` for the signs of what works, waits or failed |
 | `surfaces/`        | `drawer.rs`: side panels that slide and resize; `floating_card.rs`: the detached cards they are drawn on; `glass.rs`: the transparent panes of dialogs, menus, search and Settings |
 | `motion/`          | Open and close timing; `frame_pacing.rs` says how often to redraw: `QUIET` is for what only moves in the background |

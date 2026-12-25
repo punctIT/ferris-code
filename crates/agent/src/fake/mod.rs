@@ -1,6 +1,8 @@
 mod folder;
 pub mod mcp;
 mod picture;
+#[cfg(windows)]
+mod plan;
 mod reply;
 mod site;
 
@@ -14,6 +16,8 @@ use std::time::Duration;
 
 pub use folder::TestFolder;
 pub use picture::picture;
+#[cfg(windows)]
+pub use plan::{EMAIL, FakePlan};
 pub use reply::Reply;
 pub use site::FakeSite;
 

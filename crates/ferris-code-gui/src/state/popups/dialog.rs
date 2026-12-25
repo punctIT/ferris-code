@@ -3,6 +3,7 @@ use common::{MessageId, Picture, SessionDetails, SessionId, SessionSummary, Work
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dialog {
     NotYet(&'static str),
+    PlanInUse(String),
     Picture(Picture),
     Trust(Workspace),
     FullAuto {
@@ -69,6 +70,7 @@ impl Dialog {
     pub fn is_about(&self, id: SessionId) -> bool {
         match self {
             Self::NotYet(_)
+            | Self::PlanInUse(_)
             | Self::Picture(_)
             | Self::Trust(_)
             | Self::FullAuto { .. }

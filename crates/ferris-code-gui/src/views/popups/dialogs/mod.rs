@@ -8,7 +8,7 @@ use eframe::egui::{
 
 use crate::state::{Action, Dialog, View};
 use crate::ui::icons::{self, Icon};
-use crate::ui::surfaces::glass;
+use crate::ui::surfaces::glass::{self, Behind};
 use crate::ui::theme::{self, color};
 use crate::ui::{motion, widgets};
 use crate::views::ViewContext;
@@ -39,7 +39,12 @@ pub fn openness(ctx: &egui::Context, cx: &ViewContext<'_>) -> f32 {
 
 pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
     let t = openness(ctx, cx);
-    let scenic = cx.state.view == View::NewSession;
+    let behind = match cx.state.view {
+        _ if cx.state.settings.open => Behind::Pane,
+        View::NewSession => Behind::Beach,
+        View::Session(_) | View::Workspaces => Behind::Page,
+    };
+    let scenic = behind == Behind::Beach;
     let mode = cx.choice().mode;
     let Some(dialog) = &mut cx.state.dialog else {
         return;
@@ -57,7 +62,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
     let area = Modal::default_area(id).anchor(Align2::CENTER_CENTER, lift);
     let modal = Modal::new(id)
         .area(area)
-        .frame(glass::dialog(scenic, t).inner_margin(Margin::same(PADDING)))
+        .frame(glass::dialog(behind, t).inner_margin(Margin::same(PADDING)))
         .backdrop_color(glass::scrim(scenic, t))
         .show(ctx, |ui| {
             ui.multiply_opacity(t);
@@ -86,6 +91,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
                     files, more_after, ..
                 } => undo::ask(ui, *files, *more_after),
                 Dialog::NotYet(what) => information::not_yet::show(ui, what),
+                Dialog::PlanInUse(name) => information::plan_in_use::show(ui, name),
                 Dialog::Picture(_) => None,
             }
         });
@@ -110,7 +116,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
             Dialog::Undo {
                 session, message, ..
             } => Action::Undo { session, message },
-            Dialog::NotYet(_) | Dialog::Picture(_) => return,
+            Dialog::NotYet(_) | Dialog::PlanInUse(_) | Dialog::Picture(_) => return,
         });
     }
 }

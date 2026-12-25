@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use agent::mcp::{PassKeeper, mark_of};
 use agent::provider::Key;
+use agent::sign_in::PassKeeper;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 
@@ -10,14 +10,10 @@ use crate::storage::log;
 
 const PART: usize = 1000;
 const MOST_PARTS: usize = 40;
-const LENGTH_OF_A_MARK: usize = 16;
 
-pub struct SafePasses(pub Arc<dyn Keys>);
-
-fn place(server: &str, part: usize) -> String {
-    let host = server.split('/').nth(2).unwrap_or_default();
-    let mark = &mark_of(server)[..LENGTH_OF_A_MARK];
-    format!("mcp-sign-in/{host}/{mark}/{part}")
+pub struct SafePasses {
+    keys: Arc<dyn Keys>,
+    place: fn(&str) -> String,
 }
 
 fn parts(text: &str) -> Vec<Key> {
@@ -32,8 +28,16 @@ fn joined(written: &str) -> Option<String> {
 }
 
 impl SafePasses {
-    fn read_parts(&self, server: &str) -> Result<Option<String>, String> {
-        let part = |number| self.0.read(&place(server, number));
+    pub fn new(keys: Arc<dyn Keys>, place: fn(&str) -> String) -> Self {
+        Self { keys, place }
+    }
+
+    fn place(&self, name: &str, part: usize) -> String {
+        format!("{}/{part}", (self.place)(name))
+    }
+
+    fn read_parts(&self, name: &str) -> Result<Option<String>, String> {
+        let part = |number| self.keys.read(&self.place(name, number));
         let Some(count) = part(0)? else {
             return Ok(None);
         };
@@ -48,48 +52,48 @@ impl SafePasses {
         Ok(joined(&text))
     }
 
-    fn keep_parts(&self, server: &str, pass: &str) -> Result<(), String> {
+    fn keep_parts(&self, name: &str, pass: &str) -> Result<(), String> {
         let parts = parts(pass);
         if parts.len() > MOST_PARTS {
             return Err("it is too long".into());
         }
         for (i, part) in parts.iter().enumerate() {
-            self.0.save(&place(server, i + 1), part)?;
+            self.keys.save(&self.place(name, i + 1), part)?;
         }
         let count = Key::new(&parts.len().to_string());
-        self.0.save(&place(server, 0), &count)?;
-        self.forget_from(server, parts.len() + 1)
+        self.keys.save(&self.place(name, 0), &count)?;
+        self.forget_from(name, parts.len() + 1)
     }
 
-    fn forget_from(&self, server: &str, first: usize) -> Result<(), String> {
+    fn forget_from(&self, name: &str, first: usize) -> Result<(), String> {
         for number in first..=MOST_PARTS {
-            let place = place(server, number);
-            if self.0.read(&place)?.is_none() {
+            let place = self.place(name, number);
+            if self.keys.read(&place)?.is_none() {
                 break;
             }
-            self.0.forget(&place)?;
+            self.keys.forget(&place)?;
         }
         Ok(())
     }
 }
 
 impl PassKeeper for SafePasses {
-    fn read(&self, server: &str) -> Option<String> {
-        self.read_parts(server).unwrap_or_else(|err| {
+    fn read(&self, name: &str) -> Option<String> {
+        self.read_parts(name).unwrap_or_else(|err| {
             log::line(&format!("A sign-in can't be read: {err}"));
             None
         })
     }
 
-    fn keep(&self, server: &str, pass: &str) {
-        if let Err(err) = self.keep_parts(server, pass) {
+    fn keep(&self, name: &str, pass: &str) {
+        if let Err(err) = self.keep_parts(name, pass) {
             log::line(&format!("A sign-in can't be stored: {err}"));
-            self.forget(server);
+            self.forget(name);
         }
     }
 
-    fn forget(&self, server: &str) {
-        if let Err(err) = self.forget_from(server, 0) {
+    fn forget(&self, name: &str) {
+        if let Err(err) = self.forget_from(name, 0) {
             log::line(&format!("A sign-in can't be removed: {err}"));
         }
     }
@@ -103,7 +107,7 @@ mod tests {
     #[test]
     fn a_long_pass_is_kept_in_parts_and_leaves_nothing_behind() {
         let keys = MemoryKeys::default();
-        let passes = SafePasses(Arc::new(keys.clone()));
+        let passes = SafePasses::new(Arc::new(keys.clone()), |name| format!("passes/{name}"));
         let server = "https://mcp.example.com/a";
         assert_eq!(passes.read(server), None);
         let long = "șa {\"a\": 1}".repeat(400);
@@ -115,12 +119,11 @@ mod tests {
             assert_eq!(passes.read(server), Some(spaced));
         }
         assert_eq!(passes.read("https://mcp.example.com/b"), None);
-        assert!(place(server, 1).starts_with("mcp-sign-in/mcp.example.com/"));
         passes.keep(server, "short");
         assert_eq!(passes.read(server).as_deref(), Some("short"));
-        assert!(keys.read(&place(server, 2)).unwrap().is_none());
+        assert!(keys.read(&passes.place(server, 2)).unwrap().is_none());
         passes.forget(server);
         assert_eq!(passes.read(server), None);
-        assert!(keys.read(&place(server, 1)).unwrap().is_none());
+        assert!(keys.read(&passes.place(server, 1)).unwrap().is_none());
     }
 }
