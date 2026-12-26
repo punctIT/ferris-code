@@ -104,6 +104,10 @@ impl Board {
         guests.map(|page| page.path.as_str())
     }
 
+    pub fn has(&self, path: &str) -> bool {
+        self.pages.iter().any(|page| page.path == path)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.is_read && self.pages.is_empty()
     }

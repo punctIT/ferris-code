@@ -7,6 +7,7 @@ use common::{
 };
 
 use crate::state::PlanId;
+use crate::state::store::earlier::EarlierPart;
 
 pub struct Plan<'a> {
     pub id: PlanId,
@@ -23,6 +24,7 @@ pub struct OpenSession {
     pub team: Box<TeamSoFar>,
     pub busy_since: Option<f64>,
     pub activity_since: f64,
+    pub(super) earlier: EarlierPart,
     process_seen: HashMap<ProcessId, f64>,
 }
 
@@ -47,6 +49,7 @@ impl OpenSession {
             waiting: Vec::new(),
             team: Box::default(),
             activity_since: now - f64::from(busy.in_this_activity),
+            earlier: EarlierPart::default(),
             process_seen: HashMap::new(),
         };
         open.saw_processes(now);
@@ -74,7 +77,7 @@ impl OpenSession {
     }
 
     pub fn agents(&self) -> Vec<&Subagent> {
-        let blocks = self.messages.iter().flat_map(|message| &message.blocks);
+        let blocks = self.all_cards().flat_map(|message| &message.blocks);
         let agents = blocks.filter_map(|block| match block {
             Block::Agent(agent) => Some(agent),
             _ => None,
@@ -90,7 +93,7 @@ impl OpenSession {
 
     pub fn plans(&self) -> Vec<Plan<'_>> {
         let mut plans = Vec::new();
-        for message in self.messages.iter().rev() {
+        for message in self.all_cards().rev() {
             for (block, content) in message.blocks.iter().enumerate().rev() {
                 if let Block::Tool(call) = content
                     && call.kind == ToolKind::Plan
@@ -199,7 +202,10 @@ impl OpenSession {
                 block,
                 ..
             } => {
-                let known = self.message_mut(message);
+                let known = match self.messages.first() {
+                    Some(first) if message < first.id => self.card_mut(message),
+                    _ => self.message_mut(message),
+                };
                 if let Some(slot) = known.and_then(|m| m.blocks.get_mut(index)) {
                     *slot = block;
                 }

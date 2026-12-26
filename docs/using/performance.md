@@ -74,6 +74,18 @@ the app used while an answer was being written:
 
 Measured on 23 December 2026 in a test build, which is slower than the real one, so compare the columns and not the numbers themselves.
 
+A conversation opens with its last messages. Scroll up and the earlier ones come, a page at a time; scroll down again and those far above are let go. Nothing is lost: all of it stays on
+the disk. The ten conversations you opened last stay in memory, and so does every one where an agent works. This is what it takes to open 30 conversations one after another, each with 80
+questions and 1.4 MB on the disk:
+
+| What was measured                          | All of it at once | In pages |
+| ------------------------------------------ | ----------------: | -------: |
+| Until a conversation is on the screen      |            0.35 s |   0.08 s |
+| The service, in Task Manager               |             56 MB |    22 MB |
+| The window, in Task Manager                |            154 MB |   109 MB |
+
+Measured on 26 December 2026, also in a test build.
+
 ## Code in an answer
 
 To colour code, the app prepares patterns for each language it meets, and they are heavy: about 20 MB for JavaScript and 60 MB for TypeScript. They are now prepared on another

@@ -43,7 +43,7 @@ fn you_can_talk_with_a_provider_of_your_own() {
     app.quit();
 
     let app = App::start(folder.path().into(), &keys);
-    app.until_offered("own-studio/big", true);
+    app.until_ready("own-studio/big");
     app.say_to(session, "own-studio/big", "Hi again");
     app.wait_until(Activity::Done);
     let talk = [

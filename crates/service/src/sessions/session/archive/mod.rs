@@ -169,6 +169,10 @@ impl Archive {
         Ok(())
     }
 
+    pub fn is_on_disk(&self) -> bool {
+        self.folder.is_some()
+    }
+
     pub fn list(&mut self) -> Vec<(SessionId, Header)> {
         let entries = self.folder.as_ref().and_then(|f| fs::read_dir(f).ok());
         let mut found: Vec<(SystemTime, SessionId, Header)> = Vec::new();

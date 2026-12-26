@@ -1,3 +1,4 @@
+mod earlier;
 mod entered_plan;
 mod news;
 mod open_session;
@@ -164,7 +165,7 @@ impl Store {
         opened.find(|open| open.summary.id == id)
     }
 
-    fn open_mut(&mut self, id: SessionId) -> Option<&mut OpenSession> {
+    pub fn open_mut(&mut self, id: SessionId) -> Option<&mut OpenSession> {
         let mut opened = self.open.iter_mut().chain(&mut self.agent);
         opened.find(|open| open.summary.id == id)
     }

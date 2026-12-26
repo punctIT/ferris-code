@@ -1,4 +1,6 @@
+pub(super) mod earlier;
 pub(super) mod mention;
+pub(super) mod pages;
 pub(super) mod picture;
 
 use serde::{Deserialize, Serialize};

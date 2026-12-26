@@ -1,4 +1,4 @@
-use eframe::egui::{AsIdSalt, Rangef, Rect, Ui, vec2};
+use eframe::egui::{Id, Rangef, Rect, Ui, UiBuilder, vec2};
 
 use common::{Block, Message};
 
@@ -29,12 +29,12 @@ impl Offscreen {
     pub fn show(
         &self,
         ui: &mut Ui,
-        id: impl AsIdSalt,
+        id: Id,
         mark: Option<usize>,
         draw: impl FnOnce(&mut Ui),
     ) -> Rect {
-        let shown = ui.push_id(id, |ui| {
-            let place = ui.scope_id().with("height");
+        let shown = ui.scope_builder(UiBuilder::new().scope_id(id), |ui| {
+            let place = id.with("height");
             let top = ui.cursor().top();
             let (width, scale) = (ui.available_width(), ui.pixels_per_point());
             let known = ui.data(|data| data.get_temp::<Known>(place));
@@ -97,7 +97,7 @@ mod tests {
                 let offscreen = Offscreen::new(ui);
                 for i in 0..50 {
                     let mark = usize::from(changed == Some(i));
-                    offscreen.show(ui, i, Some(mark), |ui| {
+                    offscreen.show(ui, Id::unique(i), Some(mark), |ui| {
                         drawn.push(i);
                         ui.allocate_exact_size(vec2(200.0, 100.0), Sense::hover());
                     });

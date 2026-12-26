@@ -9,6 +9,9 @@ pub fn line(text: &str) {
 pub fn describe(request: &ClientRequest) -> String {
     match request {
         ClientRequest::OpenSession(id) => format!("open session {}", id.0),
+        ClientRequest::ReadEarlier { session, .. } => {
+            format!("earlier messages of session {}", session.0)
+        }
         ClientRequest::RenameSession { session, .. } => format!("rename session {}", session.0),
         ClientRequest::PinSession { session, pinned } => {
             let what = if *pinned { "pin" } else { "unpin" };

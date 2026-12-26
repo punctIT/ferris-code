@@ -39,7 +39,14 @@ crates/service/src/
 
 Several apps can be connected at once. An answer goes to the app that asked; changes go to all of them, except what is said and done inside a conversation: that
 goes only to an app that has it open. `ServerEvent::only_where_open` in `common` says which events those are, and `hub/publishing/window.rs` remembers what each app opened last: a session, and a helper or a side chat next to it. With 64 agents at
-work, the words of two conversations travel instead of 65. Opening a conversation brings all of it, so nothing is missed.
+work, the words of two conversations travel instead of 65. Opening a conversation brings its last messages, so nothing is missed.
+
+**A conversation comes in pages.** `SessionOpened` has the last page: `start_of_page` in `common` goes back until it has about 48 KB or 40 messages, and then to the question
+they begin with. What lies before comes as `Earlier`: how many messages, and the cards of agents and plans in them, which the panels need from the start. The app asks for more with `ReadEarlier`, one
+page or everything, and gets `EarlierRead`.
+
+**Ten conversations stay in memory.** `hub/opening/letting_go.rs` keeps the last ten that were opened, with those an app shows, those with an agent at work or a message in line, and the lead of each of them.
+The others are read from the disk again when somebody needs them. A conversation that couldn't be saved is never let go.
 
 **One thread owns the state.** `sessions/hub/` gets `News`: a request from an app, progress from a running agent, or
 the result of a provider check. Agents run on a small `tokio` runtime and only send `News`, so nothing needs
@@ -48,9 +55,10 @@ methods spread by subject:
 
 | In `sessions/`      | What it does                                                                |
 | ------------------- | --------------------------------------------------------------------------- |
-| `session/`          | One session and its `Run`; `archive/` has its file on disk, `wording.rs` turns failures into sentences |
+| `session/`          | One session and its `Run`; `archive/` has its file on disk, `pages.rs` cuts it into pages, `wording.rs` turns failures into sentences |
 | `hub/mod.rs`        | Waits for news and sends each piece where it belongs                        |
-| `hub/requests/`     | Sends each request of an app to the method that answers it: `managing.rs` opens, creates, renames, pins and deletes, `serving.rs` adds, changes, switches, starts and signs in to MCP servers, `signing_in.rs` signs in to a plan |
+| `hub/opening/`      | Opens a conversation and sends its pages; `letting_go.rs` decides which ones stay in memory |
+| `hub/requests/`     | Sends each request of an app to the method that answers it: `managing.rs` creates, renames, pins and deletes, `serving.rs` adds, changes, switches, starts and signs in to MCP servers, `signing_in.rs` signs in to a plan |
 | `hub/publishing/`   | Sends events to one app, to the others or to all; `window.rs` knows what an app shows, `spending.rs` counts what an answer used, for the session and for the provider, `saving.rs` writes a message down, and says so when that fails |
 | `hub/project/`      | What the app does in the folder: `lookups.rs` reads a folder, a file or the skills and agents, or saves a page, on another thread, `changing.rs` changes the mode while the agent works, stops a process and undoes changes, `in_git.rs` runs git on another thread, and refuses to change the branch where an agent works |
 | `hub/answering/`    | One answer: `mod.rs` starts it, `working/` runs the agent and closes it in `ending.rs`, `subagents/` keeps the agents it sends |

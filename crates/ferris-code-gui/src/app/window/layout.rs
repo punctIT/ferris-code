@@ -198,7 +198,9 @@ impl FerrisCodeApp {
         }
 
         self.handle(ctx, actions);
+        self.keep_only_shown_files();
         self.open_the_shown_agent();
+        self.read_earlier_messages(ctx);
         self.read_servers_of_a_new_folder();
     }
 }

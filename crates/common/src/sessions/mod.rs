@@ -2,7 +2,9 @@ mod message;
 mod running;
 mod session;
 
+pub use message::earlier::{Earlier, Wanted};
 pub use message::mention::{Mention, in_a_name, may_start_after, mentions};
+pub use message::pages::start_of_page;
 pub use message::picture::{PICTURE_ENDINGS, Picture, is_picture};
 pub use message::{
     Block, Diff, DiffLine, DiffLineKind, Message, Notice, Remedy, Role, Task, TaskState, Thoughts,

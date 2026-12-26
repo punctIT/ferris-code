@@ -5,12 +5,25 @@
 A coding agent for the desktop, for projects in any language, with a small 3D crab for company. It is named
 after the crab, Ferris, and written in Rust.
 
-![A test fails: the agent finds two swapped digits, asks before it changes the file, runs the tests and says what it fixed](docs/images/films/fix.gif)
+![The agent builds the site of a coffee shop, opens it next to the conversation, orders a flat white like a guest, sees that the total is wrong, repairs it and orders again](docs/images/films/panel/web-page.gif)
 
 It is **open source** under the [MIT license](LICENSE), [everybody can help](CONTRIBUTING.md), and it is made with
 [Claude Opus 5.6](#made-with-claude-opus-56).
 
 > **Early days.** It runs on Windows and [on Linux](docs/using/linux.md), where it is new. It isn't made for macOS; if you want to bring it there, [you are welcome](docs/developing/systems.md#another-system). The terminal app is a placeholder.
+
+## Everything next to the conversation
+
+The panel on the right holds what the work is about, so you don't go looking for it in other programs. Each thing has its own tab,
+and one button lets the panel fill the window.
+
+- **Sites**: a [real browser](docs/using/panel/web-pages.md). The agent opens the site it is building, presses and writes there like a
+  visitor, and repairs what doesn't work, as in the film above. You watch, and it asks before it looks or presses.
+- **Documents**: [PDF, Word, Markdown, pictures and code](docs/using/panel/files.md), as soon as the agent makes them or you click their name.
+- **Side chats**: [`/btw`](docs/using/using-the-agent.md#asking-on-the-side) asks something about the work and leaves the work alone.
+- **And the rest**: the plan, the changes, git, the team, and the pages you design in [Ferris Studio](docs/using/panel/ferris-studio.md).
+
+![A weather report opens as a PDF on the right, then a Word letter, a Markdown page and a picture, and a side chat answers a question about wind chill](docs/images/films/panel/documents-and-side-chat.gif)
 
 ## Ferris stays with you
 
@@ -18,31 +31,40 @@ Close the window and the agent goes on working. Ferris comes out on your desktop
 rides a skateboard. Pick him up and throw him, he doesn't mind. When the answer is ready he tells you, and one click takes you back to it.
 You can send him home in **Settings → Appearance**.
 
-![Ferris falls onto the taskbar, celebrates, skates, flies in a cape while he is dragged, codes on a laptop and says that the answer is ready](docs/images/films/ferris-on-the-desktop.gif)
+![Ferris falls onto the taskbar, celebrates, skates, takes a nap, holds on to balloons while he is dragged, and says that the answer is ready](docs/images/films/app/ferris-on-the-desktop.gif)
 
 ## See it work
 
+### From a failing test to a commit
+
+The agent finds the mistake, shows you the change before it makes it, and runs the tests. You read what changed and commit it, all in one window.
+
+![A test fails: the agent finds two swapped digits, asks before it changes the file and before it runs the tests, then the change is read and committed on the right](docs/images/films/agent/failing-test-to-commit.gif)
+
 ### A team that shares the work
 
-Ask for four agents and they take tasks from one list, work at the same time and write to each other. `/team` shows all of it.
+Ask for four agents and they take tasks from one list, work at the same time and write to each other. `/team` shows all of it, and you can
+write to any of them while they work.
 
-![Four agents build a small site: the shared list fills with ticks while they write to each other](docs/images/films/team.gif)
+![Four agents build a small site: the shared list fills with ticks, one of them is told to show both °C and °F, and one finds a mistake that another repairs](docs/images/films/agent/team.gif)
 
 ### A plan before anything changes
 
-In plan mode the agent only looks around. You read the plan next to the conversation, say yes, and see each step ticked.
+In plan mode the agent only looks around. You read the plan next to the conversation, say what is missing, say yes, and see each step ticked.
 
-![A plan opens on the right, is approved, and the agent makes the files it named](docs/images/films/plan.gif)
+![A plan opens on the right, the chance of rain is asked for and added, then the plan is approved and the agent makes the files it named](docs/images/films/agent/plan.gif)
 
 ### Ferris Studio
 
-See your app before it is built. The agent draws its pages on a board, and you change them by hand.
+See your app before it is built. The agent draws its pages on a board. You change them by hand, or say what should be different.
 
-![Three pages of a weather app on a board: a title is chosen, written again, made larger and given another color](docs/images/films/studio.gif)
+![Three pages of a weather app on a board: a title is written again and made larger by hand, then the agent turns every page from blue to orange](docs/images/films/panel/ferris-studio.gif)
 
-### Dark or light
+### Settings you can find
 
-![The theme changes from dark to light, and the beach behind it from sunset to noon](docs/images/films/theme.gif)
+Connect a provider, see what is left of its limits, choose the models of your agents, and turn the sunset into noon.
+
+![The pages of Settings: providers, usage and agents, then the theme changes from dark to light and the beach from sunset to noon](docs/images/films/app/settings-and-themes.gif)
 
 ### And more
 

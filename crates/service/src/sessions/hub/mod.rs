@@ -1,4 +1,5 @@
 mod answering;
+mod opening;
 mod project;
 mod publishing;
 mod requests;
@@ -77,6 +78,8 @@ pub struct Hub {
     runs: u64,
     asks: u64,
     waited: u64,
+    may_let_go: bool,
+    opened: Vec<SessionId>,
 }
 
 impl Hub {
@@ -122,6 +125,8 @@ impl Hub {
             runs: 0,
             asks: 0,
             waited: 0,
+            may_let_go: false,
+            opened: Vec::new(),
         })
     }
 
@@ -181,6 +186,7 @@ impl Hub {
         if self.mcp.next_rest().is_some_and(|at| at <= now) {
             self.rest_servers(now);
         }
+        self.let_go_of_the_unused();
     }
 
     fn handle(&mut self, news: News) {
@@ -190,7 +196,10 @@ impl Hub {
                 self.emit(To::Only(app), &ServerEvent::Welcome(self.welcome()));
             }
             News::Input(Input::Asked(app, request)) => self.answer_app(app, request),
-            News::Input(Input::Left(app)) => self.windows.retain(|window| window.app != app),
+            News::Input(Input::Left(app)) => {
+                self.windows.retain(|window| window.app != app);
+                self.may_let_go = true;
+            }
             News::Input(Input::Quit) => {}
             News::Progress(id, number, progress) => {
                 if self.is_current(id, number) {

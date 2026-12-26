@@ -391,6 +391,7 @@ impl FerrisCodeApp {
                     }
                 }
                 Action::Copy(text) => ctx.copy_text(text),
+                Action::CopyConversation(session) => self.copying = Some(session),
                 Action::Retry(session) => self.retry(session),
             }
         }

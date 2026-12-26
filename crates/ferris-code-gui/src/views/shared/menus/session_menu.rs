@@ -54,10 +54,10 @@ fn choices(ui: &mut Ui, cx: &mut ViewContext<'_>, session: &SessionSummary) {
         }
     }
     let open = cx.store.open.as_ref().filter(|open| open.summary.id == id);
-    if let Some(open) = open.filter(|open| !open.messages.is_empty())
+    if open.is_some_and(|open| !open.messages.is_empty())
         && item(Icon::Copy, "Copy conversation").show(ui).clicked()
     {
-        cx.act(Action::Copy(open.as_markdown()));
+        cx.act(Action::CopyConversation(id));
     }
     widgets::menu_divider(ui);
     let delete = MenuRow::new("Delete…").icon(Icon::Trash, color::red());

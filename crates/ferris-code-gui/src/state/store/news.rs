@@ -127,6 +127,7 @@ impl Store {
             ServerEvent::SessionOpened {
                 summary,
                 messages,
+                earlier,
                 details,
                 team,
                 asks,
@@ -140,8 +141,19 @@ impl Store {
                 };
                 let mut opened = OpenSession::new(summary, messages, details, asks, busy, now);
                 (opened.waiting, opened.team) = (waiting, team);
+                opened.earlier = (*earlier).into();
                 *place = Some(opened);
                 return self.plan_proposed(session);
+            }
+            ServerEvent::EarlierRead {
+                session,
+                before,
+                messages,
+                left,
+            } => {
+                if let Some(open) = self.open_mut(session) {
+                    open.earlier_came(before, messages, left);
+                }
             }
             ServerEvent::ActivityChanged { session, activity } => {
                 return self.activity_changed(session, activity, now);

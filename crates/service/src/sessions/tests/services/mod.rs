@@ -10,6 +10,13 @@ use common::{ClientRequest, PermissionMode, ServerEvent, SessionId};
 use crate::sessions::tests::{App, how};
 
 impl App {
+    fn until_ready(&self, id: &str) {
+        let mut models = self.welcome.models.iter();
+        if !models.any(|model| model.id == id && model.available) {
+            self.until_offered(id, true);
+        }
+    }
+
     fn until_offered(&self, id: &str, offered: bool) {
         self.wait_for(|event| match event {
             ServerEvent::Models { models, .. } => {

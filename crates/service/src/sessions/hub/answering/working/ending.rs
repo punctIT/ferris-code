@@ -23,6 +23,7 @@ impl Hub {
         let Some(run) = self.session_mut(id).and_then(|s| s.run.take()) else {
             return;
         };
+        self.may_let_go = true;
         let (kind, most, job) = (run.provider, run.most_tokens.max(1), run.job);
         let (began, helper) = (run.began, self.is_helper(id));
         self.put_down_tasks(id);
@@ -110,6 +111,7 @@ impl Hub {
         }
         self.stop_thinking(id);
         if let Some(run) = self.session_mut(id).and_then(|s| s.run.take()) {
+            self.may_let_go = true;
             let began = run.began;
             self.close_answer(id, run, None);
             self.put_down_tasks(id);

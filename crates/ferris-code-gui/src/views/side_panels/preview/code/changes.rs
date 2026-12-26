@@ -1,9 +1,9 @@
 use eframe::egui::{Align2, Id, ScrollArea, Ui, pos2};
 
-use common::{Block, Diff, FileView, MessageId, Role, ToolCall, ToolOutput, ToolStatus};
+use common::{Block, Diff, FileView, MessageId, Role, ToolCall, ToolOutput, ToolStatus, Wanted};
 
-use crate::state::Action;
 use crate::state::store::OpenSession;
+use crate::state::{Action, EarlierWish};
 use crate::ui::icons::Icon;
 use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
@@ -11,7 +11,7 @@ use crate::ui::widgets::{self};
 use crate::views::ViewContext;
 use crate::views::shared::content::output;
 use crate::views::side_panels::preview::header;
-use crate::views::side_panels::preview::{note, right_text};
+use crate::views::side_panels::preview::{loading, note, right_text};
 
 fn edits(open: &OpenSession) -> Vec<(&ToolCall, &Diff)> {
     let kept = |message: MessageId| {
@@ -64,6 +64,14 @@ pub(in crate::views::side_panels::preview) fn changes(
         );
         right_text(ui, x - 6.0, cy, &format!("+{added}"), color::green())
     });
+    if !open.details.changed_by.is_empty() {
+        let everything = EarlierWish::Read(Wanted::Everything);
+        cx.state.earlier.add(open.summary.id, everything);
+        if !open.is_whole() {
+            loading(ui, cx);
+            return;
+        }
+    }
     if list.is_empty() {
         note(ui, "None");
         return;

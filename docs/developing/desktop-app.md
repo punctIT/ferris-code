@@ -21,14 +21,14 @@ src/
 | ------------------- | ------------------------------------------------------------------- |
 | `mod.rs`            | `FerrisCodeApp`: creates everything                                 |
 | `startup/`          | Window options; `graphics.rs` chooses the graphics card and asks it for no more than the app needs; `settings_file.rs` reads and writes `settings.toml`, and sets a file aside that it can't understand |
-| `service/`          | What happens when the service connects, answers or is lost. `connection.rs` keeps the link to it, `notices.rs` decides when to announce an answer and where |
+| `service/`          | What happens when the service connects, answers or is lost. `connection.rs` keeps the link to it, `notices.rs` decides when to announce an answer and where, `earlier.rs` asks for earlier messages and lets them go, `files.rs` keeps the files of the panel, only as long as their tab is open |
 | `actions/`          | `handle` in `mod.rs` is the only place where an `Action` has an effect. What it needs is grouped: `messages/` has `sending.rs`, `choices.rs` for the model and the mode, `commands.rs` for what each `/` command of the app means, `side_chats.rs`, which starts and opens them, and `side_talks.rs`, which sends what is written in the panel, to a side chat or to an agent; `folders/` has `file_picker.rs`, which opens the system's windows for files, folders and saving a picture without blocking the app, and `git_work.rs`, which remembers what was clicked in the Git tab until git is done; `screens/` has `opening.rs` and `shortcuts.rs`, the global keyboard shortcuts |
 | `window/`           | Show, hide to tray, quit, and resizing from the window's edges. `layout.rs` places the title bar, the side panels and the current view, `panels.rs` says how wide each side panel may be, so the center keeps its room; the details step aside while the preview is open, and everything does when the preview fills the window |
 | `browsing/`         | The web page in the panel: starts it, puts it in its place, lets it rest and closes it; `glance.rs` lets the agent look at it; `stage.rs` does the same for the board of Ferris Studio, and saves what was changed by hand and where the pages lie |
 
 ## `state`
 
-`store/` holds what came from the service: `news.rs` takes in each event, `open_session.rs` is the session on the screen, `entered_plan.rs` notices that a sign-in just worked. The rest holds what belongs to
+`store/` holds what came from the service: `news.rs` takes in each event, `open_session.rs` is the session on the screen, `earlier.rs` what is known of its messages that are not here, `entered_plan.rs` notices that a sign-in just worked. The rest holds what belongs to
 the window:
 
 | File            | What it holds                                                       |
@@ -36,6 +36,7 @@ the window:
 | `mod.rs`        | `UiState`                                                           |
 | `navigation.rs` | The page you are on, and where you can go back to                   |
 | `action.rs`     | Everything a user can do                                            |
+| `earlier.rs`    | Which earlier messages a view wants to read, and which it no longer needs |
 | `composer/`     | The message being written: text, files, folder, branch, model, mode, thinking, effort; `drafts.rs` keeps what was written in each session, `greeting.rs` is the line at the top of the New session screen, another one each time, `reply.rs` the answer to a question of the agent, until it is sent |
 | `composer/suggestions/` | The list that opens after `/` and `@`: `app_command.rs` has the commands of the app, `typed.rs` reads what is at the cursor, `entry.rs` finds what fits, `list.rs` remembers what is selected |
 | `popups/`       | `dialog.rs` is the dialog that is open: trust, rename, delete, remove a workspace, undo, “you're using your plan” or “not implemented yet”; `notices.rs` has the answers to announce |
@@ -51,7 +52,7 @@ an Enter meant for a message must not become a yes.
 | ----------------------- | -------------------------------------------------------------- |
 | `home/`                 | New session screen: `backdrop.rs` and `beach.wgsl` paint the beach (it runs under the sidebar), `tide.rs` says how fast the sea moves and when it rests, `ferris.rs` is the crab |
 | `frame/`                | What is around every page: `titlebar/` has the navigation, the title of the session and the window buttons, `sidebar/` the list of sessions, `connection/` the connecting card and the “Service unavailable” notice |
-| `session/conversation/` | The messages. `message/` draws one: `answer_text.rs` the Markdown, `tool_call.rs`, `task_list.rs`. `cards/` are the rows that open a plan, an agent or a web page in the preview, drawn by `reference.rs`, and `changed_files.rs`, which offers to undo changes. In `thread/`, `answers.rs` puts what belongs to one answer together, for the buttons under it. `offscreen.rs` keeps the place of a message that is far from the screen instead of drawing it |
+| `session/conversation/` | The messages. `message/` draws one: `answer_text.rs` the Markdown, `tool_call.rs`, `task_list.rs`. `cards/` are the rows that open a plan, an agent or a web page in the preview, drawn by `reference.rs`, and `changed_files.rs`, which offers to undo changes. In `thread/`, `answers.rs` puts what belongs to one answer together, for the buttons under it. `offscreen.rs` keeps the place of a message that is far from the screen instead of drawing it, and `scrolling/` asks for the page before when you come near the top and lets go of what is far above when you go down. `nearby.rs` knows which messages are near the screen, and `place.rs` keeps what you read in its place when pages come and go or the column gets another width |
 | `session/conversation/thinking/` | What the agent does right now: `status.rs` is the line next to Ferris and the menu it opens, `busy_words.rs` what is said there, `steps.rs` the thoughts and steps inside, `thought.rs` the row that stays after the answer |
 | `session/composer/`     | The text box. `lists/` is what stands above it: the messages that wait (`waiting.rs`), `attachments.rs` and `suggestions.rs`. `footer/` is the row under the text: `workspace_menu.rs` (folder and branch), `mode_picker.rs`, `model_picker.rs`, `thinking.rs` (the bulb and the levels of effort); its `mod.rs` shares the room between them, so a long name never covers its neighbour |
 | `session/requests/`     | The cards that take the place of the composer when the agent asks: `permission.rs`, `question.rs`, `plan.rs` |

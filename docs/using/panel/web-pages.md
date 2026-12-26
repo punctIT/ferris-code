@@ -3,6 +3,8 @@
 The agent can search the web and read the text of a page. You can look at a site in the panel on the right, and let the agent see
 and use it too.
 
+![The agent opens the site it is building in the panel, orders something there like a guest, sees that the total is wrong, repairs it and orders again](../../images/films/panel/web-page.gif)
+
 ## Searching
 
 Ask about something that isn't in your project, and the agent searches for it, then reads the pages it needs. It asks before it

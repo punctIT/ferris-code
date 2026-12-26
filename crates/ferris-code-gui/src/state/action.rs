@@ -172,5 +172,6 @@ pub enum Action {
     ToggleTool(ToolKey),
     ToggleThinking(SessionId),
     Copy(String),
+    CopyConversation(SessionId),
     Retry(SessionId),
 }

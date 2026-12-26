@@ -144,7 +144,8 @@ fn letters(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {
                         let offscreen = Offscreen::new(ui);
                         for (i, written) in letters {
                             let mark = Some(written.text.len());
-                            offscreen.show(ui, ("letter", i), mark, |ui| letter(ui, cx, written));
+                            let own = Id::unique(("letter", open.summary.id.0, i));
+                            offscreen.show(ui, own, mark, |ui| letter(ui, cx, written));
                         }
                     });
             });

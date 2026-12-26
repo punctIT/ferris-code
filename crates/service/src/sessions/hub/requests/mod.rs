@@ -23,6 +23,11 @@ impl Hub {
     pub(super) fn answer_app(&mut self, app: ClientId, request: ClientRequest) {
         match request {
             ClientRequest::OpenSession(id) => self.open(app, id),
+            ClientRequest::ReadEarlier {
+                session,
+                before,
+                wanted,
+            } => self.read_earlier(app, session, before, wanted),
             ClientRequest::RenameSession { session, title } => self.rename(app, session, &title),
             ClientRequest::PinSession { session, pinned } => self.pin(app, session, pinned),
             ClientRequest::DeleteSession(id) => self.delete(app, id),

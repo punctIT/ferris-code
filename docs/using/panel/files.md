@@ -2,6 +2,8 @@
 
 What the agent makes opens next to the conversation: a click is enough, and you don't leave the app.
 
+![A PDF opens next to the conversation, then a Word letter, a Markdown page and a picture, each in its own tab](../../images/films/panel/documents-and-side-chat.gif)
+
 ## Open one
 
 - The agent wrote or changed a file: click its name in that row.

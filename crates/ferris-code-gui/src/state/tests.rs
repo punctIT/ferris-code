@@ -239,3 +239,28 @@ fn a_side_chat_takes_the_place_of_the_last_one_and_goes_with_its_session() {
     preview.forget(SessionId(3));
     assert!(preview.tabs.is_empty() && !preview.open);
 }
+
+#[test]
+fn only_the_files_of_the_open_tabs_are_kept() {
+    let mut preview = UiState::default().preview;
+    let tab = |session, kind| PreviewTab {
+        session: SessionId(session),
+        kind,
+    };
+    let (first, second) = (SessionId(1), SessionId(2));
+    let read = tab(1, PreviewKind::File("a.rs".into()));
+    preview.show(read.clone());
+    preview.show(tab(1, PreviewKind::Board));
+    let board = preview.boards.get_mut(&first).unwrap();
+    board.add_guest("page.html");
+    let needs = |preview: &PreviewState, path: &str, shown| preview.needs_file(first, path, shown);
+    for path in ["a.rs", "page.html"] {
+        assert!(needs(&preview, path, Some(first)));
+        assert!(!needs(&preview, path, Some(second)));
+        assert!(!needs(&preview, path, None));
+        assert!(!preview.needs_file(second, path, Some(second)));
+    }
+    assert!(!needs(&preview, "b.rs", Some(first)));
+    preview.close(&read);
+    assert!(!needs(&preview, "a.rs", Some(first)));
+}
