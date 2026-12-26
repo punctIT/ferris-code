@@ -25,6 +25,9 @@ pub const SIGNS: [&str; 9] = [
     "not permitted",
 ];
 
+pub const WAY_OUT: &str = "Needed to write outside the project or in .git, like installing or git commit, and for Node tools like npm";
+pub const LIMITS: &str = "[Here a command can't write outside the project or in .git, and Node can't start other programs. If that is the reason, run it again with outside.]";
+
 pub fn is_possible() -> bool {
     true
 }

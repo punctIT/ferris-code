@@ -1,4 +1,5 @@
 mod action;
+mod appearance;
 pub(super) mod composer;
 mod earlier;
 mod navigation;
@@ -13,6 +14,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use common::{Choice, HowToAnswer, SessionId, SessionKind};
 
+use crate::state::appearance::Appearance;
 use crate::state::composer::drafts::Drafts;
 use crate::state::composer::greeting::Greeting;
 use crate::state::composer::suggestions::Scope;
@@ -20,6 +22,7 @@ use crate::state::side_panels::panels;
 use crate::state::store::Store;
 
 pub use action::{Action, ToolKey};
+pub use appearance::LookPart;
 pub use composer::reply::ReplyState;
 pub use composer::{ComposerState, FolderAnswer, Pick, Written};
 pub use earlier::{EarlierWish, EarlierWishes};
@@ -55,6 +58,7 @@ pub struct UiState {
     pub settings: SettingsState,
     pub search: SearchState,
     pub prefs: Prefs,
+    pub appearance: Appearance,
     pub composer: ComposerState,
     drafts: Drafts,
     pub dialog: Option<Dialog>,
@@ -86,6 +90,7 @@ impl Default for UiState {
             settings: SettingsState::default(),
             search: SearchState::default(),
             prefs: Prefs::default(),
+            appearance: Appearance::default(),
             composer: ComposerState::default(),
             drafts: Drafts::default(),
             dialog: None,

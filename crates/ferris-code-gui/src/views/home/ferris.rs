@@ -103,11 +103,8 @@ pub(super) fn toy(ui: &mut Ui, home: Rect, obstacles: &[Rect], resting: MascotSt
     toy.last = Some(now);
 
     let rect = home.translate(toy.offset);
-    let hit = Rect::from_min_max(
-        rect.min + vec2(0.08 * rect.width(), -0.1 * rect.height()),
-        rect.max - vec2(0.08 * rect.width(), 0.0),
-    );
-    let resp = ui.interact(hit, id.with("grab"), Sense::click_and_drag());
+    let body = mascot::body(&ctx, rect);
+    let resp = ui.interact(body, id.with("grab"), Sense::click_and_drag());
     if resp.clicked() {
         toy.poked = Some(now);
     }

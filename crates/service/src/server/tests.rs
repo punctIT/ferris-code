@@ -72,6 +72,7 @@ impl Service {
         let listener = pipe::listen(&name).unwrap();
         let (inputs, queue) = mpsc::channel();
         let setup = Setup {
+            releases_at: None,
             folder: Some(folder.path().join("data")),
             home: None,
             keys: Arc::new(MemoryKeys::default()),

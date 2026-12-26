@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::provider::apis::chat_completions::{Keep, Reader, Request};
+use crate::provider::message::conversation_mark::mark_of;
 use crate::provider::transport::http::{self, with_key};
 use crate::provider::{
     Answer, ChatMessage, Endpoint, Failure, Heard, Original, Question, RemoteModel, Thought,
@@ -40,6 +41,7 @@ pub(in crate::provider) async fn ask(
 fn request_of(question: Question<'_>) -> Request<'_> {
     let mut request = Request::new(question, MOST_PICTURES);
     request.stream_options = None;
+    request.set("prompt_cache_key", mark_of(question.messages).into());
     request.reasoning_effort = question.thought.map(|thought| match thought {
         Thought::Usual => "high",
         other => other.effort(),
@@ -137,6 +139,7 @@ mod tests {
         let roles = sent["messages"].as_array().unwrap().iter();
         let roles: Vec<_> = roles.map(|m| m["role"].as_str().unwrap()).collect();
         assert_eq!(roles, ["user", "assistant", "tool", "assistant", "user"]);
+        assert_eq!(sent["prompt_cache_key"], mark_of(&talk));
         let id = &sent["messages"][1]["tool_calls"][0]["id"];
         assert_eq!(*id, short_id("call_1f_0"));
         assert_eq!(sent["messages"][2]["tool_call_id"], *id);

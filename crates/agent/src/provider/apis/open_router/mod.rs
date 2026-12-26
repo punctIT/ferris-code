@@ -6,6 +6,7 @@ use reqwest::Client;
 use serde_json::json;
 
 use crate::provider::apis::chat_completions::{Keep, Reader, Request};
+use crate::provider::message::conversation_mark::mark_of;
 use crate::provider::transport::http::{self, with_key};
 use crate::provider::{Answer, Endpoint, Failure, Heard, Question, RemoteModel, Thought};
 
@@ -53,6 +54,7 @@ fn request_of(question: Question<'_>) -> Request<'_> {
     if let Some(longest) = question.longest_answer {
         request.set("max_tokens", longest.min(LONGEST_ANSWER).into());
     }
+    request.set("session_id", mark_of(question.messages).into());
     if question.model.starts_with(REMEMBERS_WHEN_ASKED) {
         request.set("cache_control", json!({ "type": "ephemeral" }));
     }
@@ -100,6 +102,7 @@ mod tests {
         assert_eq!(claude["reasoning"], json!({ "effort": "low" }));
         assert_eq!(claude["max_tokens"], 32_000);
         let other = ask("qwen/qwen3.8-27b", None);
+        assert_eq!(other["session_id"], mark_of(&talk));
         assert!(other["messages"][1]["reasoning_details"].is_null());
         assert!(other["cache_control"].is_null() && other["reasoning"].is_null());
         let quick = ask("qwen/qwen3.8-27b", Some(Thought::Off));

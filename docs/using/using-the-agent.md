@@ -32,7 +32,8 @@ What to know about it:
 - **On Windows it doesn't stop every deletion.** Windows lets a program delete a file outside the project if you could delete it yourself. On Linux it can't.
 - On Windows the first command in a big project waits a few seconds, once, while the folder is prepared. In its security settings you may see an
   entry called *Account Unknown*: that is the mark that lets those commands in, and it does nothing else.
-- On Windows, programs of Git Bash don't start inside the limit, so the agent asks to run those without it.
+- On Windows, programs of Git Bash don't start inside the limit, and Node can't start other programs there, which `npm` and most web
+  tools do. The agent asks to run those without it.
 - On Linux the system has to allow it: [On Linux](linux.md#commands-stay-in-the-project) says when it doesn't.
 
 > **Read a command before you agree**, and more carefully before you always allow it. Without the limit it can change anything you
@@ -194,7 +195,7 @@ fewer tools until they are needed. A result that is still too long is cut in the
 ## Commands in the background
 
 Commands that run in the background, such as a server, stay in the *Processes* panel, where you can read what they print and
-stop them. Stopping a command, or closing the app, also ends everything it started.
+stop them. The agent goes on as soon as a server says at which address it is. Stopping a command, or closing the app, also ends everything it started.
 
 ## Sessions
 

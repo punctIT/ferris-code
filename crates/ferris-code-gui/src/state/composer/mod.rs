@@ -23,6 +23,10 @@ pub enum Pick {
     Files,
     Images,
     Folder,
+    Theme,
+    Background,
+    Mascot,
+    MascotFolder,
 }
 
 #[derive(Debug, PartialEq, Eq)]

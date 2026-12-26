@@ -9,7 +9,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use crate::ui::text::syntax::Span;
-use crate::ui::theme;
+use crate::ui::theme::{self, Palette};
 
 pub use worker::install;
 
@@ -18,7 +18,8 @@ pub type Lines = Arc<Vec<Arc<[Span]>>>;
 struct Order {
     key: u64,
     lang: String,
-    is_light: bool,
+    look: u64,
+    palette: Palette,
     text: String,
 }
 
@@ -34,7 +35,8 @@ impl Order {
         Self {
             key,
             lang: lang.to_owned(),
-            is_light: theme::is_light(),
+            look: theme::chosen_id(),
+            palette: theme::chosen(),
             text,
         }
     }
@@ -54,7 +56,7 @@ where
 fn key_of<'a>(lang: &str, lines: impl Iterator<Item = &'a str>) -> u64 {
     let mut hasher = DefaultHasher::new();
     lang.hash(&mut hasher);
-    theme::is_light().hash(&mut hasher);
+    theme::chosen_id().hash(&mut hasher);
     for line in lines {
         line.hash(&mut hasher);
     }

@@ -1,4 +1,5 @@
 pub(super) mod managing;
+mod releases;
 pub(super) mod serving;
 mod signing_in;
 
@@ -159,6 +160,11 @@ impl Hub {
                 self.agent_models.allow(allowed);
                 self.emit(To::Everyone, &ServerEvent::AgentModels(allowed));
             }
+            ClientRequest::WatchReleases(on) => {
+                self.releases.watch(on);
+                self.publish_releases();
+            }
+            ClientRequest::LookForRelease => self.look_for_release(),
             ClientRequest::ReadUsage => self.publish_usage(To::Only(app)),
             ClientRequest::ReadMcpServers(folder) => self.read_servers(folder.as_deref()),
             ClientRequest::SaveMcpServer { folder, draft } => {

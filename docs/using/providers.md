@@ -130,6 +130,9 @@ card, or the eye to put it under *Show more* at the end of the page; the app rem
 The panel on the right has the short form for the model you chose: what is left of its limit, or the tokens of this session when the provider doesn't
 say. Point at it for the rest, click it for the whole page.
 
+A model remembers nothing between two requests, so each step of the agent sends the conversation again, and the number grows quickly. Most of it is remembered by the provider and
+costs much less, often a tenth: point at the number to see how much. [What is sent](performance.md#what-is-sent-to-the-model) says what is in a request.
+
 The app counts what providers report at the end of an answer, so
 an answer you stop halfway may be missing, and so is anything you use outside ferris-code.
 

@@ -4,6 +4,6 @@ mod unix;
 mod windows;
 
 #[cfg(not(target_os = "windows"))]
-pub use unix::{Family, about_shell, code, set_apart, shell};
+pub use unix::{Family, about_shell, code, in_folder, set_apart, shell};
 #[cfg(target_os = "windows")]
-pub use windows::{Family, about_shell, code, set_apart, shell};
+pub use windows::{Family, about_shell, code, in_folder, set_apart, shell};

@@ -1,0 +1,15 @@
+name = "Forest"
+author = "punctIT"
+
+[background]
+scene = "lights"
+
+[dark]
+bg = "#101812"
+text = "#E2EADF"
+accent = "#7FB069"
+
+[light]
+bg = "#F6FAF2"
+text = "#1C2A1C"
+accent = "#3F7A35"

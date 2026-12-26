@@ -8,6 +8,7 @@ use glam::{Mat4, Vec3};
 use crate::mascot::animation::performance::actor::{Actor, Cue};
 use crate::mascot::animation::{Playbill, acts, pose};
 use crate::mascot::model::scene::{camera, rig};
+use crate::mascot::own;
 use crate::mascot::render::{self, effects};
 use crate::mascot::widget::state::MascotState;
 use crate::ui::motion::frame_pacing;
@@ -68,6 +69,17 @@ pub fn stage_rect(box_rect: Rect) -> Rect {
     )
 }
 
+pub fn body(ctx: &Context, box_rect: Rect) -> Rect {
+    if own::worn(ctx).is_some() {
+        return own::stage::body(box_rect);
+    }
+    let size = box_rect.size();
+    Rect::from_min_max(
+        box_rect.min + vec2(0.06 * size.x, -0.12 * size.y),
+        box_rect.max + vec2(-0.06 * size.x, 0.05 * size.y),
+    )
+}
+
 fn project(vp: Mat4, stage: Rect, p: Vec3) -> Pos2 {
     let c = vp * p.extend(1.0);
     let (x, y) = (c.x / c.w, c.y / c.w);
@@ -113,6 +125,10 @@ pub fn draw(painter: &Painter, box_rect: Rect, cue: impl Into<Cue>, id: Id, froz
         return;
     }
     let cue = cue.into();
+    if let Some(mascot) = own::worn(painter.ctx()) {
+        own::stage::draw(painter, box_rect, &mascot, cue, id, frozen);
+        return;
+    }
     let pose = if frozen {
         still(cue.state)
     } else {

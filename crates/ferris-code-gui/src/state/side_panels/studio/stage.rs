@@ -1,6 +1,10 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 pub type At = [i32; 2];
+pub type Colors = BTreeMap<&'static str, String>;
+pub type Rules = Vec<(String, String)>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Told {
@@ -17,73 +21,103 @@ pub struct Spot {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum Order {
+    Colors(Colors),
+    Arrange(Habits),
     Pages(Vec<Spot>),
     Show {
         html: String,
         width: u32,
         part: Option<usize>,
+        edition: u64,
     },
     Focus,
     GoTo,
     Hold(Tool),
     Try(String),
-    Zoom(Zoom),
-    Choose(Option<usize>),
-    Restyle {
-        part: usize,
-        style: String,
-    },
-    Reword(String),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum Zoom {
-    In,
-    Out,
-    All,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub enum Tool {
     #[default]
-    Look,
     Change,
     Try,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Habits {
+    pub adjusts: bool,
+    pub side: Side,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    #[default]
+    Bottom,
+    Top,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Heard {
     pub page: Option<String>,
+    pub edition: Option<u64>,
     pub said: Said,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub enum Said {
     Ready,
-    Zoomed(f32),
+    Arranged(Habits),
     Focused,
     Moved(At),
+    Fitted(Screen),
+    Tried,
     Went(String),
     Stopped,
     Escaped,
+    Picked(usize),
     Left,
-    Picked(Picked),
+    Asked(usize),
+    Undone,
+    Redone,
+    Rested,
+    #[serde(untagged)]
+    Changed(Edit),
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-pub struct Picked {
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Look {
     pub part: usize,
-    pub text: Option<String>,
-    pub color: [u8; 4],
-    pub back: [u8; 4],
-    pub size: f32,
-    pub weight: f32,
-    pub align: String,
-    pub padding: f32,
-    pub corners: f32,
+    pub rules: Rules,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub enum Edit {
+    Styled(Vec<Look>),
+    Written {
+        part: usize,
+        html: String,
+        looks: Vec<Look>,
+    },
+    Placed {
+        part: usize,
+        beside: usize,
+        after: bool,
+        rules: Rules,
+    },
+    Copied(Look),
+    Added(String),
+    Removed {
+        part: usize,
+        looks: Vec<Look>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum Screen {
     Computer,
     Tablet,
@@ -91,8 +125,6 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Self; 3] = [Self::Computer, Self::Tablet, Self::Phone];
-
     pub fn width(self) -> u32 {
         match self {
             Self::Computer => 1280,
@@ -106,14 +138,6 @@ impl Screen {
             0..600 => Self::Phone,
             600..1000 => Self::Tablet,
             _ => Self::Computer,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Computer => "As on a computer",
-            Self::Tablet => "As on a tablet",
-            Self::Phone => "As on a phone",
         }
     }
 }

@@ -2,6 +2,7 @@ mod consent;
 mod mcp;
 mod project;
 mod providers;
+mod releases;
 mod search;
 mod server;
 mod sessions;
@@ -73,6 +74,7 @@ fn work(queue: Receiver<Input>) -> Result<(), String> {
             keys: Arc::new(storage::SystemKeys),
             pace: agent::turn::Pace::default(),
             plans_at: agent::provider::PlanSite::default(),
+            releases_at: Some(agent::web::ReleaseSite::default()),
         },
     )
 }

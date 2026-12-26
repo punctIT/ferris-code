@@ -269,7 +269,7 @@ fn the_tools_leave_room_for_the_talk() {
     let whole = size(&toolbox);
     let toolbox = toolbox.within(Budget::of(8000));
     let tight = size(&toolbox);
-    assert!(whole < 7100 && tight < 4900, "{whole}, {tight} bytes");
+    assert!(whole < 7200 && tight < 4950, "{whole}, {tight} bytes");
     let names = || {
         let specs = toolbox.specs().into_iter();
         specs.map(|t| t.name.into_owned()).collect::<Vec<_>>()

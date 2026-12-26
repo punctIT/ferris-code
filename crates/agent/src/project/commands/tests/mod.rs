@@ -46,6 +46,19 @@ fn a_command_runs_in_the_folder_and_says_how_it_ended() {
 }
 
 #[test]
+fn a_list_at_the_end_is_written_whole() {
+    let folder = TestFolder::new("commands-table");
+    folder.write("first.txt", "");
+    folder.write("second.txt", "");
+    let (status, output) = run(words::TABLE, &folder);
+    assert_eq!(status, ProcessStatus::Exited(0));
+    assert!(
+        output.contains("first.txt") && output.contains("second.txt"),
+        "{output}"
+    );
+}
+
+#[test]
 fn a_failure_keeps_its_code() {
     let folder = TestFolder::new("commands-fail");
     let (status, output) = run(words::FAIL, &folder);

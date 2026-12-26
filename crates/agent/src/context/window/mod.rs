@@ -1,24 +1,24 @@
+mod cutting;
 mod forgetting;
+mod long_looks;
 
 #[cfg(test)]
 mod tests;
 
 use std::ops::RangeInclusive;
 
+use crate::context::Budget;
 use crate::context::budget::token_count;
 use crate::context::summary::Kept;
 use crate::context::window::forgetting::{
-    AS_BEFORE, AS_LATER, CUT, NO_PICTURES, NO_ROOM, OLD_REPORT, REMOVED, forget_old_looks,
-    forget_old_pages, forget_written, say_once,
+    AS_BEFORE, AS_LATER, forget_old_looks, forget_old_pages, say_once,
 };
-use crate::context::{Budget, summary};
+use crate::context::window::long_looks::forget_long_looks;
 use crate::provider::{ChatMessage, ToolSpec};
 
 const WORTH_IT: u32 = 4;
 const MOST_TRIES: usize = 6;
 const SHARE_OF_THE_END: u32 = 3;
-const SHORT: usize = 600;
-const LEAST_KEPT: usize = 400;
 const ENOUGH_TO_LEARN: u32 = 500;
 const LIKELY: RangeInclusive<u32> = 60..=250;
 
@@ -28,6 +28,7 @@ pub struct Window {
     budget: Budget,
     tools: u32,
     percent: u32,
+    pays_for_all: bool,
 }
 
 pub struct Parting {
@@ -44,6 +45,7 @@ impl Window {
             budget,
             tools: tools.iter().map(token_count::of_tool).sum(),
             percent: 100,
+            pays_for_all: false,
         };
         window.sent = window.fit();
         window
@@ -52,6 +54,10 @@ impl Window {
     pub fn set_tools(&mut self, tools: &[ToolSpec]) {
         self.tools = tools.iter().map(token_count::of_tool).sum();
         self.make_room();
+    }
+
+    pub fn pays_for_all(&mut self, always: bool) {
+        self.pays_for_all = always;
     }
 
     pub fn messages(&self) -> &[ChatMessage] {
@@ -69,6 +75,9 @@ impl Window {
         self.sent.push(message);
         if self.budget.is_tight() {
             forget_old_pages(&mut self.sent);
+        }
+        if self.pays_for_all {
+            forget_long_looks(&mut self.sent);
         }
         say_once(&mut self.sent, AS_BEFORE);
         self.make_room();
@@ -182,6 +191,9 @@ impl Window {
         if self.budget.is_tight() || self.size(&list) > most {
             forget_old_pages(&mut list);
         }
+        if self.pays_for_all {
+            forget_long_looks(&mut list);
+        }
         let mut brief = list.clone();
         say_once(&mut brief, AS_BEFORE);
         if self.size(&brief) <= most {
@@ -220,81 +232,6 @@ impl Window {
         }
         self.squeeze(&mut list[start..], &mut size, most);
         list
-    }
-
-    fn squeeze(&self, list: &mut [ChatMessage], size: &mut u32, most: u32) {
-        for message in list.iter_mut() {
-            if *size <= most {
-                return;
-            }
-            let before = self.tokens_in(message);
-            if let ChatMessage::Tool {
-                content, pictures, ..
-            } = message
-                && !pictures.is_empty()
-            {
-                pictures.clear();
-                *content = format!("{content}\n{NO_ROOM}").trim_start().to_owned();
-            }
-            *size = *size - before + self.tokens_in(message);
-        }
-        while *size > most {
-            let results = list
-                .iter_mut()
-                .filter(|m| matches!(m, ChatMessage::Tool { .. } | ChatMessage::Report { .. }));
-            let Some(longest) = results.max_by_key(|m| m.content().len()) else {
-                return;
-            };
-            let before = self.tokens_in(longest);
-            let (ChatMessage::Tool { content, .. } | ChatMessage::Report { content }) = longest
-            else {
-                return;
-            };
-            if content.len() <= LEAST_KEPT {
-                return;
-            }
-            *content = summary::clip(content, content.len() / 4 * 3);
-            *size = *size - before + self.tokens_in(longest);
-        }
-    }
-
-    fn forget_results(&self, list: &mut [ChatMessage], size: &mut u32, room: u32) {
-        for message in list.iter_mut() {
-            if *size <= room {
-                return;
-            }
-            let before = self.tokens_in(message);
-            forget_written(message);
-            if let ChatMessage::Tool { content, .. } | ChatMessage::Report { content } = message
-                && content.len() > SHORT * 2
-            {
-                *content = format!("{}\n{CUT}", summary::clip(content, SHORT));
-            }
-            *size = *size - before + self.tokens_in(message);
-        }
-        for message in list {
-            if *size <= room {
-                return;
-            }
-            let before = self.tokens_in(message);
-            match message {
-                ChatMessage::Tool {
-                    content, pictures, ..
-                } if content.len() > REMOVED.len() || !pictures.is_empty() => {
-                    pictures.clear();
-                    *content = REMOVED.into();
-                }
-                ChatMessage::Report { content } if content.len() > OLD_REPORT.len() => {
-                    *content = OLD_REPORT.into();
-                }
-                ChatMessage::User { content, pictures } if !pictures.is_empty() => {
-                    pictures.clear();
-                    *content = format!("{content}\n{NO_PICTURES}").trim_start().to_owned();
-                }
-                _ => continue,
-            }
-            *size = *size - before + self.tokens_in(message);
-        }
     }
 }
 

@@ -31,6 +31,10 @@ pub enum Dialog {
         sessions: Vec<SessionId>,
         at_work: usize,
     },
+    RemoveTheme {
+        id: String,
+        name: String,
+    },
     Undo {
         session: SessionId,
         message: MessageId,
@@ -75,7 +79,8 @@ impl Dialog {
             | Self::Trust(_)
             | Self::FullAuto { .. }
             | Self::DeleteGroup { .. }
-            | Self::RemoveWorkspace { .. } => false,
+            | Self::RemoveWorkspace { .. }
+            | Self::RemoveTheme { .. } => false,
             Self::Rename { session, .. }
             | Self::Delete { session, .. }
             | Self::Undo { session, .. } => *session == id,

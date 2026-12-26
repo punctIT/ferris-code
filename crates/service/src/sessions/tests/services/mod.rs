@@ -3,6 +3,7 @@ mod mcp_servers;
 mod own_provider;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod plan_sign_in;
+mod releases;
 mod spending;
 
 use common::{ClientRequest, PermissionMode, ServerEvent, SessionId};

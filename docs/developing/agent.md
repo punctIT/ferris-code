@@ -3,14 +3,14 @@
 | Module         | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
 | `turn/`        | `run`: one answer, from the question to the last word |
-| `turn/agent_loop/` | Goes from one step to the next: `connect_servers.rs` starts the MCP servers, `user_messages.rs` reads what the user wrote meanwhile, `repetition_guard.rs` stops a model that goes in circles, `final_review/` looks back before the end, `shared_tasks.rs` takes the next task of the team |
+| `turn/agent_loop/` | Goes from one step to the next: `connect_servers.rs` starts the MCP servers, `user_messages.rs` reads what the user wrote meanwhile, `team_news.rs` what the helpers sent, `repetition_guard.rs` stops a model that goes in circles, `final_review/` looks back before the end, `shared_tasks.rs` takes the next task of the team |
 | `turn/model_calls/` | What is asked of a model besides the next step: `retry.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `draw_picture.rs` has pictures made |
 | `turn/step/`   | Does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `extensions/`, `commands.rs`. `tool_card.rs` is what the user sees of it |
 | `provider/apis/` | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq/`, `mistral/`, `deepseek/` and `open_router/` for what is different there, `responses/` for OpenAI, with a key or with a plan, `claude/` for Anthropic, through its SDK, and `gemini/` for Google |
 | `provider/transport/` | `http.rs` sends and listens, `events.rs` cuts a stream into events, `endpoint.rs` has addresses and keys, `rate_limits.rs` reads the limits in the headers, `request_queue.rs` lets agents through one by one after a limit |
 | `provider/plan/` | The ChatGPT plan of the user: `sign_in.rs` gets into it, `id_token.rs` and `rsa/` check who answered, `account.rs` is what is kept, `site.rs` has the addresses |
 | `provider/failure/` | Names what can go wrong; `problem.rs` reads what a provider says when it refuses, `plan.rs` what a plan says |
-| `provider/message/` | What is said to a model: `shown_pictures.rs` decides which pictures of a conversation are sent, `drawing.rs` has a `Wish` for a picture and the `Drawing` that comes back. The `drawing.rs` in `gemini/`, `responses/` and `open_router/` says it in the words of each |
+| `provider/message/` | What is said to a model: `conversation_mark.rs` names a conversation without saying what is in it, `shown_pictures.rs` decides which pictures of a conversation are sent, `drawing.rs` has a `Wish` for a picture and the `Drawing` that comes back. The `drawing.rs` in `gemini/`, `responses/` and `open_router/` says it in the words of each |
 | `pictures/`    | Makes a picture small enough, keeps it with the session and turns it into what a model takes |
 | `tools/`       | What the model can do, one file for each tool, grouped by what they work with: `files/`, `commands/`, `web/`, `user/` for what it asks or shows the user, `extensions/` for skills and MCP servers, `agents/` for helpers: `spawn_agent` sends one, `share_tasks` gives several a list, `tell_agent` writes to one |
 | `tools/files/` | `looking/` lists, searches and reads; `changing/` edits and writes, with `matching.rs`, which finds the place of an edit that was copied a little wrong |
@@ -23,13 +23,14 @@
 | `machine/`     | How many agents and commands this computer can take at once |
 | `project/files/` | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal/` can undo it |
 | `project/documents/` | Reads a Word document into the same pieces as Markdown (`common::Piece`): `word/` opens the file and reads what is in it, `plain_text.rs` writes it for the model |
-| `project/commands/` | Running commands. In `process/`, `shell.rs` prepares the shell, `system/` has the one of each system and holds everything a command started, `transcript.rs` keeps what it printed, `running_command.rs` is one command; `project_lock/` keeps it from writing outside the project |
+| `project/commands/` | Running commands. In `process/`, `shell.rs` prepares the shell, `system/` has the one of each system and holds everything a command started, `transcript.rs` keeps what it printed, `address.rs` sees when a server is ready, `running_command.rs` is one command; `project_lock/` keeps it from writing outside the project |
 | `project/workspace/` | `boundary.rs` decides what is inside the folder, `secrets.rs` which files may hold secrets |
 | `sign_in/`     | What a sign-in in the browser needs, for a plan and for an MCP server: `callback_page.rs` waits for the browser to come back, `one_time_secrets.rs` makes the proof, `token_answers.rs` reads what we are given, `PassKeeper` says where it is kept |
 | `mcp/`         | MCP servers: `definition/` reads `.mcp.json`, `connection/` greets the server and asks for its tools, `transport/` carries messages to a program (`stdio/`) or an address (`http/`), `tool/` makes the tools look like ours, `servers/` starts the servers, watches them and says how they are, `login/` signs in to those that ask for it |
 | `web/address/` | What is an address and which site it belongs to; `network.rs` keeps public names out of private networks |
 | `web/reading/` | `visit.rs` opens a page and follows it when it moved, `html/` turns it into text, `page.rs` splits that into lines, `page_cache.rs` keeps the last pages of an answer |
 | `web/search/`  | Asks a search engine |
+| `web/releases/` | Asks GitHub for the newest release of the app, and says which of two versions is newer |
 | `web/site_panel.rs` | Remembers what can be pressed on the page in the panel |
 | `permission/`  | The mode, what the user already agreed to, and what still needs a question        |
 | `prompts/skills/` | Finds skills, fills in their arguments, writes the list the model sees           |
@@ -62,6 +63,15 @@ question ─┤                                                   ├─ no tool
 
 The fixed part of a request always comes first and never changes, because providers don't count what they
 have already seen. An API key is only sent over `https`, or to this computer.
+
+**A provider finds again what it has seen.** What it remembers costs much less, often a tenth, but it lies on one of many machines, and the next request has to get there. So each
+conversation has a mark, `mark_of`: a hash of the instructions and of the first message, which stays the same while the conversation grows. OpenAI and Mistral get it as
+`prompt_cache_key`, OpenRouter as `session_id`. A side chat has the mark of the work it asks about, so it is read from the same place. OpenAI gets the instructions as the first message, from the
+*developer*, because newer models read the field `instructions` after the conversation and count it in full each time. When a site refuses the mark, `responses/` asks again without it and
+doesn't send it to that model any more. The others need nothing: Claude gets `cache_control`, and the rest look for it by themselves.
+
+From GPT-5.6 on, OpenAI also gets the place where the fixed part ends and the id of its last answer in this conversation, and says why it found nothing (`responses/reuse.rs`). When a long request reused nothing, one line
+in `service.log` tells it: how much was sent, how much was kept for later and the reason of the provider, never a word of the conversation. A site that refuses these fields is asked again with the mark alone.
 
 **It can't run forever.** A turn ends after 150 steps, when the last one, two or three steps came for the third time in the same order, or after four answers
 in a row whose calls make no sense. The model hears what was wrong with a bad call, so it can correct itself. An answer without a single
@@ -197,8 +207,12 @@ difference for the card, and `apply` checks again before it writes. `Journal` fi
 each file back as it was at a question of the user, and leaves alone every file that is no longer what the agent wrote.
 
 **Running commands.** A command gets one pipe for everything it prints, and nothing to read. The model sees the end and
-the beginning of a long output, with the middle left out. A command that takes too long is stopped; one that runs in the
+the beginning of a long output, 30,000 bytes at most, with the middle left out. A command that takes too long is stopped; one that runs in the
 background is a `Process`, which `check_command` can read, wait for or stop.
+
+The model can name a `folder` of the project; the command then begins with a `cd`, so the card and a yes for ever show exactly what runs. One for the background is watched for 8 seconds, or as long as the model says, and
+less when it ends or names an address of this computer, because then the server is ready. `check_command` tells only what is new since the last look, and when there is nothing yet it waits up to 10 seconds for it. A message
+from the user ends the waiting.
 
 **Commands stay in the project.** On Windows `project/commands/project_lock/` starts a command with a copy of the user's token that is
 `WRITE_RESTRICTED`: Windows then allows a write only where a mark of ours is on the list of the folder. The mark is a SID that no
@@ -208,7 +222,10 @@ question (`RunsCommand` instead of `RunsLocked`); a yes for ever to one never co
 
 - it doesn't limit reading or the network, because a restricted token can't;
 - it doesn't stop deleting outside the project, because for Windows deleting is a right of its own, not a write;
-- the programs of Git Bash don't start, because they want to write to something they share.
+- the programs of Git Bash don't start, because they want to write to something they share;
+- Node can't start other programs and read what they print (`spawn EPERM`), because Windows lets only the user, not our mark, write to the pipes it makes. So `npm`, `npx` and most tools built on them need `outside`.
+
+When the output of a command looks like a refusal, also of one in the background, `LIMITS` of that system is added to it, so the model knows what the lock doesn't let it do.
 
 On Linux the command gets [a view of the disk of its own](systems.md#how-it-works-on-linux), where only the project and a temporary folder can be written. There it can't delete
 outside the project either; reading and the network stay open.
@@ -216,19 +233,23 @@ outside the project either; reading and the network stay open.
 So the card says exactly that, on each system, and nothing calls it a sandbox. Where there is no lock, `project_lock/missing.rs` says so and the setting isn't shown.
 
 **Looking back.** `Review` watches the calls of a turn. Before the turn ends it looks for steps that never began, a command that failed after a change, three edits or two changed
-files that nothing looked at since, and last words that end with a colon. All of it is known without a model, so a turn with nothing left ends as fast as before. Otherwise one message says what
+files that nothing looked at since, and last words that end with a colon. A list where only the active step is left is closed by the app itself, without another request. All of it is known without a model, so a turn with nothing left ends as fast as before. Otherwise one message says what
 is missing, and the turn goes on. It happens once for each message of the user, never in plan mode or in a side chat, and not after a question or a refusal.
 
 **What fits.** `Budget` takes the smaller of the context window and the limit per minute. For a model in the user's own network, `window_now` in the service
 reads the window again before each turn, because such a model can be loaded with another one at any time. Results of tools, rules and the
 lists of skills and agents each get a share of it. A result that comes again word for word is sent once, and a short line stands in its other places. When a conversation doesn't fit, `window/` goes from what is easy to find again
-to what isn't: a file that was read again later, then old results and the text of old edits, first cut and then left out (`forgetting.rs`). Then it leaves out the oldest questions together with everything that belongs to them, so a call never loses its
+to what isn't: a file that was read again later, then old results and the text of old edits, first cut and then left out (`cutting.rs`, `forgetting.rs`). Then it leaves out the oldest questions together with everything that belongs to them, so a call never loses its
 result. If the newest step alone is too much, its pictures go first and then its longest results are cut in the middle, so a request always fits
 unless the question itself is too long.
 
 **What a request begins with.** Providers keep the start of a request for a few minutes and charge a small part for it the next time, as long as it is the same to the letter. So a step only adds to the end: the instructions go from what is
 the same for everyone to what belongs to the project, the date and the list of files stand in the first message, and nothing older is touched while there is room. When there isn't, `fit` goes down to two thirds at once, so the start changes
 once and not at every step. `turn/tests/project/same_start.rs` watches over it.
+
+**Where nothing is reused.** Some places count the whole conversation in full at every step. `Line` notices it after four long requests in a row without any reuse, and one that reuses something changes its mind. Until then
+`window/long_looks.rs` leaves only the beginning of long files, lists, searches and web pages that are more than six steps old, several at once and only when it is worth it. The model can look at them again. What a command
+printed, reports of agents and the files the agent changes in this conversation stay whole.
 
 `token_count.rs` guesses the tokens from the letters; digits and letters with accents count more. After each answer `Window::learn` compares the guess with
 what the provider counted and corrects the next ones. A picture costs what `Abilities::a_picture` says for that model, because providers differ a lot:
@@ -394,7 +415,7 @@ There is one `Login` for each address, shared by all sessions, and it renews a p
 A key that the user wrote always comes first: then none of this happens.
 
 Their tools are named `mcp__server__tool`. Descriptions can be long, so `Offer` measures them against `Budget::served_bytes`: when
-they fit, the model gets each tool; when they don't, it gets `find_mcp_tools` and `use_mcp_tool` instead, and looks for what it
+they fit, up to 16,000 bytes, the model gets each tool; when they don't, it gets `find_mcp_tools` and `use_mcp_tool` instead, and looks for what it
 needs. What a server says about its own tools is a hint: `only_reads` lets a tool into plan mode, but never skips a question.
 
 **Rules.** `Rules::find` takes the first of `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`, adds `CLAUDE.local.md` and

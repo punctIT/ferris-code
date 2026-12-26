@@ -7,7 +7,7 @@ pub mod shared;
 pub mod side_panels;
 pub mod workspaces;
 
-use common::Choice;
+use common::{Choice, Release};
 
 use crate::state::store::Store;
 use crate::state::{Action, UiState};
@@ -22,6 +22,11 @@ pub struct ViewContext<'a> {
 impl ViewContext<'_> {
     pub fn choice(&self) -> Choice {
         self.state.choice(self.store)
+    }
+
+    pub fn unseen_release(&self) -> Option<&Release> {
+        let newer = self.store.releases.newer.as_ref();
+        newer.filter(|release| release.version != self.state.prefs.seen_release)
     }
 
     pub fn act(&mut self, action: Action) {

@@ -13,11 +13,13 @@ use tokio::time::sleep;
 
 use crate::machine::commands_at_once;
 pub use process::running_command::{Reach, Running};
-pub(crate) use process::shell::quietly;
+pub(crate) use process::shell::{in_folder, quietly};
 pub use process::system::set_apart;
 pub(crate) use process::system::{Family, about_shell};
 pub use project_lock::is_possible as lock_is_possible;
-pub(crate) use project_lock::{SIGNS as LOCK_SIGNS, is_ready as lock_is_ready};
+pub(crate) use project_lock::{
+    LIMITS as LOCK_LIMITS, SIGNS as LOCK_SIGNS, WAY_OUT, is_ready as lock_is_ready,
+};
 
 const MOST_AT_ONCE: usize = 8;
 const MOST_FINISHED: usize = 12;

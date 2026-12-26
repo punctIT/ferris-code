@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use common::{
     Activity, AllowedModels, Choice, CommandLock, DesignInfo, FileView, GitState, McpServer,
-    ModelInfo, NoFile, Prompts, ProviderInfo, ProviderKind, ProviderUsage, SearchInfo, SessionId,
-    SessionKind, SessionSummary, WorkspaceInfo,
+    ModelInfo, NoFile, Prompts, ProviderInfo, ProviderKind, ProviderUsage, ReleaseInfo, SearchInfo,
+    SessionId, SessionKind, SessionSummary, WorkspaceInfo,
 };
 
 pub use news::Applied;
@@ -52,6 +52,7 @@ pub struct Store {
     pub search: Option<SearchInfo>,
     pub lock: Option<CommandLock>,
     pub agent_models: AllowedModels,
+    pub releases: ReleaseInfo,
     pub usage: Option<Vec<ProviderUsage>>,
     pub open: Option<OpenSession>,
     pub agent: Option<OpenSession>,

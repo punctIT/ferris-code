@@ -53,9 +53,11 @@ it stands for.
 **Add a settings page.** Add it to `SettingsPage` in `state/settings/mod.rs`, write
 a file in the folder of `views/settings/` where it belongs, with a `show` function, and connect it in `views/settings/mod.rs`.
 
-**Add or change a colour.** Edit the table in `ui/theme/palette.rs`: each row has a name, the dark value
-and the light value. Views read it with `color::<name>()`, which also follows the fade between themes.
-The beach has its own table at the top of `beach.wgsl`.
+**Add or change a colour.** Its values are in `assets/themes/ferris/theme.toml`, one for the dark side and one for the light. A new one also needs its name in `ui/theme/colors/palette.rs`, and in
+`themes/format/colors.rs` the way it follows from the main three. Views read it with `color::<name>()`, which also follows the fade between themes.
+The beach has its own table at the top of `views/home/backdrop/shaders/beach.wgsl`.
+
+**Add a theme.** Make its folder in `assets/themes/`, as [the guide](../../assets/themes/guide.md) says, and name it in `themes/library/built_in.rs`.
 
 **Add a menu.** Draw a button, pass its `Response` to `widgets::dropdown`, and fill it with
 `widgets::MenuRow`s.

@@ -1,4 +1,5 @@
 pub mod design;
+mod hearing;
 mod markup;
 pub mod stage;
 mod style;
@@ -7,9 +8,7 @@ use common::DesignInfo;
 
 use crate::platform::web::Trouble;
 use crate::state::side_panels::studio::design::Design;
-use crate::state::side_panels::studio::stage::{
-    At, Heard, Order, Said, Screen, Spot, Told, Tool, Zoom,
-};
+use crate::state::side_panels::studio::stage::{At, Colors, Habits, Order, Spot, Told, Tool};
 
 struct Page {
     path: String,
@@ -40,20 +39,29 @@ impl Page {
 }
 
 #[derive(Default)]
+struct Known {
+    colors: bool,
+    habits: bool,
+    pages: bool,
+    tool: bool,
+    focus: bool,
+    trial: bool,
+}
+
+#[derive(Default)]
 pub struct Board {
     pub trouble: Option<Trouble>,
-    pub zoom: Option<f32>,
+    pub question: Option<String>,
+    habits: Habits,
     pages: Vec<Page>,
     is_read: bool,
+    colors: Colors,
     tool: Tool,
     focus: Option<String>,
     wanted: Option<String>,
     steps: Vec<Told>,
     moves: Vec<(String, At)>,
-    pages_told: bool,
-    tool_told: bool,
-    focus_told: bool,
-    is_tried: bool,
+    known: Known,
 }
 
 impl Board {
@@ -68,7 +76,7 @@ impl Board {
         }
         before.retain(|page| page.is_a_guest);
         self.pages.append(&mut before);
-        self.pages_told = false;
+        self.known.pages = false;
         self.settle();
     }
 
@@ -76,7 +84,7 @@ impl Board {
         let has = |path: &String| self.pages.iter().any(|page| page.path == *path);
         if self.focus.as_ref().is_some_and(|path| !has(path)) {
             self.focus = None;
-            self.focus_told = false;
+            self.known.focus = false;
         }
         if let Some(wanted) = self.wanted.take_if(|path| has(path)) {
             self.focus_on(Some(wanted));
@@ -90,12 +98,12 @@ impl Board {
     }
 
     pub fn add_guest(&mut self, path: &str) {
-        if !self.pages.iter().any(|page| page.path == path) {
+        if !self.has(path) {
             self.pages.push(Page {
                 is_a_guest: true,
                 ..Page::new(path)
             });
-            self.pages_told = false;
+            self.known.pages = false;
         }
     }
 
@@ -112,20 +120,19 @@ impl Board {
         self.is_read && self.pages.is_empty()
     }
 
-    pub fn tool(&self) -> Tool {
-        self.tool
-    }
-
     pub fn focused(&self) -> Option<(&str, &Design)> {
         let focus = self.focus.as_ref()?;
         let page = self.pages.iter().find(|page| page.path == *focus)?;
         Some((&page.path, &page.design))
     }
 
-    pub fn focused_mut(&mut self) -> Option<(&str, &mut Design)> {
-        let focus = self.focus.as_ref()?;
-        let page = self.pages.iter_mut().find(|page| page.path == *focus)?;
-        Some((&page.path, &mut page.design))
+    fn page(&mut self, path: Option<&String>) -> Option<&mut Page> {
+        self.pages.iter_mut().find(|page| Some(&page.path) == path)
+    }
+
+    fn focused_mut(&mut self) -> Option<&mut Design> {
+        let focus = self.focus.clone();
+        self.page(focus.as_ref()).map(|page| &mut page.design)
     }
 
     pub fn designs(&mut self) -> impl Iterator<Item = (&str, &mut Design)> {
@@ -140,7 +147,7 @@ impl Board {
             };
             let is_new = page.design.follow(version, text);
             if is_new && self.focus.as_ref() == Some(&page.path) {
-                self.is_tried = false;
+                self.known.trial = false;
             }
         }
     }
@@ -153,6 +160,20 @@ impl Board {
         std::mem::take(&mut self.moves)
     }
 
+    pub fn wear(&mut self, colors: Colors) {
+        if self.colors != colors {
+            self.colors = colors;
+            self.known.colors = false;
+        }
+    }
+
+    pub fn arrange(&mut self, habits: Habits) {
+        if self.habits != habits {
+            self.habits = habits;
+            self.known.habits = false;
+        }
+    }
+
     fn step(&mut self, order: Order) {
         self.steps.push(Told {
             page: self.focus.clone(),
@@ -160,35 +181,24 @@ impl Board {
         });
     }
 
-    pub fn zoom(&mut self, zoom: Zoom) {
-        self.step(Order::Zoom(zoom));
-    }
-
-    pub fn hold(&mut self, tool: Tool) {
+    fn hold(&mut self, tool: Tool) {
         self.let_go();
         if tool == Tool::Try && self.focus.is_none() {
             self.focus_on(self.pages.first().map(|page| page.path.clone()));
         }
         self.tool = tool;
-        self.tool_told = false;
-        self.is_tried = false;
+        self.known.tool = false;
+        self.known.trial = false;
         if tool == Tool::Try {
             self.step(Order::GoTo);
         }
     }
 
-    pub fn fit(&mut self, screen: Screen) {
-        if let Some((_, design)) = self.focused_mut() {
-            design.fit(screen);
+    pub fn take_back(&mut self, now: f64, back: bool) {
+        if let Some(design) = self.focused_mut() {
+            design.step(now, back);
         }
-        self.step(Order::GoTo);
-    }
-
-    pub fn undo(&mut self, now: f64) {
-        if let Some((_, design)) = self.focused_mut() {
-            design.undo(now);
-        }
-        self.is_tried = false;
+        self.known.trial = false;
     }
 
     fn let_go(&mut self) {
@@ -197,64 +207,17 @@ impl Board {
         }
     }
 
-    fn focus_on(&mut self, path: Option<String>) {
+    fn attend(&mut self, path: Option<String>) {
         if self.focus != path {
             self.let_go();
             self.focus = path;
-            self.is_tried = false;
-        }
-        self.focus_told = false;
-    }
-
-    fn begin_again(&mut self) {
-        for page in &mut self.pages {
-            page.design.unshown();
-        }
-        self.steps.clear();
-        self.pages_told = false;
-        self.tool_told = false;
-        self.focus_told = false;
-        self.is_tried = false;
-        if self.focus.is_some() {
-            self.step(Order::GoTo);
+            self.known.trial = false;
         }
     }
 
-    pub fn hear(&mut self, heard: Heard) {
-        let Heard { page, said } = heard;
-        match said {
-            Said::Ready => self.begin_again(),
-            Said::Zoomed(zoom) => self.zoom = Some(zoom),
-            Said::Focused => self.focus_on(page),
-            Said::Left => self.let_go(),
-            Said::Escaped => {}
-            Said::Stopped => self.hold(Tool::Look),
-            Said::Moved(at) => {
-                let known = self.pages.iter_mut();
-                let mut known = known.filter(|known| Some(&known.path) == page.as_ref());
-                if let Some(page) = known.next() {
-                    page.place = Some(at);
-                    if !page.is_a_guest {
-                        self.moves.push((page.path.clone(), at));
-                    }
-                }
-            }
-            Said::Went(name) => {
-                let mut known = self.pages.iter();
-                let to = known.find(|page| page.file_name().eq_ignore_ascii_case(&name));
-                if let Some(path) = to.map(|page| page.path.clone()) {
-                    self.focus_on(Some(path));
-                    self.step(Order::GoTo);
-                }
-            }
-            Said::Picked(look) => {
-                self.focus_on(page);
-                self.let_go();
-                if let Some((_, design)) = self.focused_mut() {
-                    design.picked(look);
-                }
-            }
-        }
+    fn focus_on(&mut self, path: Option<String>) {
+        self.attend(path);
+        self.known.focus = false;
     }
 
     pub fn orders(&mut self) -> Vec<Told> {
@@ -265,7 +228,13 @@ impl Board {
                 order,
             });
         };
-        if !std::mem::replace(&mut self.pages_told, true) {
+        if !std::mem::replace(&mut self.known.colors, true) {
+            tell(None, Order::Colors(self.colors.clone()));
+        }
+        if !std::mem::replace(&mut self.known.habits, true) {
+            tell(None, Order::Arrange(self.habits));
+        }
+        if !std::mem::replace(&mut self.known.pages, true) {
             let spots = self.pages.iter().map(|page| Spot {
                 page: page.path.clone(),
                 name: page.name().to_owned(),
@@ -273,24 +242,24 @@ impl Board {
             });
             tell(None, Order::Pages(spots.collect()));
         }
-        if !std::mem::replace(&mut self.tool_told, true) {
+        if !std::mem::replace(&mut self.known.tool, true) {
             tell(None, Order::Hold(self.tool));
         }
         for page in &mut self.pages {
-            for order in page.design.orders() {
+            if let Some(order) = page.design.show() {
                 tell(Some(&page.path), order);
             }
         }
-        if !std::mem::replace(&mut self.focus_told, true) {
+        if !std::mem::replace(&mut self.known.focus, true) {
             tell(self.focus.as_deref(), Order::Focus);
         }
         if self.tool == Tool::Try
-            && !self.is_tried
+            && !self.known.trial
             && let Some((path, design)) = self.focused()
             && design.is_known()
         {
             tell(Some(path), Order::Try(design.in_use()));
-            self.is_tried = true;
+            self.known.trial = true;
         }
         told.append(&mut self.steps);
         told

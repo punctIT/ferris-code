@@ -6,6 +6,10 @@ use std::time::Duration;
 use tokio::sync::{Mutex as Queue, OwnedMutexGuard};
 use tokio::time::{Instant, sleep};
 
+use crate::provider::Usage;
+
+const ENOUGH_TO_TELL: usize = 4;
+
 type Known = HashMap<(String, String), Arc<Line>>;
 
 #[derive(Debug, Clone, Default)]
@@ -16,6 +20,7 @@ pub struct Line {
     until: Mutex<Option<Instant>>,
     queue: Arc<Queue<()>>,
     waiting: AtomicUsize,
+    not_reused: AtomicUsize,
 }
 
 pub struct Turn {
@@ -47,6 +52,18 @@ impl Line {
     fn left(&self) -> Option<Duration> {
         let until = *self.until();
         until.map(|until| until.saturating_duration_since(Instant::now()))
+    }
+
+    pub fn learn(&self, usage: Usage) {
+        if usage.reused > 0 {
+            self.not_reused.store(0, Ordering::Relaxed);
+        } else if usage.is_worth_reusing() {
+            self.not_reused.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    pub fn reuses_nothing(&self) -> bool {
+        self.not_reused.load(Ordering::Relaxed) >= ENOUGH_TO_TELL
     }
 
     pub fn hold(&self, wait: Duration) {
@@ -92,6 +109,26 @@ mod tests {
     use super::*;
 
     const SHORT: Duration = Duration::from_millis(20);
+
+    #[test]
+    fn it_tells_who_never_reuses_anything() {
+        let line = Line::default();
+        let used = |sent, reused| Usage {
+            sent,
+            reused,
+            answered: 1,
+        };
+        for _ in 0..9 {
+            line.learn(used(300, 0));
+        }
+        assert!(!line.reuses_nothing());
+        for _ in 0..ENOUGH_TO_TELL {
+            line.learn(used(9000, 0));
+        }
+        assert!(line.reuses_nothing());
+        line.learn(used(9000, 4000));
+        assert!(!line.reuses_nothing());
+    }
 
     #[test]
     fn after_a_limit_they_go_one_by_one() {

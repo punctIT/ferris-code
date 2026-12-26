@@ -183,6 +183,10 @@ fn nav(ui: &mut Ui, cx: &mut ViewContext<'_>) {
             theme::sans(14.0),
             if on { color::text() } else { color::text_row() },
         );
+        if page == SettingsPage::About && cx.store.releases.newer.is_some() {
+            let dot = pos2(rect.right() - 16.0, rect.center().y);
+            p.circle_filled(dot, 3.5, color::accent());
+        }
         if resp.on_hover_cursor(CursorIcon::PointingHand).clicked()
             && (!on || cx.state.settings.is_inside())
         {

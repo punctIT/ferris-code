@@ -102,6 +102,30 @@ thread, so the window never waits for them, and a minute after the last new code
 The last row is about the graphics card: the app asks it for as much as it uses, not for the most it could. Measured on 24 December 2026 in a test build, on the same computer,
 once for each version.
 
+## What is sent to the model
+
+No model is asked anything before you write, and none is asked for a title. Each step of the agent is one request. One more is made only for a summary, when a conversation gets too long, and for a last look, when something was left undone. This is what is in a request, in tokens:
+
+| Part                                                              | In a project | In plan mode | In a chat without a folder |
+| ----------------------------------------------------------------- | -----------: | -----------: | -------------------------: |
+| How to work                                                       |          910 |          910 |                        260 |
+| The tools, 18 or 13 of them                                       |        2,140 |        1,300 |                          0 |
+| The date and what is in the project folder, in the first message  |   20 to 150  |   20 to 150  |                          0 |
+
+After that come your own rules, such as `AGENTS.md`, if there are any, and the conversation: what you wrote, what the model answered, what it read. The first two rows are the same each time, so the
+provider remembers them, together with the conversation so far.
+
+Some things can be long, so they have a limit:
+
+| Part                                              | Most, in tokens |
+| ------------------------------------------------- | --------------: |
+| What a command printed                            |           7,500 |
+| A piece of a file, or of a web page               |          12,000 |
+| Tools of [MCP servers](extending/mcp-servers.md)  |           4,000 |
+| Your rules                                        |           6,000 |
+
+A model with a small window gets less of each. Counted on 26 December 2026, with four letters for a token; each provider counts a little differently.
+
 ## Sites in the panel
 
 A [site in the panel](panel/web-pages.md) needs a browser engine, which is not part of the numbers above. Without a site there is none.

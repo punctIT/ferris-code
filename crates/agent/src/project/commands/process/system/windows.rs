@@ -6,12 +6,15 @@ use std::{env, io};
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
+const QUOTES: [char; 5] = ['\'', '‘', '’', '‚', '‛'];
+const PATTERNS: [char; 2] = ['[', ']'];
+
 const BEFORE: &str = "\
 $ProgressPreference = 'SilentlyContinue'
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 ";
 const AFTER: &str = "
-if ($?) { exit 0 } elseif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }";
+$Host.SetShouldExit($(if ($?) { 0 } elseif ($null -ne $LASTEXITCODE) { $LASTEXITCODE } else { 1 }))";
 
 pub struct Family {
     _job: win32job::Job,
@@ -42,8 +45,21 @@ pub fn shell(text: &str) -> Command {
     shell
 }
 
+pub fn in_folder(folder: &str, text: &str) -> String {
+    let mut place = String::with_capacity(folder.len());
+    for c in folder.chars() {
+        if QUOTES.contains(&c) {
+            place.push(c);
+        } else if PATTERNS.contains(&c) {
+            place.push('`');
+        }
+        place.push(c);
+    }
+    format!("cd '{place}'; {text}")
+}
+
 pub fn about_shell() -> &'static str {
-    "with Windows PowerShell 5.1; separate commands with ; because && doesn't exist there"
+    "with Windows PowerShell 5.1, where ; separates commands and && doesn't exist"
 }
 
 pub fn code(status: ExitStatus) -> i32 {

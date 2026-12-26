@@ -12,7 +12,8 @@ use agent::provider::{Failure, Provider, RemoteModel};
 use agent::subagent::Errand;
 use agent::turn::{Pace, Progress, Words};
 use common::{
-    Activity, AskAbout, HowToAnswer, PageWish, Process, ProviderKind, ServerEvent, SessionId,
+    Activity, AskAbout, HowToAnswer, PageWish, Process, ProviderKind, Release, ServerEvent,
+    SessionId,
 };
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::oneshot;
@@ -20,6 +21,7 @@ use tokio::sync::oneshot;
 use crate::consent::{LockChoice, ModelsForAgents, PerFolder, Trust};
 use crate::mcp::McpServers;
 use crate::providers::{Check, Providers, Usage};
+use crate::releases::Releases;
 use crate::search::Search;
 use crate::server::{ClientId, Input};
 use crate::sessions::Setup;
@@ -54,6 +56,7 @@ pub enum News {
     SignInPage(ClientId, String),
     SignedIn(ProviderKind, Result<(), String>),
     GitWorked(String),
+    ReleasesLooked(Result<Option<Release>, String>),
 }
 
 pub struct Hub {
@@ -71,6 +74,7 @@ pub struct Hub {
     mcp: McpServers,
     search: Search,
     usage: Usage,
+    releases: Releases,
     home: Option<PathBuf>,
     sessions: Vec<Session>,
     windows: Vec<Window>,
@@ -118,6 +122,7 @@ impl Hub {
             search: Search::load(folder, setup.keys.clone()),
             mcp: McpServers::load(folder, setup.keys),
             usage: Usage::load(folder),
+            releases: Releases::load(folder, setup.releases_at),
             home: setup.home,
             sessions,
             windows: Vec::new(),
@@ -163,6 +168,7 @@ impl Hub {
             .filter_map(|s| s.rest_at)
             .chain(self.providers.next_check())
             .chain(self.mcp.next_rest())
+            .chain(self.releases.next_look())
             .min()
             .map_or(LONG_TIME, |at| at.saturating_duration_since(Instant::now()))
     }
@@ -185,6 +191,9 @@ impl Hub {
         }
         if self.mcp.next_rest().is_some_and(|at| at <= now) {
             self.rest_servers(now);
+        }
+        if self.releases.next_look().is_some_and(|at| at <= now) {
+            self.look_for_release();
         }
         self.let_go_of_the_unused();
     }
@@ -262,6 +271,10 @@ impl Hub {
                 self.publish_providers();
             }
             News::GitWorked(folder) => self.learn_branches(&folder),
+            News::ReleasesLooked(found) => {
+                self.releases.looked(found);
+                self.publish_releases();
+            }
             News::WindowSeen(id, number, tokens) => {
                 if self.is_current(id, number) {
                     self.window_seen(id, tokens);

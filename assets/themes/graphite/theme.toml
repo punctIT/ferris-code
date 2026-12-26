@@ -1,0 +1,15 @@
+name = "Graphite"
+author = "punctIT"
+
+[background]
+scene = "none"
+
+[dark]
+bg = "#17181A"
+text = "#E6E7EA"
+accent = "#C9CCD3"
+
+[light]
+bg = "#F7F8F9"
+text = "#1D1F23"
+accent = "#3C4048"

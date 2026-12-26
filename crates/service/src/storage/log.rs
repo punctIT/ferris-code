@@ -97,6 +97,8 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::ForgetSearchKey(engine) => format!("remove the key of {engine:?}"),
         ClientRequest::LockCommands(on) => format!("lock commands: {on}"),
         ClientRequest::AllowAgentModels(allowed) => format!("models for agents: {allowed:?}"),
+        ClientRequest::WatchReleases(on) => format!("watch for new versions: {on}"),
+        ClientRequest::LookForRelease => "look for a new version".into(),
         ClientRequest::ReadUsage => "read usage".into(),
         ClientRequest::ReadMcpServers(_) => "read MCP servers".into(),
         ClientRequest::SaveMcpServer { .. } => "save an MCP server".into(),

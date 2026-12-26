@@ -3,17 +3,21 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::project::commands::about_shell;
+use crate::project::commands::{WAY_OUT, about_shell};
 use crate::provider::ToolSpec;
 
 pub const NAME: &str = "run_command";
 
 const USUAL_SECONDS: u64 = 120;
+const USUAL_FIRST_LOOK: u64 = 8;
+const LONGEST_FIRST_LOOK: u64 = 60;
 const MOST_SECONDS: u64 = 1200;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct RunCommand {
     pub command: String,
+    #[serde(alias = "path", alias = "cwd", alias = "directory", alias = "workdir")]
+    pub folder: Option<String>,
     #[serde(default)]
     pub background: bool,
     pub seconds: Option<u64>,
@@ -24,22 +28,19 @@ pub struct RunCommand {
 pub fn spec(locked: bool) -> ToolSpec {
     let mut properties = json!({
         "command": { "type": "string" },
-        "background": { "type": "boolean", "description": "Leave it running and go on" },
-        "seconds": { "type": "integer", "minimum": 1, "description": "Stop it after this long; 120 if missing" },
+        "folder": { "type": "string", "description": "If not the project folder" },
+        "background": { "type": "boolean", "description": "For what doesn't end by itself, like a server" },
+        "seconds": { "type": "integer", "minimum": 1, "description": "Stop it after this long; 120 if missing. In the background only watch its start" },
     });
     if locked {
         properties["outside"] = json!({
             "type": "boolean",
-            "description": "Needed to change files outside the project or in .git, like installing or git commit",
+            "description": WAY_OUT,
         });
     }
     ToolSpec {
         name: NAME.into(),
-        description: format!(
-            "Run a command in the project folder {}. Nobody can type into it. Use background for what doesn't end by itself, like a server.",
-            about_shell()
-        )
-        .into(),
+        description: format!("Run a command {}. Nobody can type into it.", about_shell()).into(),
         parameters: json!({
             "type": "object",
             "properties": properties,
@@ -62,8 +63,9 @@ impl RunCommand {
         Duration::from_secs(seconds.clamp(1, MOST_SECONDS))
     }
 
-    pub fn in_one_line(&self) -> String {
-        in_one_line(&self.command)
+    pub fn first_look(&self) -> Duration {
+        let seconds = self.seconds.unwrap_or(USUAL_FIRST_LOOK);
+        Duration::from_secs(seconds.clamp(1, LONGEST_FIRST_LOOK))
     }
 }
 

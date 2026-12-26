@@ -27,6 +27,9 @@ just look are there. Servers start with your first message and stop with the app
 on the right shows how each one is doing: connected, starting, waiting for your yes or for you to sign in, or failed, and then
 why. Click one to see its tools, to try again or to turn it off.
 
+What a tool does and what it needs has to be told to the model with every request. A few tools are told as they are. When a server brings many, the model only hears which servers there are and looks for the
+tool it needs, so a large server doesn't make everything you ask more expensive.
+
 ## Servers you sign in to
 
 Some servers want to know who you are, for example those of a service where you have an account. Then *sign in* shows up next to the
@@ -48,4 +51,4 @@ folder.
 
 ---
 
-[All pages](../../README.md) · Next: [Your data](../your-data.md)
+[All pages](../../README.md) · Next: [Themes](../themes.md)

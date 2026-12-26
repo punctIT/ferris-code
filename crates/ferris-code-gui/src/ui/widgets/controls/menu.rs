@@ -11,6 +11,7 @@ use crate::ui::widgets::truncated;
 const PAD: f32 = 10.0;
 const ICON: f32 = 16.0;
 const LIST_HEIGHT: f32 = 320.0;
+const ROW: f32 = 36.0;
 
 pub fn dropdown(
     button: &Response,
@@ -38,6 +39,14 @@ pub fn menu_list(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
         .min_scrolled_height(LIST_HEIGHT)
         .auto_shrink([false, true])
         .show(ui, add);
+}
+
+pub fn menu_rows(ui: &mut Ui, count: usize, mut add: impl FnMut(&mut Ui, usize)) {
+    ScrollArea::vertical()
+        .max_height(LIST_HEIGHT)
+        .min_scrolled_height(LIST_HEIGHT)
+        .auto_shrink([false, true])
+        .show_rows(ui, ROW, count, |ui, rows| rows.for_each(|i| add(ui, i)));
 }
 
 pub fn menu_label(ui: &mut Ui, text: &str) {
@@ -117,7 +126,7 @@ impl<'a> MenuRow<'a> {
     }
 
     pub fn show(self, ui: &mut Ui) -> Response {
-        let height = if self.detail.is_some() { 50.0 } else { 36.0 };
+        let height = if self.detail.is_some() { 50.0 } else { ROW };
         let sense = if self.enabled {
             Sense::click()
         } else {

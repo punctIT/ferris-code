@@ -1,0 +1,15 @@
+name = "Deep sea"
+author = "punctIT"
+
+[background]
+scene = "lights"
+
+[dark]
+bg = "#0C1720"
+text = "#DCE8EE"
+accent = "#35B3C8"
+
+[light]
+bg = "#F3F9FB"
+text = "#13262F"
+accent = "#0E7C91"

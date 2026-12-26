@@ -7,6 +7,7 @@ crates/service/src/
 ├── sessions/       the sessions, explained below
 ├── providers/      which providers there are, how they are and what they used
 ├── search/         which search engine the agent uses
+├── releases/       whether there is a new version of the app
 ├── mcp/            the MCP servers of the user and of the projects
 ├── consent/        what the user agreed to
 ├── project/        what can be read from the user's folder, and its git
@@ -29,6 +30,7 @@ crates/service/src/
 | `mcp/choices.rs`         | Which servers are on, and which of a project may start                       |
 | `mcp/shown_servers.rs`   | What the apps see of a server                                                |
 | `search/mod.rs`          | The search engine, in `search.toml`, and its key                             |
+| `releases/mod.rs`        | Asks once a day, and when the user wants, and keeps the answer in `releases.toml` |
 | `project/files/`         | Reads a file for the preview, outside the folder of the session only when the user said so; saves a page changed by hand. `designs.rs` lists the pages in `designs/`, and keeps where they lie on the board in `designs/board.json` |
 | `project/workspaces.rs`  | Puts the folders of the sessions and those the user trusts in one list, each folder once |
 | `project/git/`           | Runs git: `status.rs` for what changed, `changing.rs` for commits, branches and pushes, `remote.rs` for the page of a new pull request. `branches.rs` reads the branches of a folder from its `.git` files, without running git |

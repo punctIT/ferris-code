@@ -7,9 +7,9 @@ use common::{ClientRequest, FileContent, SessionId, data};
 use crate::app::FerrisCodeApp;
 use crate::app::browsing::{LISTEN_AGAIN, Page, Rest};
 use crate::platform::web::{Browser, Content, HOST, News, Place, Start, Trouble};
-use crate::state::side_panels::studio::stage::{Heard, Said};
+use crate::state::side_panels::studio::stage::{Colors, Heard, Said};
 use crate::state::{PreviewKind, PreviewTab};
-use crate::ui::theme;
+use crate::ui::theme::{self, color};
 use crate::views::side_panels::preview::{SITE_ROUNDING, design_view};
 
 const STUDIO: &str = "studio";
@@ -17,6 +17,23 @@ const STUDIO: &str = "studio";
 pub(super) struct Stage {
     pub(super) page: Page,
     is_ready: bool,
+}
+
+fn colors() -> Colors {
+    let shown = [
+        ("accent", color::accent()),
+        ("paper", color::bg()),
+        ("dots", color::disabled()),
+        ("text", color::text()),
+        ("muted", color::muted()),
+        ("surface", color::surface()),
+        ("border", color::border()),
+    ];
+    let written = shown.map(|(name, c)| {
+        let [red, green, blue, _] = c.to_array();
+        (name, format!("#{red:02x}{green:02x}{blue:02x}"))
+    });
+    written.into()
 }
 
 impl FerrisCodeApp {
@@ -30,13 +47,17 @@ impl FerrisCodeApp {
             self.browsing.stage = None;
             return;
         };
+        let now = ctx.input(|input| input.time);
         for news in stage.page.browser.news() {
             match news {
                 News::Said(said) => {
                     if let Ok(heard) = serde_json::from_str::<Heard>(&said) {
                         stage.is_ready = true;
                         preview.whole_window &= heard.said != Said::Escaped;
-                        board.hear(heard);
+                        if let Said::Arranged(habits) = heard.said {
+                            self.state.prefs.studio = habits;
+                        }
+                        board.hear(now, heard);
                     }
                 }
                 News::Broken(trouble) => {
@@ -47,7 +68,13 @@ impl FerrisCodeApp {
                 _ => {}
             }
         }
+        if board.question.is_some() {
+            stage.page.browser.give_focus_back();
+            ctx.request_repaint();
+        }
         if stage.is_ready {
+            board.wear(colors());
+            board.arrange(self.state.prefs.studio);
             for order in board.orders() {
                 if let Ok(order) = serde_json::to_string(&order) {
                     stage.page.browser.tell(&order);

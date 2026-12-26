@@ -1,5 +1,6 @@
 mod information;
 mod permission;
+mod remove_theme;
 mod session;
 
 use eframe::egui::{
@@ -87,6 +88,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
                     at_work,
                     ..
                 } => remove_workspace::ask(ui, name, sessions.len(), *at_work),
+                Dialog::RemoveTheme { name, .. } => remove_theme::ask(ui, name),
                 Dialog::Undo {
                     files, more_after, ..
                 } => undo::ask(ui, *files, *more_after),
@@ -113,6 +115,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewContext<'_>) {
             Dialog::RemoveWorkspace {
                 folder, sessions, ..
             } => Action::RemoveWorkspace { folder, sessions },
+            Dialog::RemoveTheme { id, .. } => Action::RemoveTheme(id),
             Dialog::Undo {
                 session, message, ..
             } => Action::Undo { session, message },

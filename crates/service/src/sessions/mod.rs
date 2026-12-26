@@ -10,6 +10,7 @@ use std::thread;
 
 use agent::provider::PlanSite;
 use agent::turn::Pace;
+use agent::web::ReleaseSite;
 
 use crate::server::Input;
 use crate::sessions::hub::{Hub, News};
@@ -21,6 +22,7 @@ pub struct Setup {
     pub keys: Arc<dyn Keys>,
     pub pace: Pace,
     pub plans_at: PlanSite,
+    pub releases_at: Option<ReleaseSite>,
 }
 
 pub fn run(queue: Receiver<Input>, setup: Setup) -> Result<(), String> {

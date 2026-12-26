@@ -1,9 +1,11 @@
 mod actions;
+mod appearance;
 mod browsing;
 mod service;
 pub mod startup;
 mod window;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -13,6 +15,7 @@ use common::connection::pipe;
 use common::{Picture, SessionId, SessionKind, Workspace, data};
 
 use crate::app::actions::folders::file_picker::{Answer, FilePicker};
+use crate::app::appearance::Wardrobe;
 use crate::app::browsing::Browsing;
 use crate::app::service::connection::Connection;
 use crate::app::startup::settings_file::SettingsFile;
@@ -23,9 +26,9 @@ use crate::platform::desktop::tray::Tray;
 use crate::platform::process::service_process::ServiceProcess;
 use crate::platform::process::single_instance;
 use crate::state::store::Store;
-use crate::state::{Pick, Saved, ThemeChoice, UiState, View, Written};
-use crate::ui::images::{pdf, pictures};
-use crate::ui::theme;
+use crate::state::{Pick, Saved, UiState, View, Written};
+use crate::themes::Library;
+use crate::ui::images::{film, pdf, pictures};
 use crate::views::home;
 use crate::views::popups::notices::NoticeWindow;
 
@@ -43,6 +46,7 @@ pub struct FerrisCodeApp {
     asked: Option<Pick>,
     saving: Option<Picture>,
     settings: SettingsFile,
+    wardrobe: Wardrobe,
     tray: Option<Tray>,
     desktop: DesktopFerris,
     notice_window: NoticeWindow,
@@ -58,7 +62,6 @@ impl FerrisCodeApp {
         cc: &eframe::CreationContext<'_>,
         listener: Option<single_instance::Listener>,
     ) -> Self {
-        theme::install(&cc.egui_ctx);
         pictures::install(&cc.egui_ctx, data::folder());
         crate::ui::text::syntax::install(&cc.egui_ctx);
         if !mascot::install(cc) {
@@ -84,6 +87,9 @@ impl FerrisCodeApp {
         let mut state = UiState::default();
         let settings = SettingsFile::open(data::folder().map(|dir| dir.join("settings.toml")));
         settings.saved().restore(&mut state);
+        state.appearance.library = Library::open(data::folder().as_deref());
+        let mut wardrobe = Wardrobe::default();
+        let _ = wardrobe.follow(&cc.egui_ctx, &mut state);
         cc.egui_ctx.set_zoom_factor(settings.saved().zoom());
         let tray = Tray::new(&cc.egui_ctx, state.prefs.desktop_ferris)
             .inspect_err(|err| eprintln!("ferris-code: no tray icon: {err}"))
@@ -106,6 +112,7 @@ impl FerrisCodeApp {
             asked: None,
             saving: None,
             settings,
+            wardrobe,
             tray,
             desktop,
             notice_window,
@@ -115,15 +122,6 @@ impl FerrisCodeApp {
             quitting: false,
             woken,
         }
-    }
-
-    fn follow_theme(&self, ctx: &egui::Context) {
-        let light = match self.state.prefs.theme {
-            ThemeChoice::Dark => false,
-            ThemeChoice::Light => true,
-            ThemeChoice::System => ctx.system_theme() == Some(egui::Theme::Light),
-        };
-        theme::follow(ctx, light, self.state.reduce_motion);
     }
 
     fn keep_settings(&mut self, ctx: &egui::Context) {
@@ -154,27 +152,32 @@ impl FerrisCodeApp {
                 Answer::Saved => continue,
             };
             for path in paths {
-                let path = path.to_string_lossy().into_owned();
-                match pick {
-                    Pick::Workspace => {
-                        if self.state.view == View::Workspaces {
-                            self.state.navigate(View::NewSession);
-                        }
-                        self.open_folder(Workspace {
-                            folder: path,
-                            branch: None,
-                        });
-                    }
-                    Pick::Preview => {
-                        if let Some(session) = self.code_session() {
-                            self.open_file(session, path);
-                        }
-                    }
-                    Pick::Files | Pick::Images | Pick::Folder => {
-                        self.state.composer.attach(path);
-                    }
+                self.use_picked(ctx, pick, path);
+            }
+        }
+    }
+
+    fn use_picked(&mut self, ctx: &Context, pick: Pick, path: PathBuf) {
+        let written = path.to_string_lossy().into_owned();
+        match pick {
+            Pick::Workspace => {
+                if self.state.view == View::Workspaces {
+                    self.state.navigate(View::NewSession);
+                }
+                self.open_folder(Workspace {
+                    folder: written,
+                    branch: None,
+                });
+            }
+            Pick::Preview => {
+                if let Some(session) = self.code_session() {
+                    self.open_file(session, written);
                 }
             }
+            Pick::Files | Pick::Images | Pick::Folder => self.state.composer.attach(written),
+            Pick::Theme => self.add_theme(ctx, path),
+            Pick::Background => self.use_background(path),
+            Pick::Mascot | Pick::MascotFolder => self.use_mascot(path),
         }
     }
 
@@ -215,8 +218,9 @@ impl eframe::App for FerrisCodeApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::ui::motion::frame_pacing::begin(ctx);
         self.pace(ctx);
-        self.follow_theme(ctx);
+        self.follow_look(ctx);
         pictures::tidy(ctx);
+        film::tidy(ctx);
         pdf::tidy(ctx);
         self.collect_answers(ctx);
         self.pump(ctx);

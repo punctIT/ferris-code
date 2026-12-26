@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use common::{PermissionMode, ProviderKind};
 
+use crate::state::side_panels::studio::stage::Habits;
+use crate::themes::LookChoice;
+
 pub use mcp::{McpForm, McpPage, McpRow};
 pub use own_provider::OwnForm;
 
@@ -159,7 +162,10 @@ pub struct Prefs {
     pub close_to_tray: bool,
     pub desktop_ferris: bool,
     pub announce_answers: bool,
+    pub seen_release: String,
     pub usage: UsageView,
+    pub look: LookChoice,
+    pub studio: Habits,
 }
 
 impl Default for Prefs {
@@ -175,7 +181,10 @@ impl Default for Prefs {
             close_to_tray: true,
             desktop_ferris: true,
             announce_answers: true,
+            seen_release: String::new(),
             usage: UsageView::default(),
+            look: LookChoice::default(),
+            studio: Habits::default(),
         }
     }
 }

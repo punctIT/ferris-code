@@ -15,18 +15,22 @@ pub struct CheckCommand {
     process: u64,
     wait: Option<u64>,
     #[serde(default)]
+    pub all: bool,
+    #[serde(default)]
     pub stop: bool,
 }
 
 pub fn spec() -> ToolSpec {
     ToolSpec {
         name: NAME.into(),
-        description: "See what a command left in the background has written, or stop it.".into(),
+        description: "See what a command in the background wrote since your last look, or stop it."
+            .into(),
         parameters: json!({
             "type": "object",
             "properties": {
                 "process": { "type": "integer" },
-                "wait": { "type": "integer", "description": "Seconds to wait for it to end first" },
+                "wait": { "type": "integer", "description": "Seconds to wait for its end" },
+                "all": { "type": "boolean" },
                 "stop": { "type": "boolean" },
             },
             "required": ["process"],

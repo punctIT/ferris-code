@@ -1,10 +1,17 @@
-const GAP = 80, ROW_GAP = 180, TALLEST = 8000;
-const screenOf = width => width < 600 ? 844 : width < 1000 ? 1100 : 800;
+const GAP = 80, ROW_GAP = 180, NEAR = 260, MOST_OF_THE_BOARD = 0.6;
 let pages = new Map(), focus = null, live = null;
 
 const isLive = page => live !== null && live.page === page;
+const isNear = page => page.frame !== null && page.wide * view.z >= NEAR;
+const isEntered = page => isNear(page) && (page === focus || page.wide * view.z >= MOST_OF_THE_BOARD * innerWidth);
 const tallOf = page => isLive(page) ? page.screen : page.tall;
 const boxOf = page => ({ left: page.x, top: page.y, wide: page.wide, tall: tallOf(page) });
+
+function isWhole(page) {
+  const { left, top, wide, tall } = boxOf(page), { x, y, z } = view;
+  const fits = (from, size, room) => from >= 0 && from + size <= room;
+  return fits(x + left * z, wide * z, innerWidth) && fits(y + top * z, tall * z, innerHeight);
+}
 
 function aroundAll() {
   if (!pages.size) return null;
@@ -16,13 +23,18 @@ function aroundAll() {
 }
 
 function create(path) {
-  const body = document.createElement('div'), name = document.createElement('div'), cover = document.createElement('div');
-  body.className = 'page';
-  name.className = 'name';
-  cover.className = 'cover';
+  const [body, name, words, cover] = ['page', 'name', 'words', 'cover'].map(kind => {
+    const box = document.createElement('div');
+    box.className = kind;
+    return box;
+  });
+  name.append(words);
   body.append(cover, name);
   board.append(body);
-  const page = { path, body, name, at: null, x: 0, y: 0, wide: 1280, tall: 800, screen: 800, frame: null, next: null, scroll: [0, 0] };
+  const page = {
+    path, body, name, words, cover, edition: 0, at: null, x: 0, y: 0, wide: 1280, tall: 800, screen: 800,
+    frame: null, next: null, scroll: [0, 0], isWanted: false,
+  };
   body.page = page;
   return page;
 }
@@ -31,7 +43,7 @@ function setPages(spots) {
   const now = new Map();
   for (const { page: path, name, at } of spots) {
     const page = pages.get(path) || create(path);
-    page.name.textContent = name;
+    page.words.textContent = name;
     if (!hand || hand.page !== page) page.at = at || page.at;
     now.set(path, page);
   }
@@ -42,8 +54,7 @@ function setPages(spots) {
 
 function drop(page) {
   if (isLive(page)) live = null;
-  if (chosen && chosen.page === page) take(null);
-  if (near && near.page === page) near = null;
+  forget(page);
   page.body.remove();
 }
 
@@ -81,108 +92,18 @@ function fixAll() {
   for (const page of pages.values()) {
     if (page.at) continue;
     page.at = [Math.round(page.x), Math.round(page.y)];
-    tell({ Moved: page.at }, page.path);
+    tell({ Moved: page.at }, page);
   }
 }
 
 function setFocus(page) {
   focus = page || null;
   for (const known of pages.values()) known.body.classList.toggle('focused', known === focus);
+  showScreens();
 }
 
-const inPixels = (css, screen) =>
-  css.replace(/(\d*\.?\d+)[sld]?vh\b/g, (_, share) => `${share * screen / 100}px`);
-
-const solid = (html, screen) => html.replace(
-  /<style\b[^]*?<\/style|\sstyle\s*=\s*(?:"[^"]*"|'[^']*')/gi,
-  css => inPixels(css, screen),
-);
-
-function calm(frame) {
-  for (const motion of frame.contentDocument.getAnimations()) {
-    try {
-      motion.finish();
-    } catch {
-      motion.pause();
-    }
-  }
-}
-
-function measure(page) {
-  const { frame } = page, { documentElement, body } = frame.contentDocument;
-  frame.style.height = `${page.screen}px`;
-  const tall = Math.max(page.screen, documentElement.scrollHeight, body ? body.scrollHeight : 0);
-  page.tall = Math.min(TALLEST, tall);
-  frame.style.height = `${page.tall}px`;
-}
-
-function newFrame(page, kind, rights, tall) {
-  const frame = document.createElement('iframe');
-  frame.className = kind;
-  frame.setAttribute('sandbox', rights);
-  frame.style.width = `${page.wide}px`;
-  frame.style.height = `${tall}px`;
-  frame.style.visibility = 'hidden';
-  return frame;
-}
-
-function show(page, { html, width, part }) {
-  page.wide = width;
-  page.screen = screenOf(width);
-  if (page.next) page.next.remove();
-  const frame = page.next = newFrame(page, 'still', 'allow-same-origin', page.screen);
-  frame.setAttribute('scrolling', 'no');
-  frame.tabIndex = -1;
-  if (chosen && chosen.page === page) take(null);
-  if (near && near.page === page) near = null;
-  frame.addEventListener('load', () => {
-    if (page.next !== frame) return;
-    if (page.frame) page.frame.remove();
-    [page.frame, page.next] = [frame, null];
-    calm(frame);
-    measure(page);
-    if (part !== null) take(page, find(page, part));
-    frame.style.visibility = '';
-    arrange();
-  });
-  frame.srcdoc = solid(html, page.screen);
-  page.body.prepend(frame);
-}
-
-function run(page, html) {
-  const old = isLive(page) ? live.frame : null;
-  if (!old) stop();
-  const frame = newFrame(page, 'used', 'allow-scripts allow-forms', page.screen);
-  live = { page, frame };
-  let since = 0, tries = 0, returning = false, isShown = false;
-  frame.addEventListener('load', () => {
-    if (!isLive(page) || live.frame !== frame) return;
-    const quick = performance.now() - since < 1500;
-    since = performance.now();
-    if (isShown && !returning) {
-      tries = quick ? tries + 1 : 1;
-      returning = tries < 4;
-      if (returning) frame.srcdoc = html;
-      return;
-    }
-    returning = false;
-    isShown = true;
-    if (old) old.remove();
-    frame.style.visibility = '';
-    page.body.classList.add('live');
-    frame.contentWindow.postMessage({ scroll: page.scroll }, '*');
-    frame.focus();
-  });
-  frame.srcdoc = html;
-  page.body.append(frame);
-  arrange();
-}
-
-function stop() {
-  if (!live) return;
-  const { page } = live;
-  live = null;
-  for (const frame of page.body.querySelectorAll('.used')) frame.remove();
-  page.body.classList.remove('live');
-  arrange();
+function lookAt(page) {
+  if (page === focus) return;
+  setFocus(page);
+  tell('Focused', page);
 }

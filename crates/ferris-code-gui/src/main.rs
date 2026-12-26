@@ -4,6 +4,7 @@ mod app;
 mod mascot;
 mod platform;
 mod state;
+mod themes;
 mod ui;
 mod views;
 

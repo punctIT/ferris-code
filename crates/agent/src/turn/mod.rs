@@ -43,6 +43,7 @@ pub enum Progress {
     Wrote(Letter),
     Read(Letter),
     Shared(TeamChange),
+    NotReused(String),
     Tasks(Vec<common::Task>),
     Picture(Picture),
     ToolStarted(ToolCall),

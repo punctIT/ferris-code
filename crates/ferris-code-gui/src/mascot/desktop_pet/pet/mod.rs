@@ -60,6 +60,7 @@ pub(super) struct Pet {
     passthrough: Option<bool>,
     sent: Option<Pos2>,
     pub(super) placed: bool,
+    body: Rect,
     pub(super) open: bool,
     pub(super) naps: bool,
     pub(super) still: bool,
@@ -89,14 +90,6 @@ fn box_on_stage() -> Rect {
     Rect::from_min_size(Pos2::ZERO - stage_of_box().min.to_vec2(), BOX)
 }
 
-fn body_on_stage() -> Rect {
-    let b = box_on_stage();
-    Rect::from_min_max(
-        pos2(b.left() + 0.06 * b.width(), b.top() - 0.12 * b.height()),
-        pos2(b.right() - 0.06 * b.width(), b.bottom() + 0.05 * b.height()),
-    )
-}
-
 impl Pet {
     pub(super) fn new(notices: SharedNotices) -> Self {
         Self {
@@ -116,6 +109,7 @@ impl Pet {
             passthrough: None,
             sent: None,
             placed: false,
+            body: box_on_stage(),
             open: false,
             naps: true,
             still: false,
@@ -269,6 +263,7 @@ impl Pet {
         let ground = area.bottom() - size.y;
         let (min_x, max_x) = (area.left(), (area.right() - size.x).max(area.left()));
 
+        self.body = mascot::body(&ctx, box_on_stage());
         self.overlay.keep(TITLE);
         let cursor = screen::cursor();
         self.feel(cursor, ppp);
@@ -358,8 +353,8 @@ impl Pet {
 
     fn body(&self, ppp: f32) -> Rect {
         Rect::from_min_size(
-            self.pos + body_on_stage().min.to_vec2() * ppp,
-            body_on_stage().size() * ppp,
+            self.pos + self.body.min.to_vec2() * ppp,
+            self.body.size() * ppp,
         )
     }
 

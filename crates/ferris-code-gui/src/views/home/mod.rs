@@ -7,7 +7,6 @@ use eframe::egui::{Frame, Margin, Pos2, Rect, Sense, Ui, Vec2};
 use common::{SessionKind, Workspace};
 
 use crate::mascot::MascotState;
-use crate::ui::motion::frame_pacing;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
@@ -29,11 +28,13 @@ pub fn scenery(ui: &Ui, cx: &ViewContext<'_>, stage: Rect, look: Look) {
     } else {
         Tide::of(ui, cx.time, cx.state.last_input)
     };
-    let canvas = ui.ctx().content_rect();
-    backdrop::paint(ui.painter(), canvas, stage, tide.time, look);
-    if tide.moves {
-        frame_pacing::next_frame(ui.ctx(), frame_pacing::QUIET);
-    }
+    backdrop::paint(
+        ui.painter(),
+        &cx.state.appearance.look.background,
+        stage,
+        tide,
+        look,
+    );
 }
 
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {

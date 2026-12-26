@@ -1,21 +1,26 @@
 use std::ops::Range;
 
-pub fn with(tag: &str, name: &str, value: &str) -> (String, String) {
+use crate::state::side_panels::studio::stage::Rules;
+
+const WITH_PARTS: [&str; 2] = ["background", "padding"];
+
+pub fn with(tag: &str, rules: &Rules) -> String {
     let known = attribute(tag);
     let before = known.as_ref().map_or("", |(_, value)| &tag[value.clone()]);
-    let style = restyled(&decoded(before), name, value);
-    let written = format!(
-        " style=\"{}\"",
-        style.replace('&', "&amp;").replace('"', "&quot;")
-    );
-    let new = match known {
+    let style = restyled(&decoded(before), rules);
+    let written = if style.is_empty() {
+        style
+    } else {
+        let style = style.replace('&', "&amp;").replace('"', "&quot;");
+        format!(" style=\"{style}\"")
+    };
+    match known {
         Some((whole, _)) => format!("{}{written}{}", &tag[..whole.start], &tag[whole.end..]),
         None => {
             let end = tag.len() - if tag.ends_with("/>") { 2 } else { 1 };
             format!("{}{written}{}", tag[..end].trim_end(), &tag[end..])
         }
-    };
-    (new, style)
+    }
 }
 
 fn decoded(text: &str) -> String {
@@ -23,20 +28,22 @@ fn decoded(text: &str) -> String {
     text.replace("&amp;", "&")
 }
 
-fn restyled(style: &str, name: &str, value: &str) -> String {
-    let mut rules: Vec<String> = Vec::new();
-    for rule in rules_of(style) {
-        let known = rule.split_once(':').map_or(rule, |(known, _)| known);
+fn covers(new: &str, known: &str) -> bool {
+    known
+        .strip_prefix(new)
+        .is_some_and(|rest| rest.is_empty() || (WITH_PARTS.contains(&new) && rest.starts_with('-')))
+}
+
+fn restyled(style: &str, new: &Rules) -> String {
+    let stays = |rule: &&str| {
+        let known = rule.split_once(':').map_or(*rule, |(known, _)| known);
         let known = known.trim().to_ascii_lowercase();
-        let has_parts = matches!(name, "background" | "padding");
-        let covered = known
-            .strip_prefix(name)
-            .is_some_and(|rest| rest.is_empty() || (has_parts && rest.starts_with('-')));
-        if !covered {
-            rules.push(rule.trim().to_owned());
-        }
-    }
-    rules.push(format!("{name}: {value}"));
+        !new.iter().any(|(name, _)| covers(name, &known))
+    };
+    let kept = rules_of(style).into_iter().filter(stays);
+    let mut rules: Vec<String> = kept.map(|rule| rule.trim().to_owned()).collect();
+    let set = new.iter().filter(|(_, value)| !value.is_empty());
+    rules.extend(set.map(|(name, value)| format!("{name}: {value}")));
     rules.join("; ")
 }
 
@@ -118,9 +125,16 @@ fn attribute(tag: &str) -> Option<(Range<usize>, Range<usize>)> {
 mod tests {
     use super::*;
 
+    fn with_rules(tag: &str, rules: &[(&str, &str)]) -> String {
+        let rules = rules
+            .iter()
+            .map(|(name, value)| ((*name).into(), (*value).into()));
+        with(tag, &rules.collect())
+    }
+
     #[test]
     fn a_rule_is_added_or_replaced() {
-        let tag = |tag: &str| with(tag, "color", "#ffffff").0;
+        let tag = |tag: &str| with_rules(tag, &[("color", "#ffffff")]);
         assert_eq!(tag("<p>"), "<p style=\"color: #ffffff\">");
         assert_eq!(
             tag("<img src=a.b />"),
@@ -144,16 +158,29 @@ mod tests {
     #[test]
     fn longer_rules_of_the_same_kind_give_way() {
         let tag = "<p style=\"background-color: red; background-image: none; padding-top: 2px\">";
-        let (new, style) = with(tag, "background", "#000000");
-        assert_eq!(style, "padding-top: 2px; background: #000000");
-        assert!(new.contains(&style));
+        assert_eq!(
+            with_rules(tag, &[("background", "#000000")]),
+            "<p style=\"padding-top: 2px; background: #000000\">"
+        );
+    }
+
+    #[test]
+    fn rules_are_set_together_and_taken_away() {
+        let tag = "<p style=\"width: 10px; min-width: 4px; translate: 1px 2px\">";
+        assert_eq!(
+            with_rules(tag, &[("width", "20px"), ("translate", "")]),
+            "<p style=\"min-width: 4px; width: 20px\">"
+        );
+        let only = "<p style=\"translate: 1px 2px\" id=a>";
+        assert_eq!(with_rules(only, &[("translate", "")]), "<p id=a>");
+        assert_eq!(with_rules("<p>", &[("translate", "")]), "<p>");
     }
 
     #[test]
     fn quotes_never_end_the_attribute() {
-        let (new, _) = with("<p style=\"font-family: &quot;A B&quot;\">", "color", "red");
+        let tag = "<p style=\"font-family: &quot;A B&quot;\">";
         assert_eq!(
-            new,
+            with_rules(tag, &[("color", "red")]),
             "<p style=\"font-family: &quot;A B&quot;; color: red\">"
         );
     }

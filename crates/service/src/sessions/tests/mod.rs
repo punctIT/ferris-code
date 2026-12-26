@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use agent::fake::{FakeModel, Reply, TestFolder};
 use agent::provider::PlanSite;
 use agent::turn::Pace;
+use agent::web::ReleaseSite;
 use common::{
     Activity, AgentModels, Ask, AskReply, Block, Choice, ClientRequest, HowToAnswer, Message,
     PermissionMode, ProviderKind, ProviderStatus, ProviderUpdate, Role, ServerEvent, SessionId,
@@ -46,12 +47,18 @@ fn how(mode: PermissionMode) -> HowToAnswer {
 
 impl App {
     fn start(folder: PathBuf, keys: &MemoryKeys) -> Self {
-        Self::start_with(folder, keys, PlanSite::default())
+        Self::start_with(folder, keys, PlanSite::default(), None)
     }
 
-    fn start_with(folder: PathBuf, keys: &MemoryKeys, plans_at: PlanSite) -> Self {
+    fn start_with(
+        folder: PathBuf,
+        keys: &MemoryKeys,
+        plans_at: PlanSite,
+        releases_at: Option<ReleaseSite>,
+    ) -> Self {
         let (inputs, queue) = mpsc::channel();
         let setup = Setup {
+            releases_at,
             home: Some(folder.join("home")),
             folder: Some(folder),
             keys: Arc::new(keys.clone()),
