@@ -139,6 +139,16 @@ pub fn changed_file(call: &Call) -> Option<String> {
     changes.then(|| path_in(call)).flatten()
 }
 
+pub fn can_look_again(call: &Call) -> bool {
+    let looks = [
+        list_files::NAME,
+        read_file::NAME,
+        read_web_page::NAME,
+        search::NAME,
+    ];
+    looks.contains(&call.name.as_str())
+}
+
 pub fn read_again(earlier: &Call, later: &Call) -> bool {
     let both_read = [earlier, later].iter().all(|c| c.name == read_file::NAME);
     let (Some(earlier), Some(later)) = (earlier.input(), later.input()) else {
@@ -163,10 +173,13 @@ pub fn touches(call: &Call, paths: &[String]) -> bool {
     gives_a_page(call) || call.name == check_command::NAME || (looks && named)
 }
 
-pub fn steps_in(call: &Call) -> Option<String> {
+pub fn tasks_in(call: &Call) -> Option<Vec<Task>> {
     let steps = (call.name == update_tasks::NAME).then(|| input(call));
-    let steps = update_tasks::read(steps?.ok()?).ok()?;
-    Some(update_tasks::in_words(&steps))
+    update_tasks::read(steps?.ok()?).ok()
+}
+
+pub fn steps_in(call: &Call) -> Option<String> {
+    tasks_in(call).map(|steps| update_tasks::in_words(&steps))
 }
 
 pub fn gives_a_page(call: &Call) -> bool {

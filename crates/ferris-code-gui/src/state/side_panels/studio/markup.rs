@@ -36,6 +36,14 @@ const END_A_PARAGRAPH: [&str; 27] = [
     "table",
     "ul",
 ];
+const SIGNS: [(&str, &str); 6] = [
+    ("&nbsp;", " "),
+    ("&lt;", "<"),
+    ("&gt;", ">"),
+    ("&quot;", "\""),
+    ("&#39;", "'"),
+    ("&amp;", "&"),
+];
 const MARK: &str = "data-ferris";
 const NARROWEST: u32 = 240;
 const WIDEST: u32 = 2560;
@@ -253,36 +261,39 @@ impl Markup {
         (NARROWEST..=WIDEST).contains(&width).then_some(width)
     }
 
-    pub fn words(&self, text: &str, part: usize) -> Option<Range<usize>> {
-        let whole = self.parts.get(part)?;
-        let inside = self.parts.iter().filter(|other| other.parent == Some(part));
-        let mut pieces = Vec::new();
-        let mut from = whole.open.end;
-        for child in inside {
-            pieces.push(from..child.open.start);
-            from = child.whole().end;
-        }
-        pieces.push(from..whole.close.start);
-        let mut written = pieces
-            .into_iter()
-            .filter(|piece| !text[piece.clone()].trim().is_empty());
-        let words = written.next().filter(|_| written.next().is_none())?;
-        let piece = &text[words.clone()];
-        if piece.contains("<!--") || ONLY_TEXT.contains(&whole.name.as_str()) {
-            return None;
-        }
-        let start = words.start + piece.len() - piece.trim_start().len();
-        Some(start..start + piece.trim().len())
+    pub fn inside(&self, part: usize) -> Option<Range<usize>> {
+        let part = self.parts.get(part)?;
+        let can_hold = !EMPTY.contains(&part.name.as_str());
+        can_hold.then_some(part.open.end..part.close.start)
     }
 
-    pub fn next_to(&self, part: usize, before: bool) -> Option<usize> {
-        let parent = self.parts.get(part)?.parent;
-        let is_sibling = |i: &usize| self.parts[*i].parent == parent;
-        if before {
-            (0..part).rev().find(is_sibling)
-        } else {
-            (part + 1..self.parts.len()).find(is_sibling)
+    pub fn words(&self, text: &str, part: usize) -> String {
+        let Some(inside) = self.inside(part) else {
+            return String::new();
+        };
+        let mut words = String::new();
+        let mut is_tag = false;
+        for c in text[inside].chars() {
+            match c {
+                '<' => {
+                    is_tag = true;
+                    words.push(' ');
+                }
+                '>' if is_tag => is_tag = false,
+                _ if !is_tag => words.push(c),
+                _ => {}
+            }
         }
+        for (written, c) in SIGNS {
+            words = words.replace(written, c);
+        }
+        words.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    pub fn end_of_page(&self, text: &str) -> usize {
+        let named = |name: &str| self.parts.iter().find(|part| part.name == name);
+        let holder = named("body").or_else(|| named("html"));
+        holder.map_or(text.len(), |part| part.close.start)
     }
 
     pub fn starting_at(&self, place: usize) -> Option<usize> {
@@ -336,17 +347,25 @@ mod tests {
     }
 
     #[test]
-    fn the_only_words_of_a_part_can_be_changed() {
+    fn a_part_knows_what_is_in_it() {
         let markup = Markup::read(PAGE);
-        let words = |i| markup.words(PAGE, i).map(|words| &PAGE[words]);
-        assert_eq!(words(6), Some("One"));
-        assert_eq!(words(7), Some("Two"));
-        assert_eq!(words(9), Some("Hi &amp; bye"));
-        assert_eq!(words(10), Some("Save"));
-        assert_eq!(words(5), None);
-        assert_eq!(words(3), None);
-        let two = "<p>One <b>two</b> three</p>";
-        assert_eq!(Markup::read(two).words(two, 0), None);
+        let inside = |i| markup.inside(i).map(|inside| &PAGE[inside]);
+        assert_eq!(inside(6), Some("One"));
+        assert_eq!(inside(7), Some("Two <b>big</b>"));
+        assert_eq!(inside(13), None);
+        assert_eq!(inside(99), None);
+        assert_eq!(markup.words(PAGE, 7), "Two big");
+        assert_eq!(markup.words(PAGE, 5), "One Two big");
+        assert_eq!(markup.words(PAGE, 9), "Hi & bye");
+        assert_eq!(markup.words(PAGE, 13), "");
+    }
+
+    #[test]
+    fn new_parts_go_to_the_end_of_the_page() {
+        let end = |page: &str| Markup::read(page).end_of_page(page);
+        assert!(PAGE[end(PAGE)..].starts_with("</body>"));
+        assert_eq!(end("<p>a"), 4);
+        assert_eq!(end("<html><body><p>a</html>"), 16);
     }
 
     #[test]
@@ -360,15 +379,6 @@ mod tests {
         assert_eq!(width("width=device-width"), None);
         assert_eq!(width("width=9"), None);
         assert_eq!(Markup::read(PAGE).width(PAGE), None);
-    }
-
-    #[test]
-    fn parts_know_what_stands_next_to_them() {
-        let markup = Markup::read(PAGE);
-        assert_eq!(markup.next_to(6, false), Some(7));
-        assert_eq!(markup.next_to(7, true), Some(6));
-        assert_eq!(markup.next_to(6, true), None);
-        assert_eq!(markup.next_to(9, false), Some(10));
     }
 
     #[test]

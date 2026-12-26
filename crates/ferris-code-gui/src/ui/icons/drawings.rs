@@ -73,16 +73,6 @@ impl Pen<'_> {
                 ];
                 self.path(bolt.to_vec(), true);
             }
-            Icon::Play => {
-                self.path(vec![(7.5, 4.8), (19.0, 12.0), (7.5, 19.2)], true);
-            }
-            Icon::Fit => {
-                for (x, y) in [(4.5, 4.5), (19.5, 4.5), (4.5, 19.5), (19.5, 19.5)] {
-                    let inside = |at: f32| if at < 12.0 { at + 5.0 } else { at - 5.0 };
-                    self.line(&[(inside(x), y), (x, y), (x, inside(y))]);
-                }
-                self.rrect(9.0, 9.0, 6.0, 6.0, 1.0);
-            }
             Icon::Grow | Icon::Shrink => {
                 for side in [1.0, -1.0] {
                     let at = |x: f32, y: f32| (12.0 + x * side, 12.0 - y * side);
@@ -305,53 +295,6 @@ impl Pen<'_> {
                 self.path(arc(12.0, 11.0, 8.0, 0.0, -TAU + PI / 4.0, 30), false);
                 self.line(&[(20.0, 5.0), (20.0, 11.0), (14.0, 11.0)]);
             }
-            Icon::Screen => {
-                self.rrect(3.0, 4.5, 18.0, 12.0, 2.0);
-                self.line(&[(8.5, 20.0), (15.5, 20.0)]);
-                self.line(&[(12.0, 16.5), (12.0, 20.0)]);
-            }
-            Icon::Tablet => {
-                self.rrect(5.0, 3.0, 14.0, 18.0, 2.0);
-                self.dot(12.0, 18.0, 1.0);
-            }
-            Icon::Phone => {
-                self.rrect(7.5, 3.0, 9.0, 18.0, 2.0);
-                self.dot(12.0, 18.0, 1.0);
-            }
-            Icon::Around => {
-                self.rrect(3.5, 3.5, 17.0, 17.0, 2.5);
-                self.rrect(8.5, 8.5, 7.0, 7.0, 1.0);
-            }
-            Icon::ArrowDown => {
-                self.line(&[(12.0, 5.0), (12.0, 19.0)]);
-                self.line(&[(6.0, 13.0), (12.0, 19.0), (18.0, 13.0)]);
-            }
-            Icon::Bold => {
-                self.line(&[(7.5, 5.0), (7.5, 19.0)]);
-                let mut top = vec![(7.5, 5.0), (12.5, 5.0)];
-                top.extend(arc(12.5, 8.4, 3.4, -PI / 2.0, PI / 2.0, 12));
-                top.push((7.5, 11.8));
-                self.path(top, false);
-                let mut low = vec![(7.5, 11.8), (13.0, 11.8)];
-                low.extend(arc(13.0, 15.4, 3.6, -PI / 2.0, PI / 2.0, 12));
-                low.push((7.5, 19.0));
-                self.path(low, false);
-            }
-            Icon::AlignLeft | Icon::AlignCenter | Icon::AlignRight => {
-                let short = match icon {
-                    Icon::AlignLeft => (4.0, 13.0),
-                    Icon::AlignCenter => (7.5, 16.5),
-                    _ => (11.0, 20.0),
-                };
-                for (y, (from, to)) in [
-                    (5.5, (4.0, 20.0)),
-                    (10.0, short),
-                    (14.5, (4.0, 20.0)),
-                    (19.0, short),
-                ] {
-                    self.line(&[(from, y), (to, y)]);
-                }
-            }
             Icon::Outside => {
                 let frame = vec![
                     (11.0, 6.0),
@@ -364,12 +307,13 @@ impl Pen<'_> {
                 self.line(&[(14.5, 4.0), (20.0, 4.0), (20.0, 9.5)]);
                 self.line(&[(20.0, 4.0), (11.5, 12.5)]);
             }
-            Icon::Undo => {
+            Icon::Undo | Icon::Redo => {
+                let turned = |(x, y)| (if icon == Icon::Redo { 24.0 - x } else { x }, y);
                 let mut bend = vec![(4.5, 9.0)];
                 bend.extend(arc(14.5, 14.0, 5.0, -PI / 2.0, PI / 2.0, 20));
                 bend.push((9.0, 19.0));
-                self.path(bend, false);
-                self.line(&[(9.0, 4.5), (4.5, 9.0), (9.0, 13.5)]);
+                self.path(bend.into_iter().map(turned).collect(), false);
+                self.line(&[(9.0, 4.5), (4.5, 9.0), (9.0, 13.5)].map(turned));
             }
             Icon::Check => self.line(&[(5.0, 12.0), (10.0, 17.0), (19.0, 7.0)]),
             Icon::ArrowUp => {

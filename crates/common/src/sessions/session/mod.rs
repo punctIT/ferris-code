@@ -38,6 +38,7 @@ pub enum Activity {
     Queued,
     Thinking,
     Working,
+    Asleep,
     NeedsInput,
     Offline,
     LimitReached {
@@ -53,6 +54,7 @@ impl Activity {
             Self::Queued
                 | Self::Thinking
                 | Self::Working
+                | Self::Asleep
                 | Self::NeedsInput
                 | Self::Offline
                 | Self::LimitReached { .. }

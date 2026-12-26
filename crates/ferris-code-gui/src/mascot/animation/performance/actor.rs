@@ -30,6 +30,14 @@ impl Cue {
             ..Self::again(state, since)
         }
     }
+
+    pub(in crate::mascot) fn take(self) -> u64 {
+        self.take
+    }
+
+    pub(in crate::mascot) fn is_same_act(&self, other: &Self) -> bool {
+        self.state.kind() == other.state.kind() && self.take == other.take
+    }
 }
 
 impl From<MascotState> for Cue {

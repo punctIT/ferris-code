@@ -56,15 +56,15 @@ In plan mode the agent only looks around. You read the plan next to the conversa
 
 ### Ferris Studio
 
-See your app before it is built. The agent draws its pages on a board. You change them by hand, or say what should be different.
+See your app before it is built. The agent draws its pages on a board. You move, resize and write on them with the mouse, or say what should be different.
 
-![Three pages of a weather app on a board: a title is written again and made larger by hand, then the agent turns every page from blue to orange](docs/images/films/panel/ferris-studio.gif)
+![Three pages of a weather app on a board: a page is moved, a title is dragged, written again and pulled larger, a text gets a colour from the menu of the right click, then the agent turns every page from blue to orange](docs/images/films/panel/ferris-studio.gif)
 
 ### Settings you can find
 
-Connect a provider, see what is left of its limits, choose the models of your agents, and turn the sunset into noon.
+Connect a provider, see what is left of its limits, choose the models of your agents, and give the app [another look](docs/using/themes.md).
 
-![The pages of Settings: providers, usage and agents, then the theme changes from dark to light and the beach from sunset to noon](docs/images/films/app/settings-and-themes.gif)
+![The pages of Settings: providers, usage and agents, then the row of themes slides past, Deep sea, Forest and Berry are tried, all six are shown at once, and the beach turns from dark to light](docs/images/films/app/settings-and-themes.gif)
 
 ### And more
 
@@ -98,6 +98,7 @@ Connect a provider, see what is left of its limits, choose the models of your ag
   building.
 - **Designs first**: in [Ferris Studio](docs/using/panel/ferris-studio.md) the agent draws the pages of your app on a board, where you
   can look around, try them and change them by hand, before anything is built.
+- **Looks the way you like**: choose a [theme](docs/using/themes.md), or make your own: a folder with your colours and fonts, your GIF as the background and your own animated mascot.
 - **Opens documents**: PDF, Word, Markdown and pictures open next to the conversation, without a browser or another program.
 - **Takes pictures, and makes them**: paste a screenshot with `Ctrl+V` and ask about it, or ask for a picture when your provider has a model that
   makes them.
@@ -143,6 +144,7 @@ through your first task.
 | [Agents](docs/using/extending/agents.md)                     | Helper agents, how to talk to them, and how to write your own      |
 | [Skills and rules](docs/using/extending/skills-and-rules.md) | Commands with `/`, skills and `AGENTS.md`                        |
 | [MCP servers](docs/using/extending/mcp-servers.md)           | More tools for the model                                         |
+| [Themes](docs/using/themes.md)                               | Colours, backgrounds, fonts and a mascot of your own             |
 | [Your data](docs/using/your-data.md)                         | Where it is kept and what leaves your computer                   |
 | [What it uses](docs/using/performance.md)                    | Memory, processor and graphics card, measured                    |
 | [Architecture](docs/developing/architecture.md)              | How the parts work together                                      |

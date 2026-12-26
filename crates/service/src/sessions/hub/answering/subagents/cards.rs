@@ -4,6 +4,8 @@ use common::{Activity, Block, MessageId, SessionId, Subagent, SubagentState};
 
 use crate::sessions::hub::Hub;
 
+const ASLEEP: &str = "Waiting for a command";
+
 impl Hub {
     pub(in crate::sessions::hub::answering) fn change_card(
         &mut self,
@@ -55,6 +57,11 @@ impl Hub {
         if let Some(lead) = self.lead_of(id) {
             self.lead_is_now(lead);
         }
+    }
+
+    pub(in crate::sessions::hub::answering) fn falls_asleep(&mut self, id: SessionId) {
+        let _ = self.change_card(id, |agent| agent.doing = Some(ASLEEP.into()));
+        self.set_activity(id, Activity::Asleep);
     }
 
     pub(in crate::sessions::hub::answering) fn lead_is_now(&mut self, lead: SessionId) {

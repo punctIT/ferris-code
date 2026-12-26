@@ -239,6 +239,7 @@ pub(in crate::provider) async fn ask(
         usage,
         cut_short,
         original: talk.original(question.model, message),
+        ..Answer::default()
     })
 }
 

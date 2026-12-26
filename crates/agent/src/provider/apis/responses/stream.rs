@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::provider::apis::responses::reuse::{Diagnosis, why_not};
 use crate::provider::failure::problem::Problem;
 use crate::provider::transport::events::Events;
 use crate::provider::transport::http::{self, Fresh};
@@ -39,6 +40,8 @@ enum Event {
 
 #[derive(Deserialize)]
 struct Ending {
+    id: Option<String>,
+    prompt_cache_diagnostics: Option<Diagnosis>,
     usage: Option<Counted>,
     error: Option<Problem>,
     incomplete_details: Option<Why>,
@@ -61,11 +64,12 @@ struct Counted {
 #[derive(Deserialize)]
 struct Details {
     cached_tokens: Option<u32>,
+    cache_write_tokens: Option<u32>,
 }
 
-impl From<Counted> for Usage {
-    fn from(counted: Counted) -> Self {
-        let details = counted.input_tokens_details;
+impl From<&Counted> for Usage {
+    fn from(counted: &Counted) -> Self {
+        let details = counted.input_tokens_details.as_ref();
         Self {
             sent: counted.input_tokens,
             reused: details.and_then(|d| d.cached_tokens).unwrap_or(0),
@@ -81,6 +85,7 @@ pub(super) struct Reader {
     thought: bool,
     answer: Answer,
     items: Vec<Value>,
+    id: Option<String>,
     over: bool,
 }
 
@@ -104,6 +109,10 @@ impl http::Reader for Reader {
 }
 
 impl Reader {
+    pub(super) fn id(&self) -> Option<String> {
+        self.id.clone()
+    }
+
     pub(super) fn answer(mut self, model: &str) -> Result<Answer, Failure> {
         if !self.over {
             return Err(Failure::Cut);
@@ -162,7 +171,14 @@ impl Reader {
     }
 
     fn end(&mut self, response: Ending) {
-        self.answer.usage = response.usage.map(Usage::from);
+        self.id = response.id;
+        if let Some(counted) = response.usage {
+            let usage = Usage::from(&counted);
+            let details = counted.input_tokens_details;
+            let kept = details.and_then(|details| details.cache_write_tokens);
+            self.answer.usage = Some(usage);
+            self.answer.not_reused = why_not(usage, kept, response.prompt_cache_diagnostics);
+        }
         self.over = true;
     }
 }
@@ -268,6 +284,25 @@ mod tests {
             answered: 20,
         };
         assert_eq!(answer.usage, Some(used));
+    }
+
+    #[test]
+    fn it_tells_what_was_paid_for_again_and_why() {
+        let details = |reused: u32| {
+            json!({
+                "id": "resp_1",
+                "usage": {
+                    "input_tokens": 9000, "output_tokens": 20,
+                    "input_tokens_details": { "cached_tokens": reused, "cache_write_tokens": 8000 },
+                },
+                "prompt_cache_diagnostics": { "type": "cache_miss", "reason": "input_changed" },
+            })
+        };
+        let (_, answer) = read(&[text("Hi"), end("completed", details(0))]).unwrap();
+        let why = answer.not_reused.unwrap();
+        assert!(why.contains("9000") && why.contains("8000") && why.contains("input_changed"));
+        let (_, answer) = read(&[text("Hi"), end("completed", details(7000))]).unwrap();
+        assert_eq!(answer.not_reused, None);
     }
 
     #[test]

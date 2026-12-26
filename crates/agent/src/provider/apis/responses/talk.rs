@@ -1,13 +1,15 @@
 use serde_json::{Value, json};
 
 use crate::pictures::Seen;
-use crate::provider::apis::responses::Thoughts;
+use crate::provider::apis::responses::reuse::ask_for;
+use crate::provider::apis::responses::{Manner, Thoughts};
+use crate::provider::message::conversation_mark::mark_of;
 use crate::provider::message::shown_pictures::Viewer;
 use crate::provider::{Call, ChatMessage, Question, Thought, ToolSpec};
 
 const MOST_PICTURES: usize = 50;
 
-pub(super) fn request(question: &Question<'_>, thoughts: Thoughts) -> Value {
+pub(super) fn request(question: &Question<'_>, manner: Manner) -> Value {
     let mut input = Vec::new();
     let mut viewer = Viewer::new(question, MOST_PICTURES);
     for message in question.messages {
@@ -21,20 +23,12 @@ pub(super) fn request(question: &Question<'_>, thoughts: Thoughts) -> Value {
         "store": false,
         "stream": true,
     });
-    let system = question
-        .messages
-        .iter()
-        .filter_map(|message| match message {
-            ChatMessage::System { content } => Some(content.trim()),
-            _ => None,
-        });
-    let system = system.collect::<Vec<_>>().join("\n\n");
-    if !system.is_empty() {
-        request["instructions"] = system.into();
-    }
-    if let Some(thought) = question.thought.filter(|_| thoughts != Thoughts::NotAsked) {
+    let mark = mark_of(question.messages);
+    ask_for(manner.reuse, question.model, mark, &mut request);
+    let thinks = manner.thoughts != Thoughts::NotAsked;
+    if let Some(thought) = question.thought.filter(|_| thinks) {
         request["reasoning"] = json!({ "effort": thought.effort() });
-        if thoughts == Thoughts::Told && thought != Thought::Off {
+        if manner.thoughts == Thoughts::Told && thought != Thought::Off {
             request["reasoning"]["summary"] = "auto".into();
         }
     }
@@ -68,7 +62,9 @@ fn content(text: String, pictures: &[Seen]) -> Value {
 
 fn add(message: &ChatMessage, shown: Value, model: &str, input: &mut Vec<Value>) {
     match message {
-        ChatMessage::System { .. } => {}
+        ChatMessage::System { .. } => {
+            input.push(json!({ "role": "developer", "content": shown }));
+        }
         ChatMessage::User { .. } | ChatMessage::Summary { .. } | ChatMessage::Report { .. } => {
             input.push(json!({ "role": "user", "content": shown }));
         }
@@ -108,6 +104,7 @@ fn call(call: &Call) -> Value {
 mod tests {
     use super::*;
     use crate::provider::Original;
+    use crate::provider::apis::responses::reuse::MARK;
 
     fn input(model: &str, original: Option<Original>) -> Value {
         let talk = [
@@ -129,8 +126,9 @@ mod tests {
                 pictures: Vec::new(),
             },
         ];
-        let request = request(&Question::plain(model, &talk), Thoughts::Told);
-        assert_eq!(request["instructions"], "Be brief.");
+        let request = request(&Question::plain(model, &talk), Manner::default());
+        assert!(request.get("instructions").is_none());
+        assert_eq!(request[MARK], mark_of(&talk));
         assert_eq!(request["store"], false);
         assert!(request.get("tools").is_none());
         request["input"].clone()
@@ -147,7 +145,12 @@ mod tests {
             },
             { "type": "function_call_output", "call_id": "a", "output": "fn main() {}" },
         ]);
-        assert_eq!(input("gpt-6.3-astra", None), expected);
+        let input = input("gpt-6.3-astra", None);
+        assert_eq!(input[0]["content"][0]["text"], "Be brief.");
+        assert_eq!(
+            input.as_array().unwrap()[1..],
+            *expected.as_array().unwrap()
+        );
     }
 
     #[test]
@@ -158,7 +161,7 @@ mod tests {
             follows: 0,
             blocks: vec![thought.clone()],
         });
-        assert_eq!(input("gpt-6.3-astra", original.clone())[1], thought);
-        assert_eq!(input("gpt-5.5", original)[1]["role"], "assistant");
+        assert_eq!(input("gpt-6.3-astra", original.clone())[2], thought);
+        assert_eq!(input("gpt-5.5", original)[2]["role"], "assistant");
     }
 }

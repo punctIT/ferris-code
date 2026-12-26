@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use common::ProcessStatus;
 use tokio::sync::watch;
 
+use crate::project::commands::process::address::is_named_in;
 use crate::project::commands::process::shell;
 use crate::project::commands::process::system::{self, Family};
 use crate::project::commands::process::transcript::Transcript;
@@ -21,12 +22,14 @@ pub struct Running(Arc<Shared>);
 
 struct Shared {
     started: Instant,
+    reach: Reach,
     state: Mutex<State>,
     news: watch::Sender<u64>,
 }
 
 struct State {
     transcript: Transcript,
+    heard: usize,
     family: Option<Family>,
     stopped: bool,
     status: ProcessStatus,
@@ -83,8 +86,10 @@ impl Running {
         drop(writer);
         let running = Self(Arc::new(Shared {
             started,
+            reach,
             state: Mutex::new(State {
                 transcript: Transcript::default(),
+                heard: 0,
                 family: Some(family),
                 stopped: false,
                 status: ProcessStatus::Running,
@@ -167,6 +172,36 @@ impl Running {
 
     pub fn shortened(&self, most_bytes: usize) -> String {
         self.state().transcript.shortened(most_bytes)
+    }
+
+    pub fn unheard(&self, most_bytes: usize) -> String {
+        let mut state = self.state();
+        let written = state.transcript.written();
+        let heard = std::mem::replace(&mut state.heard, written);
+        state.transcript.since(heard, most_bytes)
+    }
+
+    pub fn has_unheard(&self) -> bool {
+        let state = self.state();
+        state.transcript.written() > state.heard
+    }
+
+    pub fn was_heard(&self) -> bool {
+        self.state().heard > 0
+    }
+
+    pub fn tell_again(&self) {
+        self.state().heard = 0;
+    }
+
+    pub fn names_an_address(&self) -> bool {
+        let state = self.state();
+        let lines = state.transcript.lines_since(state.heard);
+        lines.iter().any(|line| is_named_in(line))
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.0.reach == Reach::Project
     }
 
     pub fn news(&self) -> watch::Receiver<u64> {

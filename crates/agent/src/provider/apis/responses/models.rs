@@ -121,6 +121,10 @@ pub(super) fn efforts(id: &str) -> Vec<Effort> {
     Effort::between(least, most)
 }
 
+pub(super) fn is_new_enough(id: &str) -> bool {
+    UP_TO_MAX.iter().any(|start| id.starts_with(start))
+}
+
 pub(super) fn sight(id: &str) -> Sight {
     (!id.starts_with(BLIND)).into()
 }

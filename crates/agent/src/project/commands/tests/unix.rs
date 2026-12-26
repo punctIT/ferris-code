@@ -4,4 +4,6 @@ pub const QUOTES: &str = "echo \"it's \\\"fine\\\"\"\necho 'two words'";
 pub const FAIL: &str = "echo bad; exit 3";
 pub const GRANDCHILD: &str = "sh -c 'while true; do echo x >> beat.txt; sleep 0.02; done' & wait";
 pub const BEAT: &str = "while true; do echo x >> beat.txt; sleep 0.02; done";
+pub const TABLE: &str = "ls";
+pub const KEPT_OUT: &str = "echo mine > ../other/new.txt; echo http://localhost:1/; sleep 60";
 pub const WRITE_OUTSIDE: &str = "echo mine > ../other/new.txt";

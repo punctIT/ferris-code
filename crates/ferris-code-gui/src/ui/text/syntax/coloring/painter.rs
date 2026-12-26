@@ -1,4 +1,4 @@
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use eframe::egui::Color32;
 use syntect::easy::HighlightLines;
@@ -8,10 +8,7 @@ use syntect::parsing::{ParseState, SyntaxReference, SyntaxSet};
 use crate::ui::text::syntax::coloring::{Lines, Order};
 use crate::ui::text::syntax::colors::build_theme;
 use crate::ui::text::syntax::{Span, languages};
-use crate::ui::theme;
 
-static DARK: LazyLock<Theme> = LazyLock::new(|| build_theme(&theme::DARK));
-static LIGHT: LazyLock<Theme> = LazyLock::new(|| build_theme(&theme::LIGHT));
 const MOST_BYTES: usize = 2 << 20;
 const LONGEST_LINE: usize = 4_000;
 const TEXTS_THAT_GROW: usize = 4;
@@ -19,13 +16,20 @@ const TEXTS_THAT_GROW: usize = 4;
 #[derive(Default)]
 pub(super) struct Painter {
     syntaxes: Option<SyntaxSet>,
+    colors: Option<Arc<Colors>>,
     growing: Vec<Growing>,
+}
+
+struct Colors {
+    look: u64,
+    theme: Theme,
+    plain: Color32,
 }
 
 struct Growing {
     key: u64,
     lang: String,
-    is_light: bool,
+    colors: Arc<Colors>,
     whole_lines: String,
     colored: Vec<Arc<[Span]>>,
     state: (HighlightState, ParseState),
@@ -37,12 +41,8 @@ impl Painter {
     }
 
     pub(super) fn color(&mut self, order: &Order) -> (Lines, Option<u64>) {
-        let plain = || {
-            order
-                .text
-                .split('\n')
-                .map(|line| plain(line, order.is_light))
-        };
+        let colors = self.colors_for(order);
+        let plain = || order.text.split('\n').map(|line| plain(line, colors.plain));
         if order.text.len() > MOST_BYTES {
             return (Arc::new(plain().collect()), None);
         }
@@ -61,7 +61,7 @@ impl Painter {
             let Some(syntax) = syntax else {
                 return (Arc::new(plain().collect()), None);
             };
-            (Growing::new(order, syntax), None)
+            (Growing::new(order, syntax, &colors), None)
         };
         let lines = text.go_on(whole_lines, last, syntaxes);
         text.key = order.key;
@@ -69,15 +69,29 @@ impl Painter {
         self.growing.insert(0, text);
         (lines, older)
     }
+
+    fn colors_for(&mut self, order: &Order) -> Arc<Colors> {
+        let known = self.colors.as_ref();
+        if let Some(known) = known.filter(|known| known.look == order.look) {
+            return known.clone();
+        }
+        let colors = Arc::new(Colors {
+            look: order.look,
+            theme: build_theme(&order.palette),
+            plain: order.palette.code_text,
+        });
+        self.colors = Some(colors.clone());
+        colors
+    }
 }
 
 impl Growing {
-    fn new(order: &Order, syntax: &SyntaxReference) -> Self {
-        let state = HighlightLines::new(syntax, theme_of(order.is_light)).state();
+    fn new(order: &Order, syntax: &SyntaxReference, colors: &Arc<Colors>) -> Self {
+        let state = HighlightLines::new(syntax, &colors.theme).state();
         Self {
             key: order.key,
             lang: order.lang.clone(),
-            is_light: order.is_light,
+            colors: colors.clone(),
             whole_lines: String::new(),
             colored: Vec::new(),
             state,
@@ -86,18 +100,17 @@ impl Growing {
 
     fn grew_into(&self, order: &Order) -> bool {
         !self.whole_lines.is_empty()
-            && self.is_light == order.is_light
+            && self.colors.look == order.look
             && self.lang == order.lang
             && order.text.starts_with(&self.whole_lines)
     }
 
     fn go_on(&mut self, whole_lines: &str, last: &str, syntaxes: &SyntaxSet) -> Lines {
-        let is_light = self.is_light;
-        let theme = theme_of(is_light);
+        let Colors { theme, plain, .. } = &*self.colors;
         let (highlight, parse) = self.state.clone();
         let mut highlighter = HighlightLines::from_state(theme, highlight, parse);
         for line in whole_lines[self.whole_lines.len()..].split_inclusive('\n') {
-            let colored = color(&mut highlighter, line, syntaxes, is_light);
+            let colored = color(&mut highlighter, line, syntaxes, *plain);
             self.colored.push(colored);
         }
         let known = self.whole_lines.len();
@@ -105,41 +118,32 @@ impl Growing {
         self.state = highlighter.state();
         let (highlight, parse) = self.state.clone();
         let mut highlighter = HighlightLines::from_state(theme, highlight, parse);
-        let last = color(&mut highlighter, &format!("{last}\n"), syntaxes, is_light);
+        let last = color(&mut highlighter, &format!("{last}\n"), syntaxes, *plain);
         Arc::new(self.colored.iter().cloned().chain([last]).collect())
     }
-}
-
-fn theme_of(is_light: bool) -> &'static Theme {
-    if is_light { &LIGHT } else { &DARK }
 }
 
 fn color(
     highlighter: &mut HighlightLines<'_>,
     line: &str,
     syntaxes: &SyntaxSet,
-    is_light: bool,
+    usual: Color32,
 ) -> Arc<[Span]> {
     let text = line.trim_end_matches('\n');
     if text.len() > LONGEST_LINE {
-        return plain(text, is_light);
+        return plain(text, usual);
     }
     match highlighter.highlight_line(line, syntaxes) {
         Ok(regions) => spans(&regions, text.len()).into(),
-        Err(_) => plain(text, is_light),
+        Err(_) => plain(text, usual),
     }
 }
 
-fn plain(line: &str, is_light: bool) -> Arc<[Span]> {
-    let palette = if is_light {
-        &theme::LIGHT
-    } else {
-        &theme::DARK
-    };
+fn plain(line: &str, color: Color32) -> Arc<[Span]> {
     Arc::new([Span {
         start: 0,
         end: line.len() as u32,
-        color: palette.code_text,
+        color,
         italic: false,
     }])
 }

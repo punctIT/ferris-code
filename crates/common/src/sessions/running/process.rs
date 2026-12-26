@@ -22,6 +22,7 @@ pub struct Process {
     pub command: String,
     pub status: ProcessStatus,
     pub elapsed_secs: u64,
+    pub is_awaited: bool,
     pub output: Vec<String>,
 }
 
@@ -42,6 +43,7 @@ mod tests {
     #[test]
     fn last_line_skips_blanks() {
         let p = Process {
+            is_awaited: false,
             id: ProcessId(1),
             command: "cargo watch".into(),
             status: ProcessStatus::Running,

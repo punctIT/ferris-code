@@ -1,9 +1,12 @@
 #[cfg(test)]
 mod tests;
 
+use common::{Task, TaskState};
+
 use crate::provider::Call;
 use crate::tools::{
-    SHARE_TASKS, SPAWN_AGENT, TELL_AGENT, WRITE_FILE, changed_file, checks, steps_in, touches,
+    SHARE_TASKS, SPAWN_AGENT, TELL_AGENT, WRITE_FILE, changed_file, checks, steps_in, tasks_in,
+    touches,
 };
 use crate::turn::step::Done;
 
@@ -21,6 +24,7 @@ const FOR_THE_REPORT: &str = "Then write your whole report again, with what is n
 
 #[derive(Default)]
 pub struct Review {
+    steps: Vec<Task>,
     open: Vec<String>,
     changed: Vec<String>,
     unchecked: Vec<String>,
@@ -64,6 +68,7 @@ impl Review {
     }
 
     pub fn starts_over(&mut self, wants_agents: bool) {
+        self.steps.clear();
         self.is_done = false;
         self.wants_agents |= wants_agents;
         self.held_files &= !wants_agents;
@@ -97,6 +102,7 @@ impl Review {
         if let Some(steps) = steps_in(call).filter(|_| !done.failed) {
             let open = steps.lines().filter(|step| !step.starts_with("done: "));
             self.open = open.map(str::to_owned).collect();
+            self.steps = tasks_in(call).unwrap_or_default();
         }
         if let Some(path) = changed_file(call) {
             if !done.failed && !is_prose(&path) {
@@ -110,6 +116,18 @@ impl Review {
         } else if !done.failed && touches(call, &self.unchecked) {
             self.is_checked();
         }
+    }
+
+    pub fn closes(&self, said: &str) -> Option<Vec<Task>> {
+        let is = |state| self.steps.iter().any(|step| step.state == state);
+        let ends = is(TaskState::Active) && !is(TaskState::Pending);
+        (ends && !said.trim_end().ends_with('?')).then(|| {
+            let steps = self.steps.iter().cloned().map(|step| Task {
+                state: TaskState::Done,
+                ..step
+            });
+            steps.collect()
+        })
     }
 
     fn is_checked(&mut self) {

@@ -19,6 +19,22 @@ You can say yes once, a longer yes, or no and what to do instead. The longer yes
 edit from now on, always allow exactly this command or this site in this project, or don't ask again in this session. The agent can
 also ask you a question of its own, with answers to pick from.
 
+## What you always allow
+
+What you always allow counts only in the project where you said it, and is kept there, in `.ferris/allowed.toml`:
+
+```toml
+commands = ["npm run dev"]
+locked-commands = ["npm test"]
+sites = ["docs.example.com"]
+tools = []
+```
+
+- `locked-commands` may run only [inside the project](#commands-and-the-folder), `commands` also without that limit.
+- Delete a line and you are asked again. The agent can't change this file with its tools.
+- It counts only for what **you** approved on **this** computer. When a project you downloaded brings such a file, or you copy the folder somewhere else, you are asked once more for each.
+- Git doesn't see the folder. If you want to share it, delete `.ferris/.gitignore`; the others are still asked.
+
 ## Commands and the folder
 
 The commands of the agent can change files only in the project and in a temporary folder of their own; writing
@@ -32,7 +48,8 @@ What to know about it:
 - **On Windows it doesn't stop every deletion.** Windows lets a program delete a file outside the project if you could delete it yourself. On Linux it can't.
 - On Windows the first command in a big project waits a few seconds, once, while the folder is prepared. In its security settings you may see an
   entry called *Account Unknown*: that is the mark that lets those commands in, and it does nothing else.
-- On Windows, programs of Git Bash don't start inside the limit, so the agent asks to run those without it.
+- On Windows, programs of Git Bash don't start inside the limit, and Node can't start other programs there, which `npm` and most web
+  tools do. The agent asks to run those without it.
 - On Linux the system has to allow it: [On Linux](linux.md#commands-stay-in-the-project) says when it doesn't.
 
 > **Read a command before you agree**, and more carefully before you always allow it. Without the limit it can change anything you
@@ -194,7 +211,21 @@ fewer tools until they are needed. A result that is still too long is cut in the
 ## Commands in the background
 
 Commands that run in the background, such as a server, stay in the *Processes* panel, where you can read what they print and
-stop them. Stopping a command, or closing the app, also ends everything it started.
+stop them. The agent goes on as soon as a server says at which address it is. Stopping a command, or closing the app, also ends everything it started.
+
+## Long work
+
+A build may take hours. The agent doesn't look every few minutes whether it is done: it goes on with what it can do meanwhile, then **sleeps, and uses no tokens**. It wakes up by itself and goes on when
+
+- the command ends, well or not;
+- a helper comes back, or writes to it;
+- you write something.
+
+Helpers do the same with their own commands, and the main agent sleeps until they are back. The line above the text box says what it waits for and for how long, and you are told that it finished only when all of it is done.
+
+- A command that takes over two minutes goes on in the background by itself. It isn't stopped, unless the agent said how long it may take.
+- A server never keeps the agent waiting.
+- The command needs the computer: if you close the app it stops, and while the computer sleeps it stands still.
 
 ## Sessions
 

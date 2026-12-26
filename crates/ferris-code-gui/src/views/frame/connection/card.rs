@@ -1,11 +1,11 @@
 use eframe::egui::{
-    Color32, CornerRadius, Frame, Margin, Painter, Rect, Sense, Shadow, Stroke, StrokeKind, Ui,
-    Vec2, pos2, vec2,
+    Color32, CornerRadius, Margin, Painter, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
 };
 
 use crate::state::store::Link;
 use crate::ui::icons::{self, Icon};
 use crate::ui::motion;
+use crate::ui::surfaces::glass::{self, Behind};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self};
 use crate::views::ViewContext;
@@ -25,17 +25,8 @@ pub fn card(ui: &mut Ui, cx: &ViewContext<'_>) -> Rect {
     let waited = cx.time - cx.store.link_since;
     ui.scope(|ui| {
         ui.multiply_opacity(motion::ramp(0.2, 0.55, waited));
-        Frame::new()
-            .fill(color::surface())
-            .stroke(Stroke::new(1.0, color::input_border()))
-            .corner_radius(14)
+        glass::text_box(Behind::Beach)
             .inner_margin(Margin::symmetric(24, 14))
-            .shadow(Shadow {
-                offset: [0, 8],
-                blur: 24,
-                spread: 0,
-                color: theme::shadow(90),
-            })
             .show(ui, |ui| {
                 let size = vec2(ui.available_width(), CARD_HEIGHT);
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());

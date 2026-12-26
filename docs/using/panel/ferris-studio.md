@@ -5,7 +5,7 @@ can move around, look closer and change them. They stay in your project, for the
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../../images/studio-light.png">
-  <img alt="Ferris Studio: three pages of a weather app on a board, with the title of one of them chosen and its text, colours and size below" src="../../images/studio-dark.png">
+  <img alt="Ferris Studio: three pages of a weather app on a board, with the title of one of them chosen, its handles around it and its colours and size above" src="../../images/studio-dark.png">
 </picture>
 
 ## Start
@@ -19,31 +19,61 @@ In a session that is already open, ask for a design in your own words, write `/s
 
 ## Move around
 
-| To                      | Do this                                                                                  |
-| ----------------------- | ---------------------------------------------------------------------------------------- |
-| Look closer or farther  | Turn the mouse wheel, pinch, or press `+` and `-`                                        |
-| Move the board          | Drag it, move two fingers on a touchpad, or use the arrows                               |
-| Go to a page            | Double-click it                                                                          |
-| See all pages           | Double-click an empty place, press `0`, or use the button at the end of the bar below   |
-| Put a page elsewhere    | Drag it by its name                                                                      |
-| See the board bigger    | Press the two arrows at the top of the panel, and `Esc` to go back                       |
-
-A click on a page chooses it. The buttons above and below the board are about that page.
+| To                      | Do this                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| Look closer or farther  | Turn the mouse wheel, pinch, or press `+` and `-`                                                |
+| Move the board          | Drag an empty place, drag with the middle button or with `Space` held, or use two fingers on a touchpad |
+| Put a page elsewhere    | Drag it. A page you are looking at closely is dragged by its name                                |
+| Go to a page            | Double-click its name                                                                            |
+| See all pages           | Double-click an empty place, or press `0`                                                        |
+| See the board bigger    | Press the two arrows at the top of the panel, and `Esc` to go back                               |
 
 ## Change it
 
 **Say it.** Write what should be different, as in any conversation: *make it calmer*, *add a page with the last orders*.
 
-**Do it yourself.** Press the pencil above the board and click a part of a page. Below the board you can change its text, colours, size, weight,
-sides, the space inside and the corners. The buttons next to its name choose the part around it, move it, copy it or delete it, and the arrow above
-the board takes your last change back. Everything is saved right away, in the same file the agent works on, so it keeps what you did.
+**Do it yourself.** Click a page, then anything on it:
 
-**Point at it.** With a part chosen, the speech bubble starts a message about it, so you don't have to describe where it is.
+| To                      | Do this                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| Move it                 | Drag it anywhere, also over something else. It snaps to what is near; hold `Ctrl` to be free of that, or `Shift` to go straight |
+| Make it larger          | Drag a corner or a side. A corner of a text makes its letters larger                             |
+| Write                   | Double-click a text and type. `Esc`, or a click beside it, ends the writing                      |
+| Change colours and more | Use the small bar above it, or **right-click** it                                                |
+| Add something           | Press the text or the box in the tools, then click where it should be, or right-click the page  |
+| Reach what is around it | Right-click and choose *Choose what is around it*, or `Ctrl`-click                               |
+
+Everything is saved right away, in the same file the agent works on, so it keeps what you did.
+
+**Point at it.** The speech bubble starts a message about the part you chose, so you don't have to describe where it is.
+
+### Auto-adjust
+
+With **auto-adjust** off, as it is at first, everything stays exactly where you put it. Nothing else moves, even when you delete a part or put one text over another.
+
+With it on, the page makes room: a part you drag goes between the others, and they move along as they would in an app. The button is in the tools, and in the menu of a right click.
+
+### Keys
+
+| Keys                                   | What they do                                     |
+| -------------------------------------- | ------------------------------------------------ |
+| Arrows, with `Shift` for longer steps  | Move what you chose                              |
+| `Enter`                                | Write in it                                      |
+| `Delete`                               | Delete it                                        |
+| `Ctrl` `D`                             | Copy it                                          |
+| `Ctrl` `Z`, `Ctrl` `Shift` `Z`         | Take the last change back, do it again           |
+| `]` and `[`                            | To the front, to the back                        |
+| `Esc`                                  | Choose nothing                                   |
+
+## The tools
+
+The bar with the tools stands where you want it: drag it by its dots to another side of the board, or click the dots and choose one. *Hide the tools* leaves only a small
+button that brings them back. The app remembers what you chose.
 
 ## Try it
 
 On the board the pages stand still. Press the triangle to use the one you chose: buttons, tabs and menus do what they would do in the app, and
-a link to another page takes you there. The three screens below the board show a page as on a computer, a tablet and a phone.
+a link to another page takes you there. The three screens in the tools show a page as on a computer, a tablet and a phone.
 
 ## Have it built
 

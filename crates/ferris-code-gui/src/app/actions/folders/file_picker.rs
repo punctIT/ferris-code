@@ -11,6 +11,7 @@ use rfd::FileDialog;
 
 use crate::platform::desktop::file_dialog;
 use crate::state::Pick;
+use crate::themes::format::PICTURES;
 
 const NO_DIALOG: &str =
     "This system has no window for choosing files. Install xdg-desktop-portal or zenity.";
@@ -156,18 +157,28 @@ fn title(pick: Pick) -> &'static str {
         Pick::Files => "Add files",
         Pick::Images => "Add images",
         Pick::Folder => "Add a folder",
+        Pick::Theme => "Add the folder of a theme",
+        Pick::Background => "Choose a background",
+        Pick::Mascot => "Choose the GIF of a mascot",
+        Pick::MascotFolder => "Choose the folder of a mascot",
     }
 }
 
 fn ask(dialog: FileDialog, pick: Pick) -> Vec<PathBuf> {
     match pick {
-        Pick::Workspace | Pick::Folder => dialog.pick_folder().into_iter().collect(),
+        Pick::Workspace | Pick::Folder | Pick::Theme | Pick::MascotFolder => {
+            dialog.pick_folder().into_iter().collect()
+        }
         Pick::Preview => dialog.pick_file().into_iter().collect(),
         Pick::Files => dialog.pick_files().unwrap_or_default(),
         Pick::Images => dialog
             .add_filter("Images", &PICTURE_ENDINGS)
             .pick_files()
             .unwrap_or_default(),
+        Pick::Background | Pick::Mascot => {
+            let dialog = dialog.add_filter("Pictures", &PICTURES);
+            dialog.pick_file().into_iter().collect()
+        }
     }
 }
 

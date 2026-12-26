@@ -3,6 +3,7 @@ pub(super) mod token_count;
 const UNKNOWN: u32 = 16_000;
 const LARGEST: u32 = 200_000;
 const TIGHT: u32 = 16_000;
+const MOST_SERVED: usize = 16_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
@@ -57,7 +58,7 @@ impl Budget {
 
     pub fn served_bytes(self) -> usize {
         let share = if self.is_tight() { 6 } else { 2 };
-        (self.most as usize / share).clamp(600, 80_000)
+        (self.most as usize / share).clamp(600, MOST_SERVED)
     }
 
     pub(super) fn smaller(self) -> Self {
@@ -82,6 +83,13 @@ mod tests {
         assert_eq!(Budget::new(Some(4096), Some(250_000)).most, 4096);
         assert_eq!(Budget::new(None, None).most, UNKNOWN);
         assert_eq!(Budget::new(Some(1_000_000), None).most, LARGEST);
+    }
+
+    #[test]
+    fn tools_of_servers_never_fill_a_request() {
+        assert_eq!(Budget::of(8000).served_bytes(), 1333);
+        assert_eq!(Budget::of(24_000).served_bytes(), 12_000);
+        assert_eq!(Budget::of(200_000).served_bytes(), MOST_SERVED);
     }
 
     #[test]

@@ -1,0 +1,13 @@
+name = "Paper"
+author = "punctIT"
+
+[background]
+scene = "none"
+
+[text]
+size = 105
+
+[light]
+bg = "#F7F1E3"
+text = "#33291C"
+accent = "#8A5A1F"

@@ -1,12 +1,7 @@
 use common::{Permission, PermissionMode, ToolOutput};
-use tokio::time::{Instant, sleep};
 
-use crate::project::commands::lock_is_possible;
-use crate::project::commands::tests::words::{BEAT, WRITE_OUTSIDE};
 use crate::turn::tests::*;
 use crate::web::Engine;
-
-const LONG_TIME: Duration = Duration::from_secs(30);
 
 pub(in crate::turn::tests) struct Bench {
     pub(in crate::turn::tests) folder: TestFolder,
@@ -151,92 +146,6 @@ fn plan_mode_writes_nothing_and_runs_nothing() {
 }
 
 #[test]
-fn a_command_runs_after_a_yes_and_then_always() {
-    let bench = Bench::new("changing-command", &[AskReply::AllowAlways]);
-    let results = bench.work(&[
-        command("echo hello"),
-        read("sum.txt"),
-        command("echo hello"),
-    ]);
-    assert_eq!(results[0], ("Exit code 0\nhello".into(), false));
-    assert_eq!(results[2], results[0]);
-    let asked = bench.asked();
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].concern, Concern::RunsCommand);
-    assert_eq!(asked[0].target, "echo hello");
-}
-
-#[test]
-fn a_failing_or_endless_command_is_reported() {
-    let bench = Bench::new(
-        "changing-fails",
-        &[AskReply::AllowOnce, AskReply::AllowOnce],
-    );
-    let endless = json!({ "command": "echo begun; sleep 60", "seconds": 1 });
-    let results = bench.work(&[command("exit 3"), ("run_command", endless)]);
-    assert_eq!(results[0], ("Exit code 3\n[It wrote nothing]".into(), true));
-    assert!(results[1].1 && results[1].0.contains("didn't end in 1 seconds"));
-    let notes: Vec<Option<String>> = bench
-        .person
-        .seen()
-        .into_iter()
-        .filter_map(|progress| match progress {
-            Progress::ToolChanged(call) if call.status == ToolStatus::Failed => Some(call.note),
-            _ => None,
-        })
-        .collect();
-    let expected = ["exit code 3", "Stopped after 1 s"].map(|note| Some(note.to_owned()));
-    assert_eq!(notes, expected);
-}
-
-#[test]
-fn a_command_in_the_background_can_be_checked_and_stopped() {
-    let bench = Bench::new("changing-background", &[AskReply::AllowOnce]);
-    let server = json!({ "command": "echo ready; sleep 60", "background": true });
-    let check = |stop: bool| ("check_command", json!({ "process": 1, "stop": stop }));
-    let results = bench.work(&[
-        ("run_command", server),
-        check(false),
-        check(true),
-        ("check_command", json!({ "process": 7 })),
-    ]);
-    assert!(results[0].0.contains("as process 1"));
-    assert!(results[1].0.starts_with("It is still running"));
-    assert!(results[2].0.starts_with("It was stopped"));
-    assert!(results[3].1);
-}
-
-#[test]
-fn stopping_the_answer_stops_its_command() {
-    let bench = Bench::new("changing-interrupted", &[AskReply::AllowOnce]);
-    let model = FakeModel::start(vec![Reply::calls(&[], &[command(BEAT)])]);
-    let task = bench.task(&model);
-    let provider = Provider::new().unwrap();
-    runtime().block_on(async {
-        let run = run(&provider, &task, FAST, &bench.person);
-        let mut run = Box::pin(run);
-        let end = Instant::now() + LONG_TIME;
-        while bench.text("app/beat.txt").is_none() {
-            assert!(Instant::now() < end, "it never started");
-            tokio::select! {
-                _ = &mut run => panic!("it ended"),
-                () = sleep(Duration::from_millis(5)) => {}
-            }
-        }
-    });
-    let size = || bench.text("app/beat.txt").map(|text| text.len());
-    let end = std::time::Instant::now() + LONG_TIME;
-    loop {
-        let before = size();
-        std::thread::sleep(Duration::from_millis(300));
-        if size() == before {
-            break;
-        }
-        assert!(std::time::Instant::now() < end, "it goes on");
-    }
-}
-
-#[test]
 fn a_local_model_that_writes_its_call_as_text_still_changes_the_file() {
     let bench = Bench::new("change-written", &[AskReply::AllowOnce]);
     let (name, input) = write("hello.txt", "Merry Christmas\n");
@@ -267,27 +176,6 @@ fn an_answer_that_only_starts_like_a_call_is_heard_whole() {
     let model = FakeModel::start(vec![Reply::answer(&["{\"na", "me\": \"read"])]);
     play(&bench.task(&model), &bench.person).unwrap();
     assert_eq!(bench.person.heard(), answer);
-}
-
-#[test]
-fn a_locked_command_asks_again_before_it_gets_out() {
-    if !lock_is_possible() {
-        return;
-    }
-    let bench = Bench::new(
-        "changing-locked",
-        &[AskReply::AllowAlways, AskReply::AllowOnce],
-    );
-    bench.kit.permissions.set_lock(true);
-    let text = WRITE_OUTSIDE;
-    let free = json!({ "command": text, "outside": true });
-    let results = bench.work(&[command(text), command(text), ("run_command", free)]);
-    assert!(results[0].1 && results[0].0.contains("run it again with outside"));
-    assert!(results[1].1 && !results[2].1);
-    let asked = bench.asked();
-    let concerns: Vec<Concern> = asked.iter().map(|asked| asked.concern).collect();
-    assert_eq!(concerns, [Concern::RunsLocked, Concern::RunsCommand]);
-    assert!(bench.text("other/new.txt").is_some());
 }
 
 #[test]

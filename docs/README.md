@@ -12,8 +12,9 @@
 8. [Agents](using/extending/agents.md): helper agents, and how to write your own
 9. [Skills and rules](using/extending/skills-and-rules.md): commands with `/`, skills and `AGENTS.md`
 10. [MCP servers](using/extending/mcp-servers.md): more tools for the model
-11. [Your data](using/your-data.md): where it is kept and what leaves your computer
-12. [What it uses](using/performance.md): memory and processor, measured
+11. [Themes](using/themes.md): colours, backgrounds, fonts and a mascot of your own
+12. [Your data](using/your-data.md): where it is kept and what leaves your computer
+13. [What it uses](using/performance.md): memory and processor, measured
 
 ## For those who want to change it
 

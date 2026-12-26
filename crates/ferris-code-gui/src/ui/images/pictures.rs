@@ -118,7 +118,7 @@ pub fn forget(ctx: &Context, path: &Path) {
     lock(&gallery).slots.retain(|(known, _), _| known != path);
 }
 
-fn middle_of(texture: Vec2, shown: Vec2) -> Rect {
+pub fn middle_of(texture: Vec2, shown: Vec2) -> Rect {
     let wider = (texture.x * shown.y) / (texture.y * shown.x);
     if !wider.is_finite() {
         return WHOLE;

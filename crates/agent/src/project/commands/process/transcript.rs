@@ -10,10 +10,16 @@ pub struct Transcript {
     first: Vec<u8>,
     last: VecDeque<u8>,
     lost: bool,
+    written: usize,
 }
 
 impl Transcript {
+    pub fn written(&self) -> usize {
+        self.written
+    }
+
     pub fn add(&mut self, bytes: &[u8]) {
+        self.written += bytes.len();
         let room = MOST_FIRST.saturating_sub(self.first.len());
         let (first, rest) = bytes.split_at(room.min(bytes.len()));
         self.first.extend_from_slice(first);
@@ -42,30 +48,51 @@ impl Transcript {
     }
 
     pub fn shortened(&self, most_bytes: usize) -> String {
-        let (mut start, mut end) = self.lines();
-        let size = |lines: &[String]| lines.iter().map(|line| line.len() + 1).sum::<usize>();
-        if end.is_empty() {
-            if size(&start) <= most_bytes {
-                return start.join("\n");
-            }
-            end.clone_from(&start);
-        }
-        let mut room = most_bytes / 3;
-        let fits = |line: &String, room: &mut usize| {
-            let fits = line.len() < *room;
-            *room = room.saturating_sub(line.len() + 1);
-            fits
-        };
-        let kept = start.iter().take_while(|line| fits(line, &mut room));
-        start.truncate(kept.count());
-        let mut room = most_bytes - most_bytes / 3;
-        let kept = end.iter().rev().take_while(|line| fits(line, &mut room));
-        let kept = kept.count();
-        end.drain(..end.len() - kept);
-        start.push("[The middle was left out]".into());
-        start.append(&mut end);
-        start.join("\n")
+        let (start, end) = self.lines();
+        without_the_middle(start, end, most_bytes)
     }
+
+    pub fn since(&self, heard: usize, most_bytes: usize) -> String {
+        if heard == 0 {
+            return self.shortened(most_bytes);
+        }
+        without_the_middle(self.lines_since(heard), Vec::new(), most_bytes)
+    }
+
+    pub fn lines_since(&self, heard: usize) -> Vec<String> {
+        let mut all = self.first.clone();
+        all.extend(&self.last);
+        let least = if self.lost { self.first.len() } else { 0 };
+        let known = all.len().saturating_sub(self.written.saturating_sub(heard));
+        let known = known.max(least);
+        let line = all[..known].iter().rposition(|byte| *byte == b'\n');
+        tidy(&all[line.map_or(0, |end| end + 1).max(least)..])
+    }
+}
+
+fn without_the_middle(mut start: Vec<String>, mut end: Vec<String>, most_bytes: usize) -> String {
+    let size = |lines: &[String]| lines.iter().map(|line| line.len() + 1).sum::<usize>();
+    if end.is_empty() {
+        if size(&start) <= most_bytes {
+            return start.join("\n");
+        }
+        end.clone_from(&start);
+    }
+    let mut room = most_bytes / 3;
+    let fits = |line: &String, room: &mut usize| {
+        let fits = line.len() < *room;
+        *room = room.saturating_sub(line.len() + 1);
+        fits
+    };
+    let kept = start.iter().take_while(|line| fits(line, &mut room));
+    start.truncate(kept.count());
+    let mut room = most_bytes - most_bytes / 3;
+    let kept = end.iter().rev().take_while(|line| fits(line, &mut room));
+    let kept = kept.count();
+    end.drain(..end.len() - kept);
+    start.push("[The middle was left out]".into());
+    start.append(&mut end);
+    start.join("\n")
 }
 
 fn tidy(bytes: &[u8]) -> Vec<String> {
@@ -131,6 +158,23 @@ mod tests {
         assert_eq!(of(text).last_lines(1), ["end"]);
         assert_eq!(of(text).shortened(100), "ok    1\n100%\nend");
         assert_eq!(of("").shortened(100), "");
+    }
+
+    #[test]
+    fn only_what_is_new_is_told_again() {
+        let mut transcript = of("one\ntwo\n");
+        let heard = transcript.written();
+        assert_eq!(transcript.since(0, 100), "one\ntwo");
+        assert_eq!(transcript.since(heard, 100), "");
+        transcript.add(b"three\nfo");
+        assert_eq!(transcript.since(heard, 100), "three\nfo");
+        let heard = transcript.written();
+        transcript.add(b"ur\n");
+        assert_eq!(transcript.since(heard, 100), "four");
+        let text: String = (1..=40_000).map(|n| format!("line {n}\n")).collect();
+        transcript.add(text.as_bytes());
+        let news = transcript.since(heard, 3000);
+        assert!(!news.contains("three") && news.ends_with("\nline 40000"));
     }
 
     #[test]

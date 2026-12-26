@@ -1,0 +1,313 @@
+.tool {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 6px 24px #0000003d, 0 1px 3px #0000002e;
+}
+
+[data-side="top"], [data-side="bottom"] {
+  left: 50%;
+  translate: -50%;
+}
+
+[data-side="left"], [data-side="right"] {
+  top: 50%;
+  translate: 0 -50%;
+}
+
+#bar[data-side="bottom"] { bottom: 14px; }
+#bar[data-side="top"] { top: 14px; }
+#bar[data-side="left"] { left: 14px; }
+#bar[data-side="right"] { right: 14px; }
+#bar:is([data-side="left"], [data-side="right"]), #bar:is([data-side="left"], [data-side="right"]) > .group { flex-direction: column; }
+
+#back { opacity: 0.75; }
+#back:hover { opacity: 1; }
+#back[data-side="bottom"] { bottom: 8px; }
+#back[data-side="top"] { top: 8px; }
+#back[data-side="left"] { left: 8px; }
+#back[data-side="right"] { right: 8px; }
+
+#bar > .grip {
+  width: 18px;
+  color: var(--muted);
+  cursor: grab;
+}
+
+#bar:is([data-side="left"], [data-side="right"]) > .grip {
+  width: 30px;
+  height: 18px;
+}
+
+#bar:is([data-side="left"], [data-side="right"]) > .grip svg { rotate: 90deg; }
+
+#menu {
+  z-index: 4;
+  display: block;
+  min-width: 212px;
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#menu > button {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  justify-items: start;
+  gap: 9px;
+  width: 100%;
+  padding: 0 10px 0 7px;
+  font: inherit;
+}
+
+#menu > .fill::before { margin-left: 1px; }
+
+#menu > hr {
+  margin: 5px 8px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+#menu kbd {
+  color: var(--muted);
+  font: 11.5px system-ui, sans-serif;
+}
+
+#pill { transition: opacity 0.12s; }
+
+#pill.away {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.group:not([hidden]) ~ .group {
+  margin-left: 5px;
+  padding-left: 5px;
+  border-left: 1px solid var(--border);
+}
+
+#bar:is([data-side="left"], [data-side="right"]) > .group:not([hidden]) ~ .group {
+  margin: 5px 0 0;
+  padding: 5px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.group.off {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.tool button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+}
+
+.tool button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+
+.tool button.on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.tool svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool output {
+  min-width: 42px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.tool input:not([type="range"]) {
+  box-sizing: border-box;
+  width: 36px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.tool input:not([type="range"]):is(:hover, :focus) { border-color: var(--border); }
+.tool input:not([type="range"]):focus { border-color: var(--accent); }
+
+.tool .fill::before, .tool .ink::before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--text) 35%, transparent);
+  border-radius: 50%;
+  background: var(--shown);
+}
+
+.tool .ink::before {
+  content: 'A';
+  height: 20px;
+  border: 0;
+  border-bottom: 3.5px solid var(--shown);
+  border-radius: 0;
+  background: none;
+  font: 600 14px/16px system-ui, sans-serif;
+  text-align: center;
+}
+
+.tool .clear::before {
+  background: linear-gradient(135deg, transparent 46%, #e5484d 46% 54%, transparent 54%);
+}
+
+:is(#bar, #back, #pill) button::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 11px);
+  left: 50%;
+  translate: -50%;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#pill button::after, :is(#bar, #back)[data-side="top"] button::after {
+  bottom: auto;
+  top: calc(100% + 11px);
+}
+
+:is(#bar, #back):is([data-side="left"], [data-side="right"]) button::after {
+  top: 50%;
+  bottom: auto;
+  left: calc(100% + 11px);
+  translate: 0 -50%;
+}
+
+:is(#bar, #back)[data-side="right"] button::after {
+  left: auto;
+  right: calc(100% + 11px);
+}
+
+:is(#bar, #back, #pill) button:hover::after {
+  opacity: 1;
+  transition: opacity 0.12s 0.45s;
+}
+
+#pill:has(+ #colours:not([hidden])) button::after { display: none; }
+
+#colours {
+  z-index: 5;
+  display: grid;
+  gap: 9px;
+  width: 212px;
+  padding: 11px;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+
+#colours .swatches button {
+  width: 100%;
+  height: 26px;
+}
+
+.field {
+  position: relative;
+  height: 118px;
+  border-radius: 8px;
+  background:
+    linear-gradient(to top, #000, transparent),
+    linear-gradient(to right, #fff, transparent),
+    var(--hue);
+  cursor: crosshair;
+}
+
+.field > i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0006;
+  pointer-events: none;
+}
+
+.hue {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  border-radius: 6px;
+  outline: none;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.hue::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px #0006;
+}
+
+.tool input.code:not([type="range"]) {
+  width: 100%;
+  border-color: var(--border);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+@media (max-width: 460px) {
+  #bar:is([data-side="top"], [data-side="bottom"]) > .group:nth-child(3) { display: none; }
+}
+
+@media (max-height: 500px) {
+  #bar:is([data-side="left"], [data-side="right"]) > .group:nth-child(3) { display: none; }
+}

@@ -9,9 +9,9 @@
 | Conversations, helpers, what they wrote to each other, side chats | `sessions/`, one file each                               |
 | Providers and their models, also [your own](providers.md#a-provider-of-your-own) | `providers.toml`, without the keys |
 | Folders you trust            | `trusted.toml`; *Stop trusting it* in [Workspaces](using-the-agent.md#workspaces) takes one out |
-| Commands you always allow    | `allowed-commands.toml`; delete a line to be asked again          |
-| Sites you always allow       | `allowed-sites.toml`; delete a line to be asked again             |
-| Servers of projects, and their tools, you always allow | `allowed-servers.toml` and `allowed-tools.toml` |
+| Commands, sites and tools you always allow | In the project itself: [`.ferris/allowed.toml`](using-the-agent.md#what-you-always-allow) |
+| Which of those you approved on this computer | `approved-here.toml`, only fingerprints           |
+| Servers of projects you let start | `allowed-servers.toml`, only fingerprints                    |
 | Servers of projects you turned off | `servers-off.toml`                                          |
 | Which search engine you use, and whether the agent may search | `search.toml`                 |
 | Whether commands are kept in the project | `command-lock.toml`                                |
@@ -20,6 +20,8 @@
 | Files as they were before a change | `changes/`, one folder for each session, deleted with it    |
 | What you used                | `usage.toml`, the last 7 days                                     |
 | Theme, preferences, panels   | `settings.toml`                                                   |
+| [Themes](themes.md) you added | `themes/`, one folder for each                                   |
+| Whether to look for new versions, and the last one found | `releases.toml`                       |
 | What the service did last    | `service.log`, without your messages or keys                      |
 | Cookies, sign-ins and saved files of the [sites in the panel](panel/web-pages.md) | `browser/`, in a place of its own, see below |
 | What the engine of [Ferris Studio](panel/ferris-studio.md) keeps for itself; the designs are in your project | `studio/`, next to `browser/` |
@@ -53,6 +55,7 @@ Everything above stays, so that you find it again if you install the app later. 
 - A design in Ferris Studio sends nothing and loads nothing: its engine has no way to the network.
 - What the agent asks an [MCP server](extending/mcp-servers.md) goes to that server. You are asked first here too. When you sign in to one, its
   site sees your visit and the name *ferris-code*.
+- Once a day the app asks GitHub which version of ferris-code is the newest. GitHub sees the visit, and nothing about you is sent. Turn it off in **Settings → About**.
 - When you push or change branches, git talks to the place your project comes from, as it does in a terminal.
 
 ferris-code itself sends nothing else: it has no account and collects nothing about you.

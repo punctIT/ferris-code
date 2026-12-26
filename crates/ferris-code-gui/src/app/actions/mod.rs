@@ -2,6 +2,8 @@ pub(super) mod folders;
 mod messages;
 mod screens;
 
+use std::path::Path;
+
 use eframe::egui::{self, OpenUrl};
 
 use common::{ClientRequest, PermissionMode};
@@ -16,6 +18,12 @@ use crate::views::side_panels::preview::side_input;
 pub(super) const STUDIO: &str = "/studio ";
 
 impl FerrisCodeApp {
+    pub(super) fn show_folder(&mut self, folder: &Path) {
+        if !file_manager::show(folder) {
+            self.store.error = Some("This folder can't be opened.".into());
+        }
+    }
+
     pub(super) fn handle(&mut self, ctx: &egui::Context, actions: Vec<Action>) {
         if !actions.is_empty() {
             self.store.error = None;
@@ -59,11 +67,7 @@ impl FerrisCodeApp {
                         self.request(ClientRequest::DeleteSession(session));
                     }
                 }
-                Action::ShowFolder(folder) => {
-                    if !file_manager::show(folder.as_ref()) {
-                        self.store.error = Some("This folder can't be opened.".into());
-                    }
-                }
+                Action::ShowFolder(folder) => self.show_folder(folder.as_ref()),
                 Action::History { forward } => match self.state.step_history(forward) {
                     Some(View::Session(id)) if self.store.session(id).is_some() => {
                         self.open_session(id);
@@ -306,6 +310,16 @@ impl FerrisCodeApp {
                     self.request(ClientRequest::ForgetSearchKey(engine));
                 }
                 Action::LockCommands(on) => self.request(ClientRequest::LockCommands(on)),
+                Action::MakeTheme => self.start_own_theme(ctx),
+                Action::RemoveTheme(id) => self.remove_theme(&id),
+                Action::ShowThemes => {
+                    let themes = self.state.appearance.library.prepared_folder();
+                    if let Ok(themes) = themes.map(Path::to_owned) {
+                        self.show_folder(&themes);
+                    }
+                }
+                Action::WatchReleases(on) => self.request(ClientRequest::WatchReleases(on)),
+                Action::LookForRelease => self.request(ClientRequest::LookForRelease),
                 Action::AllowAgentModels(allowed) => {
                     self.request(ClientRequest::AllowAgentModels(allowed));
                 }

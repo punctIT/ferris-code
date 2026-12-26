@@ -33,7 +33,7 @@ Ferris Studio is a board that shows every file in `designs/` side by side. The u
 
 ## Change the design
 
-The user also changes the files by hand. Read a file again before each change, keep what they did, and edit only the part they mean instead of writing the file again. What all pages share, change in all of them.
+The user also changes the files by hand. Read a file again before each change, keep what they did, and edit only the part they mean instead of writing the file again. What they moved, resized or coloured stands in the `style` of an element, as `translate`, `width`, `font-size` and the like: leave it there unless they ask for something else. What all pages share, change in all of them.
 
 ## Build it
 

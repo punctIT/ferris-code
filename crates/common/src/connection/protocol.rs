@@ -4,7 +4,7 @@ use crate::{
     Activity, AllowedModels, Ask, AskId, AskReply, Block, BusyFor, Choice, CommandLock, DesignInfo,
     Earlier, FileView, FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft,
     McpServer, Message, MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId,
-    Prompts, ProviderDraft, ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage,
+    Prompts, ProviderDraft, ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage, ReleaseInfo,
     SearchEngine, SearchInfo, SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary,
     SignInStep, TeamChange, TeamSoFar, WaitingId, WaitingMessage, Wanted, Workspace, WorkspaceInfo,
 };
@@ -126,6 +126,8 @@ pub enum ClientRequest {
     ReadUsage,
     LockCommands(bool),
     AllowAgentModels(AllowedModels),
+    WatchReleases(bool),
+    LookForRelease,
     UpdateSearch(SearchUpdate),
     ForgetSearchKey(SearchEngine),
     ReadMcpServers(Option<String>),
@@ -161,6 +163,7 @@ pub struct Welcome {
     pub search: SearchInfo,
     pub lock: CommandLock,
     pub agent_models: AllowedModels,
+    pub releases: ReleaseInfo,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -175,6 +178,7 @@ pub enum ServerEvent {
     Search(SearchInfo),
     Lock(CommandLock),
     AgentModels(AllowedModels),
+    Releases(ReleaseInfo),
     SessionCreated(SessionSummary),
     AsideStarted {
         session: SessionId,

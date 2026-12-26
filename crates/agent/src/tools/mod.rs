@@ -13,7 +13,8 @@ pub(crate) use action::report::clip;
 pub use action::report::{Refusal, Report, most_bytes};
 pub use action::scene::{Scene, Wanted};
 pub use action::{
-    Action, Look, changed_file, checks, gives_a_page, may_repeat, read_again, steps_in, touches,
+    Action, Look, can_look_again, changed_file, checks, gives_a_page, may_repeat, read_again,
+    steps_in, tasks_in, touches,
 };
 pub use agents::share_tasks::{NAME as SHARE_TASKS, ShareTasks};
 pub use agents::spawn_agent::{Errand, NAME as SPAWN_AGENT, OtherModels, SpawnAgent};

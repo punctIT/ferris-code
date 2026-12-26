@@ -1,7 +1,8 @@
+mod footer;
 mod group;
 pub mod session_row;
 
-use eframe::egui::{self, Id, Pos2, Rect, ScrollArea, Stroke, Ui, Vec2};
+use eframe::egui::{self, Id, Pos2, Rect, ScrollArea, Ui, Vec2};
 
 use crate::state::{Action, View};
 use crate::ui::icons::Icon;
@@ -19,7 +20,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
     nav(ui, cx);
     widgets::gap(ui, 12.0);
 
-    let footer_height = 50.0;
+    let footer_height = footer::height(ui.ctx(), cx);
     let list_height = (ui.available_height() - footer_height).max(0.0);
     ScrollArea::vertical()
         .id_salt("sidebar-sessions")
@@ -27,7 +28,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         .auto_shrink([false, false])
         .show(ui, |ui| sessions(ui, cx));
 
-    footer(ui, cx);
+    footer::show(ui, cx);
 }
 
 fn nav(ui: &mut Ui, cx: &mut ViewContext<'_>) {
@@ -120,18 +121,5 @@ fn placeholder(ui: &Ui, cx: &ViewContext<'_>, arrived: f32) {
             top += 39.0;
         }
         top += 12.0;
-    }
-}
-
-fn footer(ui: &mut Ui, cx: &mut ViewContext<'_>) {
-    let rect = ui.available_rect_before_wrap();
-    ui.painter().hline(
-        rect.x_range(),
-        rect.top(),
-        Stroke::new(1.0, color::divider()),
-    );
-    ui.add_space(8.0);
-    if widgets::nav_row(ui, Icon::Settings, color::secondary(), "Settings", None).clicked() {
-        cx.act(Action::OpenSettings(None));
     }
 }

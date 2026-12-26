@@ -55,7 +55,12 @@ impl Hub {
             search: self.search.info(),
             lock: self.lock.info(),
             agent_models: self.agent_models.allowed(),
+            releases: self.releases.info(),
         }
+    }
+
+    pub(super) fn publish_releases(&self) {
+        self.emit(To::Everyone, &ServerEvent::Releases(self.releases.info()));
     }
 
     pub(super) fn publish_providers(&self) {

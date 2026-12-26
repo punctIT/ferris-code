@@ -136,7 +136,9 @@ fn ferris_fits_his_window() {
     let window = Rect::from_min_size(Pos2::ZERO, window_size());
     let stage = stage_in_window();
     assert!(window.contains_rect(box_on_stage().translate(stage)));
-    assert!(window.contains_rect(body_on_stage().translate(stage)));
+    assert!(
+        window.contains_rect(mascot::body(&Context::default(), box_on_stage()).translate(stage))
+    );
     let widest_shift = bubble::WIDTH / 2.0 + SCREEN_GAP - stage_size().x / 2.0;
     assert!(window.width() / 2.0 >= widest_shift + bubble::WIDTH / 2.0);
 }

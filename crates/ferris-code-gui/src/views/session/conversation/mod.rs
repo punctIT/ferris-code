@@ -11,6 +11,7 @@ use crate::state::Action;
 use crate::state::store::OpenSession;
 use crate::ui::icons::Icon;
 use crate::ui::motion::frame_pacing;
+use crate::ui::surfaces::glass::Behind;
 use crate::ui::text::selection;
 use crate::ui::theme::color;
 use crate::ui::widgets::{self, IconButton, Shimmer};
@@ -63,6 +64,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, id: SessionId) {
                         busy: open.is_busy(),
                         workspace: open.summary.workspace.as_ref(),
                         fixed_workspace: true,
+                        behind: Behind::Page,
                     },
                 );
             });

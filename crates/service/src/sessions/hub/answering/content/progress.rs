@@ -3,6 +3,7 @@ use common::{Activity, Block, ServerEvent, SessionId, Thoughts, ToolOutput, Tool
 
 use crate::sessions::hub::Hub;
 use crate::sessions::hub::publishing::To;
+use crate::storage::log;
 
 const MOST_THOUGHTS: usize = 64 * 1024;
 
@@ -14,6 +15,7 @@ impl Hub {
         }
         match progress {
             Progress::Waiting => self.lead_is_now(id),
+            Progress::Asleep => self.falls_asleep(id),
             Progress::Thinking => {
                 self.set_activity(id, Activity::Thinking);
                 let run = self.session(id).and_then(|s| s.run.as_ref());
@@ -24,6 +26,7 @@ impl Hub {
             }
             Progress::Limits(limits) => self.learn_limits(id, limits),
             Progress::Used(usage) => self.spent(id, usage),
+            Progress::NotReused(why) => log::line(&format!("session {}: {why}", id.0)),
             Progress::Thought(thought) => self.think(id, thought),
             Progress::Text(text) => self.write(id, text),
             Progress::StartedOver => self.start_over(id),

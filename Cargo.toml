@@ -45,6 +45,8 @@ eframe = "0.38"
 glam = "0.34"
 bytemuck = { version = "1", features = ["derive"] }
 syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
+fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
+skrifa = { version = "0.49", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }

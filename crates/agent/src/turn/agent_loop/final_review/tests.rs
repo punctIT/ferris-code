@@ -97,6 +97,23 @@ fn open_steps_and_empty_promises_are_noticed() {
 }
 
 #[test]
+fn the_last_step_is_closed_without_asking_the_model() {
+    let review = |states: &[&str]| {
+        let label = |state: &&str| json!({ "label": "Write", "state": state });
+        let steps: Vec<Value> = states.iter().map(label).collect();
+        after(&[well(call("update_tasks", &json!({ "tasks": steps })))])
+    };
+    let closed = review(&["done", "active"]).closes("It runs.").unwrap();
+    assert!(closed.iter().all(|step| step.state == TaskState::Done));
+    assert_eq!(review(&["done", "active"]).closes("Which one?"), None);
+    assert_eq!(review(&["active", "pending"]).closes("It runs."), None);
+    assert_eq!(review(&["done", "done"]).closes("It runs."), None);
+    let mut review = review(&["active"]);
+    review.starts_over(false);
+    assert_eq!(review.closes("It runs."), None);
+}
+
+#[test]
 fn agents_that_were_asked_for_have_to_start() {
     let mut review = Review::of(true);
     review.saw(&change("sender.ps1"), &Done::well("ok"));

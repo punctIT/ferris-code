@@ -22,6 +22,10 @@ pub const SIGNS: [&str; 9] = [
     "not permitted",
 ];
 
+pub const WAY_OUT: &str =
+    "Needed to write outside the project or in .git, like installing or git commit";
+pub const LIMITS: &str = "[Here a command can't write outside the project or in .git. If that is the reason, run it again with outside.]";
+
 const DOES_NOTHING: &str = ":";
 
 pub struct Locked(Child);

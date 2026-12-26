@@ -34,6 +34,12 @@ impl<T: Default + Serialize + DeserializeOwned> SavedFile<T> {
         })
     }
 
+    pub fn remove(&self) {
+        if let Some(path) = &self.path {
+            let _ = fs::remove_file(path);
+        }
+    }
+
     pub fn write(&self, content: &T) {
         if let Some(path) = &self.path
             && let Err(err) = replace(path, content)

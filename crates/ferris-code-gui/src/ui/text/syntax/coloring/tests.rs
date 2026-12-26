@@ -90,14 +90,14 @@ fn another_text_language_or_theme_begins_again() {
     let mut painter = Painter::default();
     painter.color(&order(1, "python", "a = 1\nb = 2\nc"));
     let others = [
-        ("python", "a = 1\nb = 3\nc", false),
-        ("ruby", "a = 1\nb = 2\nc = 3", false),
-        ("python", "a = 1\nb = 2\nc = 3", true),
+        ("python", "a = 1\nb = 3\nc", 0),
+        ("ruby", "a = 1\nb = 2\nc = 3", 0),
+        ("python", "a = 1\nb = 2\nc = 3", 1),
     ];
-    for (key, (lang, text, is_light)) in others.into_iter().enumerate() {
+    for (key, (lang, text, look)) in others.into_iter().enumerate() {
         let mut order = order(key as u64 + 2, lang, text);
-        order.is_light = is_light;
-        assert_eq!(painter.color(&order).1, None, "{lang} {text} {is_light}");
+        order.look = look;
+        assert_eq!(painter.color(&order).1, None, "{lang} {text} {look}");
     }
 }
 

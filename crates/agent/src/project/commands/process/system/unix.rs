@@ -40,6 +40,12 @@ pub fn shell(text: &str) -> Command {
     shell
 }
 
+pub fn in_folder(folder: &str, text: &str) -> String {
+    let place = folder.replace('\'', r"'\''");
+    let here = if place.starts_with('-') { "./" } else { "" };
+    format!("cd '{here}{place}' && {text}")
+}
+
 pub fn about_shell() -> &'static str {
     if has_bash() { "with bash" } else { "with sh" }
 }

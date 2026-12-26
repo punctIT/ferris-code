@@ -20,6 +20,10 @@ pub fn command(text: &str, folder: &Path) -> Command {
     command
 }
 
+pub fn in_folder(folder: &str, text: &str) -> String {
+    system::in_folder(folder, text)
+}
+
 pub fn quietly(program: &Path) -> Command {
     let mut command = Command::new(program);
     command.envs(SETTINGS);

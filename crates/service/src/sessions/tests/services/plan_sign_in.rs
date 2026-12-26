@@ -35,7 +35,7 @@ impl Desk {
 
     fn open(&self) -> App {
         let site = self.site.with(&self.model);
-        App::start_with(self.folder.path().into(), &self.keys, site)
+        App::start_with(self.folder.path().into(), &self.keys, site, None)
     }
 }
 

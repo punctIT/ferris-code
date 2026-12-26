@@ -7,6 +7,9 @@ use crate::project::commands::process::system::Family;
 
 pub const SIGNS: [&str; 0] = [];
 
+pub const WAY_OUT: &str = "";
+pub const LIMITS: &str = "";
+
 pub struct Locked(Infallible);
 
 impl Locked {

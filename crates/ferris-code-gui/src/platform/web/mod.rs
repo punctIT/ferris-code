@@ -6,6 +6,7 @@ mod missing;
 mod place;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod scripts;
+mod stage;
 #[cfg(target_os = "linux")]
 mod webkit;
 
@@ -19,22 +20,9 @@ pub use edge::Browser;
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub use missing::Browser;
 pub use place::{Area, Place};
+pub use stage::{GUEST, HOST};
 #[cfg(target_os = "linux")]
 pub use webkit::{Browser, ROLE, helper};
-
-pub const HOST: &str = concat!(
-    include_str!("stage/board.html"),
-    "<style>",
-    include_str!("stage/board.css"),
-    "</style><script>",
-    include_str!("stage/board/view.js"),
-    include_str!("stage/board/pages.js"),
-    include_str!("stage/board/parts.js"),
-    include_str!("stage/board/hands.js"),
-    include_str!("stage/wire.js"),
-    "</script>",
-);
-pub const GUEST: &str = include_str!("stage/guest.js");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Content {

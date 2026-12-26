@@ -129,6 +129,7 @@ fn nothing_keeps_running_after_the_service_is_lost() {
     busy.activity = Activity::Working;
     store.sessions.push(busy.clone());
     let process = Process {
+        is_awaited: true,
         id: ProcessId(5),
         command: "cargo watch".into(),
         status: common::ProcessStatus::Running,

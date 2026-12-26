@@ -136,7 +136,13 @@ pub struct Usage {
     pub answered: u32,
 }
 
+const WORTH_REUSING: u32 = 2048;
+
 impl Usage {
+    pub fn is_worth_reusing(self) -> bool {
+        self.sent >= WORTH_REUSING
+    }
+
     pub fn total(self) -> u32 {
         self.sent.saturating_add(self.answered)
     }
@@ -148,6 +154,7 @@ pub struct Answer {
     pub calls: Vec<Call>,
     pub original: Option<Original>,
     pub usage: Option<Usage>,
+    pub not_reused: Option<String>,
     pub cut_short: bool,
 }
 

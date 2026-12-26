@@ -1,40 +1,52 @@
+mod colors;
 pub mod fonts;
-mod palette;
+
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use eframe::egui::{
-    self, Color32, CornerRadius, FontFamily, FontId, Id, Margin, Shadow, Stroke, TextStyle, Vec2,
+    self, Color32, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, TextStyle, Vec2,
     Visuals,
 };
 
-pub use palette::{DARK, LIGHT, Palette, blend, color, hex, is_light, lightness};
+pub use crate::themes::usual;
+pub use colors::contrast;
+pub use colors::fade::Fade;
+pub use colors::palette::{Palette, blend, chosen, chosen_id, color, hex, is_light, lightness};
 
-const FADE_SECS: f32 = 0.3;
+static TEXT_SIZE: AtomicU32 = AtomicU32::new(100);
+static CODE_SIZE: AtomicU32 = AtomicU32::new(100);
+
+fn sized(size: f32, percent: &AtomicU32) -> f32 {
+    size * percent.load(Ordering::Relaxed) as f32 / 100.0
+}
 
 pub fn sans(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Proportional)
+    FontId::new(sized(size, &TEXT_SIZE), FontFamily::Proportional)
 }
 
 pub fn medium(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(fonts::MEDIUM.into()))
+    let family = FontFamily::Name(fonts::MEDIUM.into());
+    FontId::new(sized(size, &TEXT_SIZE), family)
 }
 
 pub fn mono(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Monospace)
+    FontId::new(sized(size, &CODE_SIZE), FontFamily::Monospace)
 }
 
+#[cfg(test)]
 pub fn install(ctx: &egui::Context) {
-    fonts::install(ctx);
-    restyle(ctx);
+    write_with(ctx, &fonts::Fonts::default());
+    write_as_large_as(ctx, 100, 100);
 }
 
-pub fn follow(ctx: &egui::Context, light: bool, reduce_motion: bool) {
-    let secs = if reduce_motion { 0.0 } else { FADE_SECS };
-    let target = if light { 1.0 } else { 0.0 };
-    let t = ctx.animate_value_with_time(Id::unique("theme-lightness"), target, secs);
-    if t != lightness() {
-        palette::set_lightness(t);
-        restyle(ctx);
-    }
+pub fn write_with(ctx: &egui::Context, fonts: &fonts::Fonts) {
+    fonts::install(ctx, fonts);
+}
+
+pub fn write_as_large_as(ctx: &egui::Context, text: u32, code: u32) {
+    TEXT_SIZE.store(text, Ordering::Relaxed);
+    CODE_SIZE.store(code, Ordering::Relaxed);
+    restyle(ctx);
 }
 
 pub fn shadow(alpha: u8) -> Color32 {

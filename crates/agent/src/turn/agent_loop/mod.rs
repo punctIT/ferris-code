@@ -2,17 +2,19 @@ pub(super) mod connect_servers;
 mod final_review;
 mod repetition_guard;
 mod shared_tasks;
+mod sleeping;
+mod team_news;
 mod user_messages;
 
 use crate::context::Window;
 use crate::provider::{Answer, Call, ChatMessage, Failure, Provider, ToolSpec};
 use crate::subagent::Team;
-use crate::tools::{MAKE_PICTURE, SHARE_TASKS, SPAWN_AGENT, Toolbox};
+use crate::tools::{MAKE_PICTURE, SHARE_TASKS, SPAWN_AGENT};
 use crate::turn::agent_loop::connect_servers::connect;
 use crate::turn::agent_loop::final_review::Review;
 use crate::turn::agent_loop::repetition_guard::Guard;
 use crate::turn::agent_loop::shared_tasks::mail_on_the_list;
-use crate::turn::agent_loop::user_messages::{aloud, asks_for_agents, is_answered, listen};
+use crate::turn::agent_loop::user_messages::{asks_for_agents, listen};
 use crate::turn::model_calls::draw_picture::Easel;
 use crate::turn::model_calls::retry::Patience;
 use crate::turn::model_calls::summarize::summarize;
@@ -20,9 +22,6 @@ use crate::turn::step::{self, Done};
 use crate::turn::{Halt, Host, MOST_STEPS, Outcome, Pace, Progress, Task};
 
 pub use user_messages::Words;
-
-const FOR_THE_TEAM: &str =
-    "Do what your team asks if it is part of your task, then report only what is new.";
 
 pub(super) struct Lead<'a, H: Host> {
     provider: &'a Provider,
@@ -53,12 +52,19 @@ impl<'a, H: Host> Lead<'a, H> {
         if let Some(tools) = &task.tools {
             connect(tools, &mut history, host).await;
         }
+        if let Some(tools) = task.tools.as_ref().filter(|_| !task.is_aside)
+            && tools.mail().is_main()
+        {
+            tools.kit.commands.take_over_all(tools.mail().whose());
+        }
         let wants_agents = team.may_send() && asks_for_agents(&history);
         if wants_agents && let Some(tools) = &task.tools {
             tools.mail().expect_a_team();
         }
         let specs = task.specs();
-        let window = Window::new(history, task.model.budget, &specs);
+        let mut window = Window::new(history, task.model.budget, &specs);
+        let line = provider.line(&task.model.endpoint, &task.model.name);
+        window.pays_for_all(line.reuses_nothing());
         Self {
             provider,
             task,
@@ -81,6 +87,11 @@ impl<'a, H: Host> Lead<'a, H> {
         let ended = self.go_on().await;
         self.team.come_back().await;
         self.read_reports();
+        if let Ok(None) = ended
+            && let Some(steps) = self.review.closes(&self.outcome.said)
+        {
+            self.host.report(Progress::Tasks(steps));
+        }
         ended.map(|halt| Outcome {
             halt,
             ..self.outcome
@@ -120,7 +131,8 @@ impl<'a, H: Host> Lead<'a, H> {
             let silent = answer.content.trim().is_empty();
             let (calls, cut_short) = (answer.calls.clone(), answer.cut_short);
             let says_nothing = silent && calls.is_empty();
-            if says_nothing && !cut_short && self.may_ask_again && !self.team.is_out() {
+            let waits = self.team.is_out() || self.awaits_a_command();
+            if says_nothing && !cut_short && self.may_ask_again && !waits {
                 self.may_ask_again = false;
                 continue;
             }
@@ -154,8 +166,9 @@ impl<'a, H: Host> Lead<'a, H> {
 
     async fn hear(&mut self) -> bool {
         let reported = self.read_reports();
+        let ended = self.read_ended();
         let spoken_to = self.listen().await;
-        reported || spoken_to
+        reported || ended || spoken_to
     }
 
     async fn listen(&mut self) -> bool {
@@ -173,70 +186,6 @@ impl<'a, H: Host> Lead<'a, H> {
             }
         }
         heard
-    }
-
-    fn read_reports(&mut self) -> bool {
-        let reports = self.team.reports();
-        let any = reports.is_some();
-        if let Some(reports) = reports {
-            self.note(reports);
-        }
-        self.read_letters() || any
-    }
-
-    fn read_letters(&mut self) -> bool {
-        let Some(mail) = self.task.tools.as_ref().map(Toolbox::mail) else {
-            return false;
-        };
-        let letters = mail.open();
-        if letters.is_empty() {
-            return false;
-        }
-        let mut whole = aloud(&letters, mail.owes());
-        if is_answered(&self.window) && !self.leads() {
-            whole += &format!("\n\n[{FOR_THE_TEAM}]");
-        }
-        for letter in letters {
-            self.host.report(Progress::Read(letter));
-        }
-        self.note(ChatMessage::report(whole));
-        self.guard = Guard::default();
-        true
-    }
-
-    fn answer_letters(&self, has_no_answer: bool) {
-        let Some(mail) = self.task.tools.as_ref().map(Toolbox::mail) else {
-            return;
-        };
-        if has_no_answer {
-            mail.answers_nobody();
-        } else {
-            for letter in mail.answer(&self.outcome.said) {
-                self.host.report(Progress::Wrote(letter));
-            }
-        }
-    }
-
-    fn leads(&self) -> bool {
-        let tools = self.task.tools.as_ref();
-        tools.is_none_or(Toolbox::talks_to_the_user)
-    }
-
-    fn meet(&mut self) {
-        let tools = self.task.tools.as_ref();
-        if let Some(team) = tools.and_then(|tools| tools.mail().meets()) {
-            self.note(ChatMessage::report(team));
-        }
-    }
-
-    async fn wait_for_news(&mut self) -> bool {
-        while self.team.is_out() || self.team.settles() {
-            self.team.wait().await;
-            if self.hear().await {
-                return true;
-            }
-        }
-        false
     }
 
     fn looks_back(&mut self) -> bool {
@@ -297,8 +246,15 @@ impl<'a, H: Host> Lead<'a, H> {
         }
         if let Some(usage) = answer.usage {
             self.window.learn(usage.sent);
+            let model = &self.task.model;
+            let line = self.provider.line(&model.endpoint, &model.name);
+            line.learn(usage);
+            self.window.pays_for_all(line.reuses_nothing());
             self.outcome.context = Some(usage.total());
             self.host.report(Progress::Used(usage));
+        }
+        if let Some(why) = &answer.not_reused {
+            self.host.report(Progress::NotReused(why.clone()));
         }
         Ok(answer)
     }

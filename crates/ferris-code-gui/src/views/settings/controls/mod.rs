@@ -9,14 +9,12 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self};
 
-pub(super) fn section(ui: &mut Ui, title: &str) {
+pub(super) fn section(ui: &mut Ui, title: &str) -> Rect {
     ui.add_space(10.0);
-    ui.label(
-        RichText::new(title)
-            .font(theme::mono(12.0))
-            .color(color::muted()),
-    );
+    let title = RichText::new(title).font(theme::mono(12.0));
+    let title = ui.label(title.color(color::muted())).rect;
     ui.add_space(2.0);
+    title
 }
 
 pub(super) fn setting(
@@ -106,6 +104,14 @@ pub(super) fn hairline(p: &Painter, row: Rect) {
         row.bottom(),
         Stroke::new(1.0, color::border()),
     );
+}
+
+pub(super) fn problem(ui: &mut Ui, told: Option<&str>) {
+    if let Some(told) = told {
+        let told = RichText::new(told).font(theme::sans(12.5));
+        ui.add_space(6.0);
+        ui.add(Label::new(told.color(color::red())).wrap());
+    }
 }
 
 pub(super) fn note(ui: &mut Ui, text: &str) {

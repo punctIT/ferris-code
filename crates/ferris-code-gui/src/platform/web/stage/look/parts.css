@@ -1,0 +1,81 @@
+.box, .guide {
+  position: absolute;
+  display: none;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+#near {
+  border: 1.5px solid var(--accent);
+  border-radius: 4px;
+  opacity: 0.6;
+}
+
+#mark {
+  border: 2px solid var(--accent);
+  border-radius: 5px;
+}
+
+#across { border-left: 1px solid var(--accent); }
+#down { border-top: 1px solid var(--accent); }
+
+#mark > i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -6px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0004;
+  pointer-events: auto;
+}
+
+#mark > i::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+#mark > i:hover { background: var(--accent); }
+
+#mark > [data-side="n"], #mark > [data-side="s"] {
+  left: 50%;
+  width: 18px;
+  height: 7px;
+  margin: -4.5px -9px;
+  border-radius: 4px;
+}
+
+#mark > [data-side="e"], #mark > [data-side="w"] {
+  top: 50%;
+  width: 7px;
+  height: 18px;
+  margin: -9px -4.5px;
+  border-radius: 4px;
+}
+
+#mark > [data-side*="n"] { top: 0; }
+#mark > [data-side*="s"] { bottom: 0; }
+#mark > [data-side*="w"] { left: 0; }
+#mark > [data-side*="e"] { right: 0; }
+
+[data-side="n"], [data-side="s"], html[data-does="n"] *, html[data-does="s"] * { cursor: ns-resize !important; }
+[data-side="e"], [data-side="w"], html[data-does="e"] *, html[data-does="w"] * { cursor: ew-resize !important; }
+[data-side="nw"], [data-side="se"], html[data-does="nw"] *, html[data-does="se"] * { cursor: nwse-resize !important; }
+[data-side="ne"], [data-side="sw"], html[data-does="ne"] *, html[data-does="sw"] * { cursor: nesw-resize !important; }
+
+#mark > b {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  translate: -50%;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}

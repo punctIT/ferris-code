@@ -1,0 +1,15 @@
+name = "Berry"
+author = "punctIT"
+
+[background]
+scene = "lights"
+
+[dark]
+bg = "#1A111B"
+text = "#F0E4EE"
+accent = "#E0609E"
+
+[light]
+bg = "#FDF6FA"
+text = "#2E1A2A"
+accent = "#B8326F"
