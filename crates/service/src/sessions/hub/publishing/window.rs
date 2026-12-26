@@ -22,12 +22,11 @@ impl Window {
     }
 
     pub fn opened(&mut self, session: SessionId, in_the_panel: bool) {
-        let place = if in_the_panel {
-            &mut self.panel
-        } else {
-            &mut self.page
-        };
-        *place = Some(session);
+        if in_the_panel {
+            self.panel = Some(session);
+        } else if self.page != Some(session) {
+            (self.page, self.panel) = (Some(session), None);
+        }
     }
 
     pub fn shows(&self, session: SessionId) -> bool {
@@ -42,5 +41,25 @@ impl Window {
 
     pub fn wire(&self) -> Sender<ServerEvent> {
         self.events.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use super::*;
+
+    #[test]
+    fn what_was_open_next_to_a_conversation_closes_with_it() {
+        let mut window = Window::new(1, channel().0);
+        let [first, helper, second] = [1, 2, 3].map(SessionId);
+        window.opened(first, false);
+        window.opened(helper, true);
+        window.opened(first, false);
+        assert!(window.shows(first) && window.shows(helper));
+        window.opened(second, false);
+        assert!(window.shows(second));
+        assert!(!window.shows(first) && !window.shows(helper));
     }
 }

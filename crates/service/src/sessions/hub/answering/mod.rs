@@ -6,6 +6,7 @@ mod working;
 
 use agent::context::beside;
 use agent::provider::ChatMessage;
+use agent::subagent::OtherModels;
 use agent::turn::Task;
 use common::{Activity, Block, HowToAnswer, MessageId, Notice, Role, ServerEvent, SessionId};
 
@@ -193,6 +194,7 @@ impl Hub {
             permissions.allow_sites(self.sites.of(folder));
         }
         let room = chosen.model.budget.catalog_bytes() / MODELS_IN_CATALOG;
+        let bounds = self.bounds_for(chosen.kind, &chosen.model.name);
         let preparation = Preparation {
             summary: session.summary.clone(),
             kit: session.kit.clone(),
@@ -209,10 +211,10 @@ impl Hub {
             team_tasks: session.team_tasks().to_vec(),
             servers,
             engine: self.search.engine(),
-            models: folder
-                .is_some()
-                .then(|| self.providers.for_agents(room))
-                .flatten(),
+            models: match folder {
+                Some(_) => self.models_for_agents(room, &bounds),
+                None => OtherModels::None,
+            },
         };
         let run = self.start_work(id, chosen, how, preparation, begun, job);
         if let Some(session) = self.session_mut(id) {

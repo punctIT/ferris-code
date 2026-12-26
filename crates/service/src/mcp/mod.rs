@@ -1,7 +1,6 @@
 mod choices;
 mod draft;
 mod own_servers;
-mod saved_passes;
 mod shown_servers;
 
 use std::collections::BTreeSet;
@@ -9,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use agent::mcp::{Logins, Servers, State, in_project};
+use agent::mcp::{Logins, Servers, State, in_project, mark_of};
 use agent::project::workspace::Boundary;
 use agent::provider::Provider;
 use common::{McpDraft, McpServer, Origin};
@@ -17,10 +16,10 @@ use tokio::runtime::Handle;
 
 use crate::consent::real_name;
 use crate::mcp::choices::Choices;
-use crate::mcp::saved_passes::SafePasses;
-use crate::storage::Keys;
+use crate::storage::{Keys, SafePasses};
 
 const REST_AFTER: Duration = Duration::from_secs(30 * 60);
+const LENGTH_OF_A_MARK: usize = 16;
 
 #[derive(Clone)]
 pub struct Pool {
@@ -40,6 +39,12 @@ pub struct McpServers {
     choices: Arc<Mutex<Choices>>,
     logins: Logins,
     opened: Vec<Opened>,
+}
+
+fn place_of_a_pass(server: &str) -> String {
+    let host = server.split('/').nth(2).unwrap_or_default();
+    let mark = &mark_of(server)[..LENGTH_OF_A_MARK];
+    format!("mcp-sign-in/{host}/{mark}")
 }
 
 fn lock(choices: &Mutex<Choices>) -> MutexGuard<'_, Choices> {
@@ -75,7 +80,7 @@ impl Pool {
 impl McpServers {
     pub fn load(data: Option<&Path>, keys: Arc<dyn Keys>) -> Self {
         Self {
-            logins: Logins::new(Arc::new(SafePasses(keys.clone()))),
+            logins: Logins::new(Arc::new(SafePasses::new(keys.clone(), place_of_a_pass))),
             choices: Arc::new(Mutex::new(Choices::load(data, keys))),
             opened: Vec::new(),
         }
@@ -200,5 +205,17 @@ impl McpServers {
         for opened in &self.opened {
             opened.pool.servers.stop_all();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_server_has_a_place_for_its_pass() {
+        let place = place_of_a_pass("https://mcp.example.com/a");
+        assert!(place.starts_with("mcp-sign-in/mcp.example.com/"));
+        assert_ne!(place, place_of_a_pass("https://mcp.example.com/b"));
     }
 }

@@ -1,5 +1,6 @@
 mod graphics;
 pub(super) mod settings_file;
+mod system;
 
 use std::sync::Arc;
 
@@ -13,11 +14,12 @@ use crate::platform::process::single_instance::Listener;
 pub(super) const APP_NAME: &str = "ferris-code";
 
 pub fn run(listener: Option<Listener>) -> eframe::Result {
-    let options = NativeOptions {
+    let mut options = NativeOptions {
         viewport: viewport(),
         wgpu_options: graphics::wgpu_options(),
         ..Default::default()
     };
+    system::prepare_windows(&mut options);
     eframe::run_native(
         APP_NAME,
         options,

@@ -3,6 +3,8 @@
 The agent can search the web and read the text of a page. You can look at a site in the panel on the right, and let the agent see
 and use it too.
 
+![The agent opens the site it is building in the panel, orders something there like a guest, sees that the total is wrong, repairs it and orders again](../../images/films/panel/web-page.gif)
+
 ## Searching
 
 Ask about something that isn't in your project, and the agent searches for it, then reads the pages it needs. It asks before it
@@ -44,7 +46,8 @@ site it is as if you did it yourself, also when it sends, buys or deletes someth
 before the agent sees it. It never writes in fields for passwords, card numbers or codes: fill those in yourself and tell it to go on. In plan
 mode it only looks and scrolls.
 
-This works with the engine of Microsoft Edge, which Windows 11 already has.
+On Windows this works with the engine of Microsoft Edge, which Windows 11 already has. On Linux it is WebKitGTK, which
+[you may have to install](../linux.md#what-makes-it-better).
 
 ## Pages the agent reads
 

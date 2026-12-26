@@ -4,6 +4,9 @@ const ICON: &str = "../../assets/icon/ferris-code.ico";
 const SETUP: &str = "ferris-code-setup";
 
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     for file in [RESOURCES, MANIFEST, ICON] {
         println!("cargo:rerun-if-changed={file}");
     }

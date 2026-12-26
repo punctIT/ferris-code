@@ -1,4 +1,5 @@
 pub(super) mod archive;
+mod pages;
 pub(super) mod wording;
 
 use std::sync::Arc;
@@ -108,6 +109,8 @@ pub struct Session {
     pub run: Option<Run>,
     pub waiting: Vec<Waiting>,
     pub kit: Kit,
+    pub has_kit: bool,
+    pub is_only_here: bool,
     pub rest_at: Option<Instant>,
     busy_since: Option<Instant>,
     activity_since: Instant,
@@ -127,10 +130,12 @@ impl Session {
                 aside: header.aside,
                 choice: header.choice,
             },
+            has_kit: talk.is_some(),
             talk,
             run: None,
             waiting: Vec::new(),
             kit: Kit::default(),
+            is_only_here: false,
             rest_at: None,
             busy_since: None,
             activity_since: Instant::now(),
@@ -199,11 +204,6 @@ impl Session {
             .collect()
     }
 
-    pub fn messages(&self) -> Vec<Message> {
-        let talk = self.talk.iter().flat_map(|t| &t.messages);
-        talk.map(|(message, _)| message.clone()).collect()
-    }
-
     pub fn team(&self) -> TeamSoFar {
         let talk = self.talk.as_ref();
         talk.map_or_else(TeamSoFar::default, |talk| TeamSoFar {
@@ -226,6 +226,10 @@ impl Session {
             anyone_waits: !self.waiting.is_empty(),
             is_urgent: self.waiting.iter().any(|waiting| waiting.message.now),
         }
+    }
+
+    pub fn is_in_use(&self) -> bool {
+        self.run.is_some() || !self.waiting.is_empty() || self.is_only_here
     }
 
     pub fn has_open_asks(&self) -> bool {

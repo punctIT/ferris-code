@@ -19,14 +19,24 @@ bytemuck.workspace = true
 syntect.workspace = true
 two-face.workspace = true
 image.workspace = true
-tray-icon.workspace = true
 rfd.workspace = true
 url.workspace = true
 
 [build-dependencies]
 embed-resource.workspace = true
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni.workspace = true
+libloading.workspace = true
+rustix = { workspace = true, features = ["fs"] }
+winit.workspace = true
+x11rb.workspace = true
+zbus.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tray-icon.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
 webview2-com.workspace = true
 win32job.workspace = true
 windows.workspace = true

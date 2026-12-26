@@ -3,6 +3,7 @@ use std::time::Duration;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
+use crate::provider::failure::plan::NOT_SUPPORTED;
 use crate::provider::transport::rate_limits;
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -34,6 +35,7 @@ struct Detailed {
     detail: Option<Value>,
     metadata: Option<Value>,
     code: Option<Value>,
+    param: Option<String>,
     #[serde(rename = "type")]
     kind: Option<String>,
     status: Option<String>,
@@ -49,6 +51,7 @@ impl<'de> Deserialize<'de> for Problem {
                     detail,
                     metadata,
                     code,
+                    param,
                     kind,
                     status,
                     details,
@@ -62,9 +65,15 @@ impl<'de> Deserialize<'de> for Problem {
                     .as_ref()
                     .and_then(|about| from_behind(&about["raw"]));
                 let message = message.or(detail).as_ref().and_then(words);
+                let mut message = deeper.or(message).unwrap_or_default();
+                let code = code.unwrap_or_default();
+                let param = param.filter(|name| code == NOT_SUPPORTED && !message.contains(name));
+                if let Some(name) = param {
+                    message = format!("{message} ({name})").trim_start().to_owned();
+                }
                 Self {
-                    message: deeper.or(message).unwrap_or_default(),
-                    code: code.unwrap_or_default(),
+                    message,
+                    code,
                     details,
                 }
             }
@@ -171,6 +180,8 @@ mod tests {
         let raw = r#"{"error":{"code":429,"message":"Provider returned error","metadata":{"raw":"{\"error\":{\"message\":\"Slow down\"}}"}}}"#;
         let behind = read(raw);
         assert_eq!((&*behind.message, &*behind.code), ("Slow down", "429"));
+        let plan = r#"{"error":{"message":"Not here","param":"reasoning.summary","code":"subscription_sharing_unsupported_capability"}}"#;
+        assert_eq!(read(plan).message, "Not here (reasoning.summary)");
         for unreadable in ["<html>Oops</html>", "{\"detail\":1}", ""] {
             assert_eq!(read(unreadable), Problem::default());
         }

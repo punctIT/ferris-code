@@ -7,6 +7,7 @@ pub use controls::buttons::{
 pub use controls::inputs::{choice, toggle};
 pub use controls::keys;
 pub use controls::menu::{MenuRow, dropdown, menu_divider, menu_item, menu_label, menu_list};
+pub use controls::scrolled_text::scrolled_text;
 pub use controls::text_field::{TextField, submitted};
 pub use display::fold::fold;
 pub use display::indicators::{

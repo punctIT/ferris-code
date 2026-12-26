@@ -6,8 +6,11 @@ that two people don't build the same thing.
 
 ## What would help
 
-**Windows is the only system it is made for.** It doesn't work on Linux and macOS, and nobody is bringing it there now. If you
-want to, you are welcome: [Another system](#another-system) says what is missing.
+**Try it on your Linux.** It was built and tried on Ubuntu 24.04, without a graphics card. How it does on other systems, desktops and
+cards, only those who have them can say.
+
+**macOS isn't there yet**, and nobody is bringing it there now. If you want to, you are welcome: [Another system](#another-system)
+says where to start.
 
 These are not there yet either:
 
@@ -29,7 +32,7 @@ Something that bothers you while you use the app is just as good a place to begi
 Open an [issue](https://github.com/punctIT/ferris-code/issues) and write:
 
 1. what you did, what you expected and what happened instead;
-2. your version of Windows, the provider and the model;
+2. your system and its version, on Linux also the desktop, then the provider and the model;
 3. what `service.log` says about it: [Your data](docs/using/your-data.md) tells you where it is;
 4. a picture, if it is something one can see.
 
@@ -41,7 +44,8 @@ an issue that only says that you found one, and we will find a private way to ta
 
 ## Send a change
 
-You need Windows and [Rust](https://rust-lang.org/tools/install) 1.95 or newer.
+You need Windows or Linux, and [Rust](https://rust-lang.org/tools/install) 1.95 or newer. On Linux you also need
+[a few packages](docs/developing/systems.md#build-it-on-linux).
 
 1. Fork the repository, clone your fork and make a branch.
 2. Start the app with `cargo run -p ferris-code-gui`. It starts the service by itself.
@@ -54,8 +58,10 @@ You need Windows and [Rust](https://rust-lang.org/tools/install) 1.95 or newer.
    cargo test --workspace
    ```
 
-5. If the change makes a page of the [documentation](docs/README.md) wrong, correct the page too.
-6. Open a pull request that says what is different for the user, and why. If it looks different, add a picture in the dark theme
+5. If the change touches the files of one system, such as `linux.rs`, say on which systems you tried it. Nobody has them all, so it is fine
+   to try it on one.
+6. If the change makes a page of the [documentation](docs/README.md) wrong, correct the page too.
+7. Open a pull request that says what is different for the user, and why. If it looks different, add a picture in the dark theme
    and one in the light theme.
 
 Keep to one thing in a pull request: it is easier to read, and it gets an answer sooner.
@@ -68,12 +74,15 @@ Keep to one thing in a pull request: it is easier to read, and it gets an answer
 | Add a tool, a command, a provider, a setting…     | [How to…](docs/developing/development.md#how-to)                   |
 | Change what the agent does                        | [The agent](docs/developing/agent.md), in `crates/agent`           |
 | Change sessions, keys or what is saved            | [The service](docs/developing/service.md), in `crates/service`     |
+| Change something for one system                   | [Windows and Linux](docs/developing/systems.md)                    |
 | Change what one sees                              | [The desktop app](docs/developing/desktop-app.md), in `crates/ferris-code-gui` |
 
 ## What we keep to
 
 - **No comments in the code.** Good names do that work. What they can't say goes in the documentation.
 - **Every file has one job** and sits in the folder it belongs to, with about seven files in a folder at most.
+- **One file, one system.** What only Windows or only Linux needs has a file of its own, and everything else is
+  [shared](docs/developing/systems.md#the-rule).
 - **Any language.** The app is for all kinds of projects, so no text for the user or the model takes one for granted.
 - **Short, plain texts in the app.** They never show what is only meant for developers.
 - **The user can say no.** Whatever changes files, runs a command or leaves the project goes through `permission/`.
@@ -86,20 +95,9 @@ You may use AI tools, as this project does. Read what they write and try it befo
 
 ## Another system
 
-Most of the code doesn't care which system it runs on. The parts that do sit in few places, and outside Windows most of them have
-only a stand-in that does nothing. Nobody has checked that it builds there, so that is the first step.
-
-| Part                                      | Where                                                     | Outside Windows                     |
-| ----------------------------------------- | --------------------------------------------------------- | ----------------------------------- |
-| Commands can't write outside the project  | `crates/agent/src/project/commands/project_lock/`         | No limit at all                     |
-| Web pages and Ferris Studio in the panel  | `platform/web/`, with WebView2 in `edge/`                 | `missing.rs` says there is no engine |
-| PDF files                                 | `platform/pdf/`                                           | `missing.rs`                        |
-| Ferris and notices over other programs, and resting when the window is covered | `platform/screen/`   | `unsupported.rs`                    |
-| Closing everything the app started        | `platform/process/`, `crates/agent/src/project/commands/process/process_group.rs` | Written, never tried       |
-| Keys                                      | `crates/service/src/storage/keys.rs`                      | Never tried                         |
-
-`platform/` is in `crates/ferris-code-gui/src/`. [How to…](docs/developing/development.md#how-to) says how to put a new system
-next to Windows. It doesn't have to come all at once: a pull request for one of these parts is a good start.
+Most of the code doesn't care which system it runs on. The parts that do sit in few places, each with one file for Windows and one for Linux.
+[Windows and Linux](docs/developing/systems.md) lists them all, says how each one works, and
+[what macOS still needs](docs/developing/systems.md#another-system).
 
 ## License
 

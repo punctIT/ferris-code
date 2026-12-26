@@ -6,6 +6,7 @@ use windows_sys::Win32::Foundation::LocalFree;
 use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows_sys::Win32::Security::{CopySid, EqualSid, GetLengthSid, PSID};
 
+use crate::project::commands::project_lock::fingerprint::fingerprint;
 use crate::project::commands::project_lock::windows::{done, wide};
 
 pub const EVERYONE: &str = "S-1-1-0";
@@ -43,14 +44,4 @@ impl Sid {
     pub unsafe fn is(&self, other: PSID) -> bool {
         unsafe { EqualSid(self.raw(), other) != 0 }
     }
-}
-
-pub fn fingerprint(text: &str) -> [u32; 4] {
-    const START: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
-    const STEP: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
-    let bytes = "ferris-code\0".bytes().chain(text.bytes());
-    let hash = bytes.fold(START, |hash, byte| {
-        (hash ^ u128::from(byte)).wrapping_mul(STEP)
-    });
-    [96, 64, 32, 0].map(|shift| (hash >> shift) as u32)
 }

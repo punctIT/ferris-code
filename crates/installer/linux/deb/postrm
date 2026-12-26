@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+profile=/etc/apparmor.d/ferris-code
+
+case "$1" in
+remove | purge | disappear)
+    if [ -e "$profile" ]; then
+        if command -v apparmor_parser >/dev/null; then
+            apparmor_parser --remove "$profile" 2>/dev/null || true
+        fi
+        rm -f "$profile"
+    fi
+    ;;
+esac

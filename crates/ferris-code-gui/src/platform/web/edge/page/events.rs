@@ -74,6 +74,7 @@ fn follow_the_page(view: &ICoreWebView2, shared: &Rc<Shared>) -> Result<()> {
             forward: answer(|to| unsafe { view.CanGoForward(to) })?,
         })
     });
+    let title_at_the_end = title.clone();
     let finished = tell(|_| Ok(News::Busy(false)));
     let whole = tell(|view| {
         let whole = answer(|to| unsafe { view.ContainsFullScreenElement(to) })?;
@@ -99,7 +100,10 @@ fn follow_the_page(view: &ICoreWebView2, shared: &Rc<Shared>) -> Result<()> {
             &raw mut token,
         )?;
         view.add_NavigationCompleted(
-            &NavigationCompletedEventHandler::create(Box::new(move |view, _| finished(view))),
+            &NavigationCompletedEventHandler::create(Box::new(move |view, _| {
+                title_at_the_end(view.clone())?;
+                finished(view)
+            })),
             &raw mut token,
         )
     }

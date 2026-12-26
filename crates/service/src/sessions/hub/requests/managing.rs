@@ -1,13 +1,10 @@
 use std::path::Path;
 
-use agent::project::commands::Commands;
-use agent::project::files::Journal;
-use agent::tools::Kit;
 use common::{FolderAccess, ServerEvent, SessionId, SessionKind, SessionSummary, Workspace};
 
 use crate::server::ClientId;
+use crate::sessions::hub::Hub;
 use crate::sessions::hub::publishing::To;
-use crate::sessions::hub::{Hub, News};
 use crate::sessions::session::Session;
 use crate::sessions::session::archive::{Header, Talk};
 use crate::storage::log;
@@ -15,78 +12,6 @@ use crate::storage::log;
 const LONGEST_TITLE: usize = 120;
 
 impl Hub {
-    pub(in crate::sessions::hub) fn load(&mut self, app: ClientId, id: SessionId) -> bool {
-        match self.read_talk(id) {
-            Ok(()) => true,
-            Err(problem) => {
-                self.complain(To::Only(app), Some(id), problem);
-                false
-            }
-        }
-    }
-
-    pub(in crate::sessions::hub) fn read_talk(&mut self, id: SessionId) -> Result<(), String> {
-        let place = self.sessions.iter().position(|s| s.summary.id == id);
-        let place = place.ok_or("This session no longer exists.")?;
-        if self.sessions[place].talk.is_some() {
-            return Ok(());
-        }
-        let talk = self.archive.read(id);
-        let talk = talk.map_err(|err| format!("This session can't be opened: {err}"))?;
-        let kit = match self.parent_of(id) {
-            Some(parent) => {
-                self.read_talk(parent)?;
-                let kit = self.session(parent).map(|s| match self.is_aside(id) {
-                    true => s.kit.for_a_side_chat(),
-                    false => s.kit.for_a_helper(),
-                });
-                kit.unwrap_or_default()
-            }
-            None => self.kit(id),
-        };
-        let session = &mut self.sessions[place];
-        session.talk = Some(talk);
-        session.kit = kit;
-        Ok(())
-    }
-
-    fn kit(&self, id: SessionId) -> Kit {
-        let tell = self.tell.clone();
-        let commands = Commands::new(move |process| {
-            let _ = tell.send(News::ProcessChanged(id, process));
-        });
-        Kit {
-            journal: Journal::open(self.archive.changes_of(id)).into(),
-            commands: commands.into(),
-            album: self.archive.album_of(id).into(),
-            ..Kit::default()
-        }
-    }
-
-    pub(in crate::sessions::hub) fn open(&mut self, app: ClientId, id: SessionId) {
-        if !self.load(app, id) {
-            return;
-        }
-        self.learn_branch(id);
-        let in_the_panel = self.parent_of(id).is_some();
-        let mut windows = self.windows.iter_mut();
-        if let Some(window) = windows.find(|window| window.app == app) {
-            window.opened(id, in_the_panel);
-        }
-        if let Some(session) = self.session(id) {
-            let opened = ServerEvent::SessionOpened {
-                summary: session.summary.clone(),
-                messages: session.messages(),
-                details: session.details(self.providers.connected()),
-                team: session.team().into(),
-                asks: self.asks_of(id),
-                waiting: session.waiting(),
-                busy: session.busy_for(),
-            };
-            self.emit(To::Only(app), &opened);
-        }
-    }
-
     pub(in crate::sessions::hub) fn create(
         &mut self,
         app: ClientId,
@@ -196,6 +121,7 @@ impl Hub {
             return;
         }
         self.sessions.retain(|s| s.summary.id != id);
+        self.opened.retain(|known| *known != id);
         self.emit(To::Everyone, &ServerEvent::SessionDeleted(id));
     }
 }

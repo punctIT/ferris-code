@@ -3,10 +3,9 @@ mod message;
 mod thinking;
 mod thread;
 
-use eframe::egui::scroll_area::ScrollAreaOutput;
-use eframe::egui::{CentralPanel, Frame, Id, Margin, Panel, Rect, ScrollArea, Ui, pos2, vec2};
+use eframe::egui::{CentralPanel, Frame, Id, Margin, Panel, Rect, Ui, pos2, vec2};
 
-use common::{Message, Role, SessionId, SessionKind};
+use common::{Role, SessionId, SessionKind};
 
 use crate::state::Action;
 use crate::state::store::OpenSession;
@@ -22,6 +21,9 @@ use crate::views::session::conversation::thread::answers::{
     changed_by, ends_an_answer, has_words, whole_answer,
 };
 use crate::views::session::conversation::thread::offscreen::mark_of;
+use crate::views::session::conversation::thread::scrolling::{
+    Nearby, keep_the_place, more_above, scroll_area,
+};
 use crate::views::session::{composer, requests};
 
 pub(in crate::views) use message::answer_text::{answer_text, piece};
@@ -102,15 +104,11 @@ pub(in crate::views) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &Ope
         24
     };
     let place = Id::unique(("end of the conversation", id.0));
-    let mut area = ScrollArea::vertical();
-    if let Some(end) = ui.data_mut(|d| d.remove_temp::<f32>(place)) {
-        area = area.vertical_scroll_offset(end);
-    }
-    let shown = area
+    let shown = scroll_area(ui, place)
         .id_salt(("conversation", id.0))
         .auto_shrink([false, false])
-        .stick_to_bottom(true)
         .show(ui, |ui| {
+            let mut nearby = Nearby::new(ui, open.messages.len());
             selection::zone(ui, place, |ui| {
                 Frame::new()
                     .inner_margin(Margin {
@@ -122,7 +120,9 @@ pub(in crate::views) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &Ope
                     .show(ui, |ui| {
                         widgets::centered(ui, COLUMN, |ui| {
                             ui.spacing_mut().item_spacing.y = 18.0;
-                            if of_an_agent && !open.messages.is_empty() {
+                            if !open.is_whole() {
+                                more_above(ui, cx);
+                            } else if of_an_agent && !open.messages.is_empty() {
                                 message::task_label(ui);
                             }
                             let offscreen = Offscreen::new(ui);
@@ -140,7 +140,8 @@ pub(in crate::views) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &Ope
                                 let others =
                                     usize::from(newest) + 2 * usize::from(changed.is_some());
                                 let mark = (!working).then(|| mark_of(msg, others));
-                                let shown = offscreen.show(ui, ("message", msg.id.0), mark, |ui| {
+                                let own = Id::unique(("message", id.0, msg.id.0));
+                                let shown = offscreen.show(ui, own, mark, |ui| {
                                     match msg.role {
                                         Role::User => message::user_message(ui, cx, msg),
                                         Role::Assistant => {
@@ -151,6 +152,7 @@ pub(in crate::views) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &Ope
                                         changed_files(ui, cx, changed, open.is_busy());
                                     }
                                 });
+                                nearby.saw(shown);
                                 match msg.role {
                                     Role::User => {
                                         selection::offer(ui, shown, "Copy message", || {
@@ -171,29 +173,10 @@ pub(in crate::views) fn thread(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &Ope
                             }
                         });
                     });
-            })
+            });
+            nearby
         });
-    keep_the_end_in_view(ui, open, place, &shown);
-}
-
-fn keep_the_end_in_view<R>(ui: &Ui, open: &OpenSession, place: Id, shown: &ScrollAreaOutput<R>) {
-    let height = shown.content_size.y;
-    let room = shown.inner_rect.height();
-    let known = Id::unique(("height of the conversation", open.summary.id.0));
-    let before = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(known, height), height));
-    let was_at_the_end = shown.state.unclamped_offset().y + room >= height - 1.0;
-    if asked_something_new(ui, open) || (height != before && was_at_the_end) {
-        ui.data_mut(|d| d.insert_temp(place, (height - room).max(0.0)));
-        ui.ctx().request_discard("the conversation changed");
-    }
-}
-
-fn asked_something_new(ui: &Ui, open: &OpenSession) -> bool {
-    let users = |m: &&Message| m.role == Role::User;
-    let newest = open.messages.iter().rev().find(users).map(|m| m.id.0);
-    let place = Id::unique(("newest question", open.summary.id.0));
-    let before = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(place, newest), newest));
-    before != newest
+    keep_the_place(ui, cx, open, place, &shown);
 }
 
 fn answer_actions(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession) {

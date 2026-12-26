@@ -9,7 +9,7 @@
 | [crates/service](../../crates/service)             | The service: sessions, providers, consent, storage    |
 | [crates/agent](../../crates/agent)                 | The agent: talks to models, uses tools, finds skills  |
 | [crates/ferris-code-cui](../../crates/ferris-code-cui) | The terminal app (placeholder)                        |
-| [crates/installer](../../crates/installer)         | Makes the MSI and the setup program: [its page](installer.md) |
+| [crates/installer](../../crates/installer)         | Makes the files that others download: [its page](installer.md) |
 | [assets](../../assets)                             | The icon, images and the folder for fonts             |
 
 [Architecture](architecture.md) explains how they work together, and has a page for each of them.
@@ -19,6 +19,8 @@
 ```sh
 cargo run -p ferris-code-gui
 ```
+
+On Linux you first need [a few packages](systems.md#build-it-on-linux).
 
 Before you send a change:
 
@@ -63,6 +65,9 @@ The beach has its own table at the top of `beach.wgsl`.
 `provider/apis/chat_completions/` and add it to `Api`. The settings page and the model picker follow.
 Say which of its models think (`Thinking`), how to turn it on and off, and which levels of `Effort` each one has.
 
+A provider that is paid with a subscription also says `plan` in `KNOWN`, and moves from the tab *API keys* to *Subscriptions*. Its sign-in goes next to `provider/plan/`;
+add one only if the provider allows it for other apps.
+
 Say too how a picture goes in, and whether the thoughts of earlier answers have to come back; `mistral/` is a good example.
 
 **Add a search engine.** Add it to `SearchEngine` in `crates/common/src/web/search.rs`, say where its key comes from in `service/src/search/mod.rs`, and
@@ -86,9 +91,8 @@ act to `Act`, `length`, `at` and `for_state` in `acts/mod.rs`. Each state has ex
 **Add an object for Ferris to hold.** Add it to `PropKind` in `mascot/animation/pose/mod.rs`, build it in
 the file of `mascot/model/props/` where it belongs (`everyday.rs`, `tools.rs`, `toys.rs`, `signal.rs` or `festive.rs`), and connect it in `props/mod.rs`.
 
-**Support another system.** Write a file next to `platform/screen/windows.rs` with the same functions, and
-select it in `platform/screen/mod.rs`. The web page in the panel is apart: write a `Browser` like the one in `platform/web/edge/` and select it in
-`platform/web/mod.rs`.
+**Do something that each system does in its own way.** Make a folder with a `mod.rs`, a `windows.rs`, a `linux.rs` and a `missing.rs`, all with the same functions.
+[Windows and Linux](systems.md) has the rule, and says where such folders are and how to add another system.
 
 ## Conventions
 
@@ -100,6 +104,7 @@ select it in `platform/screen/mod.rs`. The web page in the panel is apart: write
   don't lie loose next to folders; one that stands for the module itself, such as `action.rs`, may stay. A folder has about seven files at most, a file
   about 350 lines. Names say what is inside without opening it: `rate_limits.rs` rather than just “limits”.
 - The same subject has the same name everywhere: the folders of `views/` are called like those of `state/`, and the tests follow the code.
+- What only one system needs is never mixed with what another needs: each has [its own file](systems.md#the-rule).
 - Items are private by default, `pub(super)` when a neighbour needs them.
 - Imports come in four groups: `std`, external crates, `common`, `crate`.
 - Tests sit at the end of the file they test, or in `tests.rs` next to it when there are many.

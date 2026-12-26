@@ -9,13 +9,15 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use agent::context::Budget;
-use agent::provider::{Abilities, Endpoint, Failure, Key, RemoteModel, Thought};
+use agent::provider::{Abilities, Endpoint, Failure, Key, Plan, PlanSite, RemoteModel, Thought};
 use agent::turn::{Model, Painter};
 use common::{Choice, ModelInfo, ProviderInfo, ProviderKind, ProviderUpdate, Thinking};
 
 pub use crate::providers::models::asked_for::Asked;
+pub use crate::providers::models::bounds::Bounds;
 pub use crate::providers::models::by_name::can_be_another;
 use crate::providers::models::catalog::{KNOWN, Known};
+use crate::providers::provider::plan::plan_at;
 use crate::providers::provider::saved::{FILE, Saved, SavedModel};
 use crate::providers::provider::{Health, Provider};
 pub use crate::providers::usage::Usage;
@@ -39,26 +41,37 @@ pub struct Chosen {
 
 pub struct Providers {
     list: Vec<Provider>,
+    plan: Plan,
     keys: Arc<dyn Keys>,
     file: SavedFile<Saved>,
 }
 
 impl Providers {
-    pub fn load(folder: Option<&Path>, keys: Arc<dyn Keys>) -> Self {
+    pub fn load(folder: Option<&Path>, keys: Arc<dyn Keys>, plans_at: PlanSite) -> Self {
+        let plan = plan_at(plans_at, keys.clone());
         let file = SavedFile::new(folder, FILE);
         let mut saved: Saved = file.read();
         let mut list: Vec<Provider> = KNOWN
             .into_iter()
             .map(|known| {
                 let saved = saved.remove(&*known.slug).unwrap_or_default();
-                Provider::load(known, &*keys, saved)
+                Provider::load(known, &*keys, saved).with(&plan)
             })
             .collect();
         list.extend(saved.into_iter().filter_map(|(slug, saved)| {
             let known = Known::own(&slug, saved.own.as_ref()?);
             Some(Provider::load(known, &*keys, saved))
         }));
-        Self { list, keys, file }
+        Self {
+            list,
+            plan,
+            keys,
+            file,
+        }
+    }
+
+    pub fn plan(&self) -> &Plan {
+        &self.plan
     }
 
     fn get(&self, kind: ProviderKind) -> Option<&Provider> {
@@ -186,7 +199,7 @@ impl Providers {
             Some(own) => provider::address::of_own(&update.base_url, own.speaks),
             None => provider::address::complete(&update.base_url, &p.known),
         };
-        let address = address.filter(|address| *address != p.known.url);
+        let address = address.filter(|address| *address != p.known.url && p.login.is_none());
         let moved = address != p.saved.address;
         let turned_on = update.enabled && !p.saved.enabled;
         p.saved.enabled = update.enabled;
@@ -289,12 +302,6 @@ impl Providers {
         p.health = Health::Good;
         p.next_check = None;
         true
-    }
-
-    pub fn key_rejected(&mut self, kind: ProviderKind) {
-        if let Some(p) = self.get_mut(kind) {
-            p.failed(&Failure::KeyRejected);
-        }
     }
 }
 

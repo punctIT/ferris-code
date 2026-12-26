@@ -1,6 +1,8 @@
 use common::{Permission, PermissionMode, ToolOutput};
 use tokio::time::{Instant, sleep};
 
+use crate::project::commands::lock_is_possible;
+use crate::project::commands::tests::words::{BEAT, WRITE_OUTSIDE};
 use crate::turn::tests::*;
 use crate::web::Engine;
 
@@ -207,12 +209,7 @@ fn a_command_in_the_background_can_be_checked_and_stopped() {
 #[test]
 fn stopping_the_answer_stops_its_command() {
     let bench = Bench::new("changing-interrupted", &[AskReply::AllowOnce]);
-    let beat = if cfg!(windows) {
-        "while ($true) { Add-Content beat.txt x; Start-Sleep -Milliseconds 20 }"
-    } else {
-        "while true; do echo x >> beat.txt; sleep 0.02; done"
-    };
-    let model = FakeModel::start(vec![Reply::calls(&[], &[command(beat)])]);
+    let model = FakeModel::start(vec![Reply::calls(&[], &[command(BEAT)])]);
     let task = bench.task(&model);
     let provider = Provider::new().unwrap();
     runtime().block_on(async {
@@ -272,15 +269,17 @@ fn an_answer_that_only_starts_like_a_call_is_heard_whole() {
     assert_eq!(bench.person.heard(), answer);
 }
 
-#[cfg(windows)]
 #[test]
 fn a_locked_command_asks_again_before_it_gets_out() {
+    if !lock_is_possible() {
+        return;
+    }
     let bench = Bench::new(
         "changing-locked",
         &[AskReply::AllowAlways, AskReply::AllowOnce],
     );
     bench.kit.permissions.set_lock(true);
-    let text = "Set-Content ../other/new.txt mine";
+    let text = WRITE_OUTSIDE;
     let free = json!({ "command": text, "outside": true });
     let results = bench.work(&[command(text), command(text), ("run_command", free)]);
     assert!(results[0].1 && results[0].0.contains("run it again with outside"));

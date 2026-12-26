@@ -1,4 +1,5 @@
 mod asides;
+mod opening;
 mod parallel_sessions;
 mod talking;
 mod thinking;

@@ -1,5 +1,6 @@
 mod action;
 pub(super) mod composer;
+mod earlier;
 mod navigation;
 pub mod popups;
 mod settings;
@@ -21,12 +22,14 @@ use crate::state::store::Store;
 pub use action::{Action, ToolKey};
 pub use composer::reply::ReplyState;
 pub use composer::{ComposerState, FolderAnswer, Pick, Written};
+pub use earlier::{EarlierWish, EarlierWishes};
 pub use navigation::View;
 pub use popups::dialog::Dialog;
 pub use popups::notices::SharedNotices;
 pub use settings::saved::Saved;
 pub use settings::{
-    McpForm, McpPage, McpRow, OwnForm, Prefs, SettingsPage, SettingsState, ThemeChoice,
+    McpForm, McpPage, McpRow, OwnForm, Prefs, ProvidersTab, SettingsPage, SettingsState,
+    ThemeChoice,
 };
 pub use side_panels::panels::{DetailsList, SidePanel};
 pub use side_panels::preview::git::GitDesk;
@@ -61,6 +64,7 @@ pub struct UiState {
     pub hidden_lists: BTreeSet<DetailsList>,
     pub tool_toggles: HashSet<ToolKey>,
     pub shown_thinking: HashSet<SessionId>,
+    pub earlier: EarlierWishes,
     pub reduce_motion: bool,
     pub tray: bool,
     pub preview: PreviewState,
@@ -91,6 +95,7 @@ impl Default for UiState {
             hidden_lists: BTreeSet::new(),
             tool_toggles: HashSet::new(),
             shown_thinking: HashSet::new(),
+            earlier: EarlierWishes::default(),
             reduce_motion: false,
             tray: false,
             preview: PreviewState {
@@ -133,6 +138,15 @@ impl UiState {
             choice.model = self.usual_model(store).to_owned();
         }
         choice
+    }
+
+    pub fn providers_tab(&self, store: &Store) -> ProvidersTab {
+        let model = store.model(&self.choice(store).model);
+        let provider = model.and_then(|model| store.provider(model.provider));
+        match provider.and_then(|provider| provider.plan.as_ref()) {
+            Some(_) => ProvidersTab::Plans,
+            None => ProvidersTab::Keys,
+        }
     }
 
     pub fn usual_model<'a>(&'a self, store: &'a Store) -> &'a str {

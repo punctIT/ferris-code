@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use common::{
-    AskId, AskReply, Effort, GitWork, McpDraft, McpSignIn, MessageId, PermissionMode, Picture,
+    AllowedModels, AskId, AskReply, Effort, GitWork, McpDraft, MessageId, PermissionMode, Picture,
     ProcessId, ProviderDraft, ProviderKind, ProviderUpdate, SearchEngine, SearchUpdate, SessionId,
-    SessionKind, SubagentKind, WaitingId, Workspace,
+    SessionKind, SignInStep, SubagentKind, WaitingId, Workspace,
 };
 use eframe::egui::ColorImage;
 
@@ -101,6 +101,10 @@ pub enum Action {
     UpdateProvider(ProviderUpdate),
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
+    SignInProvider {
+        kind: ProviderKind,
+        step: SignInStep,
+    },
     SaveOwnProvider(ProviderDraft),
     RemoveOwnProvider(ProviderKind),
     ShowMcp(McpPage),
@@ -113,13 +117,14 @@ pub enum Action {
     StartMcpServer(String),
     SignInMcpServer {
         name: String,
-        step: McpSignIn,
+        step: SignInStep,
     },
     Send,
     Run(AppCommand),
     ReadPrompts,
     ReadUsage,
     LockCommands(bool),
+    AllowAgentModels(AllowedModels),
     UpdateSearch(SearchUpdate),
     ForgetSearchKey(SearchEngine),
     Compact(SessionId),
@@ -167,5 +172,6 @@ pub enum Action {
     ToggleTool(ToolKey),
     ToggleThinking(SessionId),
     Copy(String),
+    CopyConversation(SessionId),
     Retry(SessionId),
 }

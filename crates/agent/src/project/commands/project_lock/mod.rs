@@ -1,14 +1,18 @@
-#[cfg(all(test, windows))]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod fingerprint;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+mod missing;
+#[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
 mod tests;
-#[cfg(not(windows))]
-mod unsupported;
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 mod windows;
 
-#[cfg(not(windows))]
-pub use unsupported::{Locked, is_ready, start};
-#[cfg(windows)]
-pub use windows::{Locked, is_ready, start};
-
-pub const POSSIBLE: bool = cfg!(windows);
+#[cfg(target_os = "linux")]
+pub use linux::{Locked, SIGNS, is_possible, is_ready, start};
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+pub use missing::{Locked, SIGNS, is_possible, is_ready, start};
+#[cfg(target_os = "windows")]
+pub use windows::{Locked, SIGNS, is_possible, is_ready, start};

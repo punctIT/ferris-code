@@ -14,13 +14,16 @@ use common::{Prompts, SessionKind, Workspace, mentions};
 use crate::state::Action;
 use crate::state::composer::suggestions::missing_words;
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::keys::wants_to_send;
+use crate::ui::widgets::{self, keys::wants_to_send};
 use crate::views::ViewContext;
 use crate::views::session::composer::footer::footer;
 pub use crate::views::session::composer::footer::send_mark;
 pub use crate::views::session::composer::lists::waiting::waiting;
 
 const TEXT: f32 = 15.0;
+const MOST_OF_THE_WINDOW: f32 = 0.3;
+const LEAST_ROOM: f32 = 90.0;
+const MOST_ROOM: f32 = 240.0;
 
 pub struct Options<'a> {
     pub kind: SessionKind,
@@ -64,13 +67,18 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
             ui.spacing_mut().item_spacing.y = 8.0;
             lists::attachments::list(ui, cx);
             lists::attachments::warning(ui, cx);
-            input(ui, cx, id, placeholder, &opts);
+            let room = room(ui.ctx().content_rect().height());
+            widgets::scrolled_text(ui, id, room, |ui| input(ui, cx, id, placeholder, &opts));
             footer(ui, cx, &opts);
         })
         .response
         .rect;
     lists::suggestions::list(ui, cx, &entries, rect, opts.menu_down);
     rect
+}
+
+fn room(window: f32) -> f32 {
+    (window * MOST_OF_THE_WINDOW).clamp(LEAST_ROOM, MOST_ROOM)
 }
 
 fn input(ui: &mut Ui, cx: &mut ViewContext<'_>, id: Id, placeholder: &str, opts: &Options<'_>) {
@@ -180,5 +188,10 @@ mod tests {
         };
         assert_eq!(parts(Some(&prompts)), ["ask ", "@explore", ", not @nobody"]);
         assert_eq!(parts(None), ["ask @explore, not @nobody"]);
+    }
+
+    #[test]
+    fn a_message_gets_more_room_in_a_larger_window() {
+        assert!(room(200.0) < room(600.0) && room(600.0) < room(4000.0));
     }
 }

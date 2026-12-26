@@ -9,7 +9,7 @@ use crate::prompts::markdown::shorten;
 use crate::provider::ChatMessage;
 use crate::subagent::crew::asked_for::{note_for, with_at};
 use crate::subagent::{OwnAgent, OwnAgents};
-use crate::tools::Allowed;
+use crate::tools::{Allowed, OtherModels};
 
 const WHO: &str = "\
 The main agent of a programming app sent you to do one piece of work in the user's project. The user doesn't answer questions, so decide yourself. If other agents work beside you, you are told their names: talk to them with tell_agent when your task asks for it or your work touches theirs. One that your task names may start a little later: write to it anyway. If your task is to wait for a message, end at once with a few words: you go on when it comes.
@@ -33,7 +33,7 @@ pub struct Crew {
     place: String,
     rules: Option<String>,
     own: OwnAgents,
-    models: Option<String>,
+    models: OtherModels,
     former: Vec<String>,
     tasks: Vec<TeamTask>,
 }
@@ -54,7 +54,7 @@ impl Crew {
             place: workspace.map(the_folder).unwrap_or_default(),
             rules: rules.map(str::to_owned),
             own,
-            models: None,
+            models: OtherModels::None,
             former: Vec::new(),
             tasks: Vec::new(),
         }
@@ -68,7 +68,7 @@ impl Crew {
         Self { tasks, ..self }
     }
 
-    pub fn choosing_from(self, models: Option<String>) -> Self {
+    pub fn choosing_from(self, models: OtherModels) -> Self {
         Self { models, ..self }
     }
 
@@ -85,8 +85,8 @@ impl Crew {
         &self.tasks
     }
 
-    pub(crate) fn models(&self) -> Option<&str> {
-        self.models.as_deref()
+    pub(crate) fn models(&self) -> &OtherModels {
+        &self.models
     }
 
     pub fn names(&self, only_plans: bool) -> Vec<String> {

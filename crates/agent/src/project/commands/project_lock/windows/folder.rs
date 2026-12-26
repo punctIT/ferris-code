@@ -9,10 +9,11 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 
+use crate::project::commands::project_lock::fingerprint::fingerprint;
 use crate::project::commands::project_lock::windows::rights::{
     keep_from_changing, let_work, lets_work,
 };
-use crate::project::commands::project_lock::windows::sid::{Sid, fingerprint};
+use crate::project::commands::project_lock::windows::sid::Sid;
 
 static PREPARING: Mutex<()> = Mutex::new(());
 

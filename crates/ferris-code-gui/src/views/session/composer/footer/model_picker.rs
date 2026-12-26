@@ -1,7 +1,7 @@
 use eframe::egui::style::ScrollAnimation;
 use eframe::egui::{Align, Popup, RectAlign, Ui};
 
-use common::{AgentModels, SessionKind};
+use common::{AgentModels, AllowedModels, SessionKind};
 
 use crate::state::{Action, SettingsPage};
 use crate::ui::widgets::{self, MenuRow};
@@ -43,15 +43,27 @@ fn model_menu(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         widgets::menu_label(ui, "no models yet");
     } else {
         widgets::menu_divider(ui);
-        let own = cx.state.composer.agents != AgentModels::default();
+        let open = cx.store.agent_models != AllowedModels::SameModel;
+        let own = open && cx.state.composer.agents != AgentModels::default();
         let note = if own { "own model" } else { "same model" };
         if widgets::menu_item(ui, "Agents", Some(note)).clicked() {
             cx.act(Action::OpenSettings(Some(SettingsPage::Agents)));
             ui.close();
         }
     }
+    let model = cx.store.model(&cx.choice().model);
+    let provider = model.and_then(|model| cx.store.provider(model.provider));
+    if let Some(info) = provider.filter(|info| info.plan.is_some())
+        && let Some(page) = &info.usage_page
+    {
+        let using = format!("Using {} plan", info.name);
+        if widgets::menu_item(ui, &using, Some("manage usage")).clicked() {
+            cx.act(Action::OpenOutside(page.clone()));
+            ui.close();
+        }
+    }
     let label = if empty {
-        "Add an API key"
+        "Add a provider"
     } else {
         "Manage providers"
     };
@@ -67,7 +79,7 @@ fn models(ui: &mut Ui, cx: &mut ViewContext<'_>, search: &ModelSearch) {
     let mut entered = search.entered;
     let mut found = store.models.is_empty();
     for provider in &store.providers {
-        let shown = provider.enabled && (provider.key_hint.is_some() || !provider.needs_key);
+        let shown = provider.is_ready();
         let mut models = store
             .models
             .iter()

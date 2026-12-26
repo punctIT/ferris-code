@@ -1,6 +1,7 @@
 mod apis;
 mod failure;
 mod message;
+mod plan;
 mod transport;
 
 use std::borrow::Cow;
@@ -20,6 +21,7 @@ pub use failure::Failure;
 pub use message::drawing::{Drawing, Wish};
 pub(crate) use message::without_calls;
 pub use message::{Call, ChatMessage, Original};
+pub use plan::{Plan, PlanSite};
 pub(crate) use transport::endpoint::is_safe;
 pub use transport::endpoint::{Api, Endpoint, Key, is_near};
 use transport::request_queue::{Line, Lines};
@@ -153,6 +155,7 @@ pub struct Answer {
 pub struct Provider {
     http: Client,
     lines: Lines,
+    plan: Plan,
 }
 
 impl Provider {
@@ -166,14 +169,19 @@ impl Provider {
         Ok(Self {
             http,
             lines: Lines::default(),
+            plan: Plan::default(),
         })
+    }
+
+    pub fn with_plan(self, plan: Plan) -> Self {
+        Self { plan, ..self }
     }
 
     pub(crate) fn line(&self, endpoint: &Endpoint, model: &str) -> Arc<Line> {
         self.lines.to(endpoint.address(), model)
     }
 
-    pub(crate) fn http(&self) -> &Client {
+    pub fn http(&self) -> &Client {
         &self.http
     }
 
@@ -183,6 +191,7 @@ impl Provider {
             Api::ChatCompletions => chat_completions::local_models(&self.http, endpoint).await,
             Api::Groq => groq::models(&self.http, endpoint).await,
             Api::Responses => responses::models(&self.http, endpoint).await,
+            Api::ChatGpt => self.models_of_plan(endpoint).await,
             Api::Claude => claude::models(&self.http, endpoint).await,
             Api::Gemini => gemini::models(&self.http, endpoint).await,
             Api::Mistral => mistral::models(&self.http, endpoint).await,
@@ -204,12 +213,38 @@ impl Provider {
             }
             Api::Groq => groq::ask(&self.http, endpoint, question, hear).await,
             Api::Responses => responses::ask(&self.http, endpoint, question, hear).await,
+            Api::ChatGpt => self.ask_on_plan(endpoint, question, hear).await,
             Api::Claude => claude::ask(&self.http, endpoint, question, hear).await,
             Api::Gemini => gemini::ask(&self.http, endpoint, question, hear).await,
             Api::Mistral => mistral::ask(&self.http, endpoint, question, hear).await,
             Api::DeepSeek => deepseek::ask(&self.http, endpoint, question, hear).await,
             Api::OpenRouter => open_router::ask(&self.http, endpoint, question, hear).await,
         }
+    }
+
+    async fn models_of_plan(&self, endpoint: &Endpoint) -> Result<Vec<RemoteModel>, Failure> {
+        let mut here = self.plan.endpoint(&self.http, endpoint).await?;
+        let mut models = responses::models_of_plan(&self.http, &here).await;
+        if matches!(models, Err(Failure::KeyRejected)) {
+            here = self.plan.renewed(&self.http, here).await?;
+            models = responses::models_of_plan(&self.http, &here).await;
+        }
+        models.map_err(|failure| self.plan.explained(failure))
+    }
+
+    async fn ask_on_plan(
+        &self,
+        endpoint: &Endpoint,
+        question: Question<'_>,
+        hear: &mut (dyn FnMut(Heard) + Send),
+    ) -> Result<Answer, Failure> {
+        let mut here = self.plan.endpoint(&self.http, endpoint).await?;
+        let mut answer = responses::ask(&self.http, &here, question, hear).await;
+        if matches!(answer, Err(Failure::KeyRejected)) {
+            here = self.plan.renewed(&self.http, here).await?;
+            answer = responses::ask(&self.http, &here, question, hear).await;
+        }
+        answer.map_err(|failure| self.plan.explained(failure))
     }
 
     pub async fn draw(&self, endpoint: &Endpoint, wish: Wish<'_>) -> Result<Drawing, Failure> {

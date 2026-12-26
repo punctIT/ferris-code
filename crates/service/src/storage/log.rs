@@ -9,6 +9,9 @@ pub fn line(text: &str) {
 pub fn describe(request: &ClientRequest) -> String {
     match request {
         ClientRequest::OpenSession(id) => format!("open session {}", id.0),
+        ClientRequest::ReadEarlier { session, .. } => {
+            format!("earlier messages of session {}", session.0)
+        }
         ClientRequest::RenameSession { session, .. } => format!("rename session {}", session.0),
         ClientRequest::PinSession { session, pinned } => {
             let what = if *pinned { "pin" } else { "unpin" };
@@ -86,12 +89,14 @@ pub fn describe(request: &ClientRequest) -> String {
         ClientRequest::PlaceDesign { path, .. } => format!("place design {path}"),
         ClientRequest::UpdateProvider(update) => format!("save provider {:?}", update.kind),
         ClientRequest::ForgetProviderKey(kind) => format!("remove the key of {kind:?}"),
+        ClientRequest::SignInProvider { kind, step } => format!("sign in to {kind:?}: {step:?}"),
         ClientRequest::TestProvider(kind) => format!("test provider {kind:?}"),
         ClientRequest::SaveOwnProvider(_) => "save a provider of their own".into(),
         ClientRequest::RemoveOwnProvider(kind) => format!("remove provider {kind:?}"),
         ClientRequest::UpdateSearch(update) => format!("save the web search, {:?}", update.engine),
         ClientRequest::ForgetSearchKey(engine) => format!("remove the key of {engine:?}"),
         ClientRequest::LockCommands(on) => format!("lock commands: {on}"),
+        ClientRequest::AllowAgentModels(allowed) => format!("models for agents: {allowed:?}"),
         ClientRequest::ReadUsage => "read usage".into(),
         ClientRequest::ReadMcpServers(_) => "read MCP servers".into(),
         ClientRequest::SaveMcpServer { .. } => "save an MCP server".into(),

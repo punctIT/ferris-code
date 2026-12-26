@@ -1,5 +1,6 @@
 pub(super) mod managing;
 pub(super) mod serving;
+mod signing_in;
 
 use std::path::Path;
 
@@ -22,6 +23,11 @@ impl Hub {
     pub(super) fn answer_app(&mut self, app: ClientId, request: ClientRequest) {
         match request {
             ClientRequest::OpenSession(id) => self.open(app, id),
+            ClientRequest::ReadEarlier {
+                session,
+                before,
+                wanted,
+            } => self.read_earlier(app, session, before, wanted),
             ClientRequest::RenameSession { session, title } => self.rename(app, session, &title),
             ClientRequest::PinSession { session, pinned } => self.pin(app, session, pinned),
             ClientRequest::DeleteSession(id) => self.delete(app, id),
@@ -120,6 +126,7 @@ impl Hub {
                 self.start(check.into_iter().collect());
                 self.publish_providers();
             }
+            ClientRequest::SignInProvider { kind, step } => self.sign_in(app, kind, step),
             ClientRequest::SaveOwnProvider(draft) => match self.providers.save_own(draft) {
                 Ok((kind, check)) => {
                     self.start(check.into_iter().collect());
@@ -147,6 +154,10 @@ impl Hub {
             ClientRequest::LockCommands(on) => {
                 self.lock.turn(on);
                 self.emit(To::Everyone, &ServerEvent::Lock(self.lock.info()));
+            }
+            ClientRequest::AllowAgentModels(allowed) => {
+                self.agent_models.allow(allowed);
+                self.emit(To::Everyone, &ServerEvent::AgentModels(allowed));
             }
             ClientRequest::ReadUsage => self.publish_usage(To::Only(app)),
             ClientRequest::ReadMcpServers(folder) => self.read_servers(folder.as_deref()),

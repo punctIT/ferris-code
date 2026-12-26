@@ -7,6 +7,7 @@ pub enum ProviderKind {
     Groq,
     Anthropic,
     OpenAi,
+    ChatGpt,
     Google,
     Mistral,
     DeepSeek,

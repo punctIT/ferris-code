@@ -51,6 +51,7 @@ impl Hub {
         let line = &mut self.session_mut(id)?.waiting;
         let place = line.iter().position(|w| w.message.id == message)?;
         let left = line.remove(place);
+        self.may_let_go = true;
         self.publish_waiting(id);
         Some(left)
     }

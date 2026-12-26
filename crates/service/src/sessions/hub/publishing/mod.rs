@@ -54,6 +54,7 @@ impl Hub {
             providers: self.providers.infos(),
             search: self.search.info(),
             lock: self.lock.info(),
+            agent_models: self.agent_models.allowed(),
         }
     }
 

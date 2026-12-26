@@ -1,4 +1,5 @@
 mod answering;
+mod opening;
 mod project;
 mod publishing;
 mod requests;
@@ -16,7 +17,7 @@ use common::{
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::oneshot;
 
-use crate::consent::{LockChoice, PerFolder, Trust};
+use crate::consent::{LockChoice, ModelsForAgents, PerFolder, Trust};
 use crate::mcp::McpServers;
 use crate::providers::{Check, Providers, Usage};
 use crate::search::Search;
@@ -51,6 +52,7 @@ pub enum News {
     WindowSeen(SessionId, u64, u32),
     ServersChanged(Option<String>),
     SignInPage(ClientId, String),
+    SignedIn(ProviderKind, Result<(), String>),
     GitWorked(String),
 }
 
@@ -62,6 +64,7 @@ pub struct Hub {
     providers: Providers,
     trust: Trust,
     lock: LockChoice,
+    agent_models: ModelsForAgents,
     commands: PerFolder,
     tools: PerFolder,
     sites: PerFolder,
@@ -75,6 +78,8 @@ pub struct Hub {
     runs: u64,
     asks: u64,
     waited: u64,
+    may_let_go: bool,
+    opened: Vec<SessionId>,
 }
 
 impl Hub {
@@ -86,7 +91,9 @@ impl Hub {
             .enable_all()
             .build()
             .map_err(|err| err.to_string())?;
+        let providers = Providers::load(folder, setup.keys.clone(), setup.plans_at);
         let client = Provider::new().map_err(|err| err.to_string())?;
+        let client = client.with_plan(providers.plan().clone());
         let mut archive = Archive::new(folder);
         archive.forget_pasted();
         let known = archive.list();
@@ -101,9 +108,10 @@ impl Hub {
             client,
             pace: setup.pace,
             archive,
-            providers: Providers::load(folder, setup.keys.clone()),
+            providers,
             trust: Trust::load(folder),
             lock: LockChoice::load(folder),
+            agent_models: ModelsForAgents::load(folder),
             commands: PerFolder::allowed_commands(folder),
             tools: PerFolder::allowed_tools(folder),
             sites: PerFolder::allowed_sites(folder),
@@ -117,6 +125,8 @@ impl Hub {
             runs: 0,
             asks: 0,
             waited: 0,
+            may_let_go: false,
+            opened: Vec::new(),
         })
     }
 
@@ -176,6 +186,7 @@ impl Hub {
         if self.mcp.next_rest().is_some_and(|at| at <= now) {
             self.rest_servers(now);
         }
+        self.let_go_of_the_unused();
     }
 
     fn handle(&mut self, news: News) {
@@ -185,7 +196,10 @@ impl Hub {
                 self.emit(To::Only(app), &ServerEvent::Welcome(self.welcome()));
             }
             News::Input(Input::Asked(app, request)) => self.answer_app(app, request),
-            News::Input(Input::Left(app)) => self.windows.retain(|window| window.app != app),
+            News::Input(Input::Left(app)) => {
+                self.windows.retain(|window| window.app != app);
+                self.may_let_go = true;
+            }
             News::Input(Input::Quit) => {}
             News::Progress(id, number, progress) => {
                 if self.is_current(id, number) {
@@ -241,6 +255,11 @@ impl Hub {
             News::ServersChanged(folder) => self.publish_servers(&folder),
             News::SignInPage(app, page) => {
                 self.emit(To::Only(app), &ServerEvent::SignInPage(page));
+            }
+            News::SignedIn(kind, visit) => {
+                let check = self.providers.visit_ended(kind, visit);
+                self.start(check.into_iter().collect());
+                self.publish_providers();
             }
             News::GitWorked(folder) => self.learn_branches(&folder),
             News::WindowSeen(id, number, tokens) => {

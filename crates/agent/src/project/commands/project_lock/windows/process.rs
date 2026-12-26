@@ -19,7 +19,7 @@ use windows_sys::Win32::System::Threading::{
     STARTUPINFOEXW, STARTUPINFOW, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
-use crate::project::commands::process::process_group::Family;
+use crate::project::commands::process::system::Family;
 use crate::project::commands::project_lock::windows::folder::Folder;
 use crate::project::commands::project_lock::windows::{done, wide};
 

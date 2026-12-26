@@ -8,6 +8,7 @@ use super::*;
 use crate::fake::FakeSite;
 use crate::mcp::tests::{Scene, at};
 use crate::mcp::{Allowance, Problem, State};
+use crate::sign_in::PassKeeper;
 
 #[derive(Clone, Default)]
 struct Drawer(Arc<Mutex<BTreeMap<String, String>>>);

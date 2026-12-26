@@ -2,7 +2,6 @@ use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 
 use common::{PageDeed, PageScroll};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
 use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, ExecuteScriptCompletedHandler};
@@ -10,58 +9,14 @@ use windows::core::{HSTRING, Result};
 
 use crate::platform::web::News;
 use crate::platform::web::edge::engine::Shared;
+use crate::platform::web::scripts::{FILL, FIND, NOT_DONE, Reply, SCROLL};
 
-const FIND: &str = include_str!("scripts/find.js");
-const FILL: &str = include_str!("scripts/fill.js");
-const SCROLL: &str = include_str!("scripts/scroll.js");
-
-const NOT_DONE: &str = "The page didn't let this be done. Look at it again with see_page.";
 const MOUSE: &str = "Input.dispatchMouseEvent";
 const KEY: &str = "Input.dispatchKeyEvent";
 const WRITE: &str = "Input.insertText";
 const FOCUS: &str = "Emulation.setFocusEmulationEnabled";
 
 type Stroke = (&'static str, Value);
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct Reply {
-    trouble: Option<Trouble>,
-    choices: Vec<String>,
-    x: f64,
-    y: f64,
-    by_script: bool,
-    is_done: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-enum Trouble {
-    Gone,
-    Off,
-    Hidden,
-    Covered,
-    NoField,
-    Secret,
-    Choice,
-}
-
-fn explained(trouble: Trouble, choices: &[String]) -> String {
-    let why = match trouble {
-        Trouble::Gone => "That item isn't on the page any more. Look again with see_page.",
-        Trouble::Off => "It is turned off now, so nothing happens there.",
-        Trouble::Hidden => "It can't be seen now. Look again with see_page.",
-        Trouble::Covered => {
-            "Something on the page covers it, such as a window that has to be closed first. Look again with see_page."
-        }
-        Trouble::NoField => "Nothing can be written there.",
-        Trouble::Secret => "Only the user types passwords, card numbers and codes.",
-        Trouble::Choice if choices.is_empty() => "The page doesn't take this value.",
-        Trouble::Choice => {
-            return format!("Give one of these in text: {}.", choices.join(", "));
-        }
-    };
-    why.into()
-}
 
 #[derive(Clone)]
 pub(in crate::platform::web::edge) struct Hand {
@@ -140,13 +95,10 @@ impl Hand {
     ) -> Result<()> {
         let view = self.view.clone();
         let heard = ExecuteScriptCompletedHandler::create(Box::new(move |outcome, written| {
-            let reply = outcome.is_ok().then(|| serde_json::from_str(&written).ok());
-            match reply.flatten().unwrap_or(None::<Reply>) {
-                Some(reply) => match reply.trouble {
-                    Some(trouble) => self.done(Err(explained(trouble, &reply.choices))),
-                    None => then(self, reply),
-                },
-                None => self.done(Err(NOT_DONE.into())),
+            let written = outcome.map_or_else(|_| String::new(), |()| written);
+            match Reply::read(&written) {
+                Ok(reply) => then(self, reply),
+                Err(why) => self.done(Err(why)),
             }
         }));
         unsafe { view.ExecuteScript(&HSTRING::from(script), &heard) }
@@ -217,17 +169,6 @@ fn key(name: &str, code: u8, text: Option<&str>) -> [Stroke; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn what_stops_the_hand_is_explained() {
-        let reply: Reply = serde_json::from_str(r#"{"trouble":"Covered"}"#).unwrap();
-        assert!(explained(reply.trouble.unwrap(), &[]).contains("covers it"));
-        let choices = ["Red".to_owned(), "Blue".to_owned()];
-        assert_eq!(
-            explained(Trouble::Choice, &choices),
-            "Give one of these in text: Red, Blue."
-        );
-    }
 
     #[test]
     fn enter_and_a_click_are_whole() {

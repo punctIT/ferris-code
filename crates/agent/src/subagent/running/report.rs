@@ -57,12 +57,15 @@ fn unfinished(halt: Halt) -> &'static str {
 
 fn why(failure: &Failure) -> &str {
     match failure {
-        Failure::LimitReached { .. } => "the limit of the provider is used up.",
+        Failure::LimitReached { .. } | Failure::PlanUsedUp => {
+            "the limit of the provider is used up."
+        }
         Failure::TooLarge => "the work didn't fit in its context. Give it a smaller piece.",
         Failure::Declined => "the model chose not to do this.",
         Failure::BadCall => "it kept using its tools wrong.",
         Failure::NoTools => "its model can't use tools. Another one can be chosen in Settings.",
         Failure::Refused(why) => why,
+        Failure::SignInNeeded => "the user has to sign in again in Settings.",
         Failure::Unreachable | Failure::Cut | Failure::Busy | Failure::KeyRejected => {
             "the model couldn't be reached."
         }

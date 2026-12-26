@@ -90,6 +90,7 @@ mod tests {
             key_placeholder: String::new(),
             key_page: None,
             usage_page: None,
+            plan: None,
             default_url: String::new(),
             enabled: true,
             key_hint: Some("sk-…".into()),

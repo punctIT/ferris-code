@@ -1,9 +1,20 @@
-#[cfg(windows)]
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+mod missing;
+#[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
-mod memory;
+mod windows;
 
 use std::num::NonZero;
 use std::thread::available_parallelism;
+
+#[cfg(target_os = "linux")]
+use linux::free_memory;
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+use missing::free_memory;
+#[cfg(target_os = "windows")]
+use windows::free_memory;
 
 const FEWEST_AGENTS: u64 = 8;
 const MOST_AGENTS: u64 = 64;
@@ -24,13 +35,6 @@ pub fn commands_at_once() -> usize {
     cores.max(FEWEST_COMMANDS)
 }
 
-fn free_memory() -> Option<u64> {
-    #[cfg(windows)]
-    return memory::free();
-    #[cfg(not(windows))]
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -45,6 +49,6 @@ mod tests {
         assert_eq!(agents_in(gigabytes(500)), 64);
         assert!((8..=64).contains(&agents_at_once()));
         assert!(commands_at_once() >= FEWEST_COMMANDS);
-        assert_eq!(free_memory().is_some(), cfg!(windows));
+        assert!(free_memory().is_none_or(|free| free > 0));
     }
 }

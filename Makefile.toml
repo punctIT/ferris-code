@@ -89,7 +89,7 @@ description = "Everything a CI would run: fmt-check, clippy, build, test."
 dependencies = ["fmt-check", "clippy", "build", "test"]
 
 [tasks.installer]
-description = "Make the installers for Windows, an MSI and a setup program, in target/installer."
+description = "Make the installers for this system in target/installer: an MSI and a setup program on Windows, a .deb and a .tar.gz on Linux."
 command = "cargo"
 args = ["run", "-p", "installer"]
 

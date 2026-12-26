@@ -1,38 +1,29 @@
 mod access_pass;
+mod app_registration;
 mod discovery;
-mod sign_in;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 use reqwest::{Client, Url};
 use tokio::sync::Mutex as Turn;
 use tokio::time::timeout;
 
 use crate::mcp::login::access_pass::Pass;
-use crate::mcp::login::access_pass::token_answers::Trouble;
+use crate::mcp::login::app_registration::App;
 pub use crate::mcp::login::discovery::challenge::Challenge;
 use crate::mcp::login::discovery::endpoints::Places;
-use crate::mcp::login::sign_in::app_registration::App;
-use crate::mcp::login::sign_in::callback_page::Doorway;
-use crate::mcp::login::sign_in::one_time_secrets;
 use crate::provider::Key;
+use crate::sign_in::callback_page::Doorway;
+use crate::sign_in::token_answers::Trouble;
+use crate::sign_in::{LONGEST_VISIT, NO_DOORWAY, PassKeeper, TOO_LATE, one_time_secrets};
 
-const LONGEST_VISIT: Duration = Duration::from_secs(5 * 60);
-const TOO_LATE: &str = "You didn't finish signing in. Try again.";
-const NO_DOORWAY: &str = "The answer of the browser can't be received on this computer.";
+const BACK: &str = "/callback";
 const NOBODY_ASKS: &str = "It doesn't say where to sign in. Try to add a key instead.";
 const OTHER_ISSUER: &str = "The answer came from somewhere else, so it wasn't used. Try again.";
 const REFRESHES: &str = "offline_access";
-
-pub trait PassKeeper: Send + Sync {
-    fn read(&self, server: &str) -> Option<String>;
-    fn keep(&self, server: &str, pass: &str);
-    fn forget(&self, server: &str);
-}
 
 #[derive(Clone, Default)]
 pub struct Logins(Arc<Known>);
@@ -142,7 +133,7 @@ impl Login {
                 self.keep(fresh);
                 true
             }
-            Err(Trouble::Refused(_)) => {
+            Err(Trouble::Refused { .. }) => {
                 self.forget();
                 false
             }
@@ -164,7 +155,7 @@ impl Login {
     ) -> Result<(), String> {
         let challenge = lock(&self.heard).clone();
         let places = Places::find(http, &self.server, &challenge).await?;
-        let doorway = Doorway::open().await.map_err(|_| NO_DOORWAY)?;
+        let doorway = Doorway::open(BACK).await.map_err(|_| NO_DOORWAY)?;
         let app = App::register(http, &places, doorway.address()).await?;
         let (state, proof) = (one_time_secrets::new(), one_time_secrets::new());
         let before = self.pass().and_then(|pass| pass.scope);

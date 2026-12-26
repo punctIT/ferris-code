@@ -1,3 +1,5 @@
+mod earlier;
+mod entered_plan;
 mod news;
 mod open_session;
 mod reader;
@@ -7,9 +9,9 @@ mod tests;
 use std::collections::HashMap;
 
 use common::{
-    Activity, Choice, CommandLock, DesignInfo, FileView, GitState, McpServer, ModelInfo, NoFile,
-    Prompts, ProviderInfo, ProviderKind, ProviderUsage, SearchInfo, SessionId, SessionKind,
-    SessionSummary, WorkspaceInfo,
+    Activity, AllowedModels, Choice, CommandLock, DesignInfo, FileView, GitState, McpServer,
+    ModelInfo, NoFile, Prompts, ProviderInfo, ProviderKind, ProviderUsage, SearchInfo, SessionId,
+    SessionKind, SessionSummary, WorkspaceInfo,
 };
 
 pub use news::Applied;
@@ -49,6 +51,7 @@ pub struct Store {
     pub providers: Vec<ProviderInfo>,
     pub search: Option<SearchInfo>,
     pub lock: Option<CommandLock>,
+    pub agent_models: AllowedModels,
     pub usage: Option<Vec<ProviderUsage>>,
     pub open: Option<OpenSession>,
     pub agent: Option<OpenSession>,
@@ -162,7 +165,7 @@ impl Store {
         opened.find(|open| open.summary.id == id)
     }
 
-    fn open_mut(&mut self, id: SessionId) -> Option<&mut OpenSession> {
+    pub fn open_mut(&mut self, id: SessionId) -> Option<&mut OpenSession> {
         let mut opened = self.open.iter_mut().chain(&mut self.agent);
         opened.find(|open| open.summary.id == id)
     }

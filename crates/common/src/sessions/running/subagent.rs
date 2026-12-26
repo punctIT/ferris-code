@@ -20,6 +20,19 @@ pub struct AgentModels {
     pub own: BTreeMap<String, String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AllowedModels {
+    #[default]
+    SameModel,
+    SameProvider,
+    AnyModel,
+}
+
+impl AllowedModels {
+    pub const ALL: [Self; 3] = [Self::SameModel, Self::SameProvider, Self::AnyModel];
+}
+
 impl AgentModels {
     pub fn of(&self, kind: &SubagentKind) -> Option<&str> {
         match kind {

@@ -1,8 +1,6 @@
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
-use common::{PageItem, PageSeen};
-use serde::Deserialize;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, ICoreWebView2,
 };
@@ -14,17 +12,9 @@ use windows::core::{HSTRING, Result};
 use crate::platform::web::News;
 use crate::platform::web::edge::engine::Shared;
 use crate::platform::web::edge::page::events::text;
+use crate::platform::web::scripts::{OUTLINE, Outline};
 
-const OUTLINE: &str = include_str!("scripts/outline.js");
 const NORMAL_FILE: u32 = 0x80;
-
-#[derive(Deserialize)]
-struct Outline {
-    text: String,
-    above: u32,
-    goes_on: bool,
-    items: Vec<PageItem>,
-}
 
 impl Shared {
     pub(in crate::platform::web::edge) fn tell_glimpse(&self) {
@@ -51,28 +41,16 @@ pub(in crate::platform::web::edge) fn look(
         let Some(shared) = waiting.upgrade() else {
             return Ok(());
         };
-        let outline = outcome.is_ok().then(|| serde_json::from_str(&written).ok());
+        let outline = outcome
+            .ok()
+            .and_then(|()| serde_json::from_str(&written).ok());
         let is_same = address_of(&page).is_ok_and(|now| now == address);
-        let outline = outline.flatten().filter(|_| is_same);
-        let Some(Outline {
-            text,
-            above,
-            goes_on,
-            items,
-        }) = outline
-        else {
+        let Some(outline) = outline.filter(|_: &Outline| is_same) else {
             shared.tell(News::Seen(None));
             return Ok(());
         };
-        shared.glimpse.replace(Some(PageSeen {
-            address: address.clone(),
-            title: title.clone(),
-            text,
-            above,
-            goes_on,
-            items,
-            picture: None,
-        }));
+        let seen = outline.of(address.clone(), title.clone());
+        shared.glimpse.replace(Some(seen));
         let begun = picture.map(|picture| draw(&page, waiting.clone(), picture));
         if !matches!(begun, Some(Ok(()))) {
             shared.tell_glimpse();

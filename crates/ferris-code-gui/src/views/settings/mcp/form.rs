@@ -1,5 +1,6 @@
 use eframe::egui::{Align, Label, Layout, Rect, RichText, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 
+use crate::platform::desktop::wording;
 use crate::state::{Action, McpForm, McpPage, McpRow};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{self, color};
@@ -10,11 +11,6 @@ use crate::views::settings::controls::{note, section};
 const LONGEST_NAME: usize = 40;
 const NAME: f32 = 0.38;
 const INSET: f32 = 8.0;
-const KEPT: &str = if cfg!(windows) {
-    "What you write here is kept in Windows Credential Manager, never in a file."
-} else {
-    "What you write here is kept in the password store of your system, never in a file."
-};
 
 pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, mut form: McpForm) {
     let before = form.clone();
@@ -181,7 +177,11 @@ fn rows(ui: &mut Ui, form: &mut McpForm) -> bool {
         form.rows.push(McpRow::default());
     }
     if !form.rows.is_empty() || form.by_link {
-        note(ui, KEPT);
+        let store = wording::KEY_STORE;
+        note(
+            ui,
+            &format!("What you write here is kept in {store}, never in a file."),
+        );
     }
     enter
 }

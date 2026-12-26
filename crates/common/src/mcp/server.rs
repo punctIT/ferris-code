@@ -25,13 +25,6 @@ pub enum McpStatus {
     Failed { why: String, words: Vec<String> },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum McpSignIn {
-    Start,
-    GiveUp,
-    Leave,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpTool {
     pub name: String,

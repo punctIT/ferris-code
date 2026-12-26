@@ -2,6 +2,8 @@ use agent::provider::Key;
 use common::data::OLD_NAME;
 use keyring::{Entry, Error};
 
+use crate::storage::safe;
+
 const APP: &str = "ferris-code";
 
 pub trait Keys: Send + Sync {
@@ -26,6 +28,7 @@ fn bring_from_old_name(name: &str) -> Option<Key> {
 
 impl Keys for SystemKeys {
     fn read(&self, name: &str) -> Result<Option<Key>, String> {
+        safe::open_to_read()?;
         match entry(name)?.get_password() {
             Ok(key) => Ok(Some(Key::new(&key))),
             Err(Error::NoEntry) => Ok(bring_from_old_name(name)),
@@ -37,11 +40,13 @@ impl Keys for SystemKeys {
     }
 
     fn save(&self, name: &str, key: &Key) -> Result<(), String> {
+        safe::open_to_save()?;
         let saved = entry(name)?.set_password(key.reveal());
         saved.map_err(|err| err.to_string())
     }
 
     fn forget(&self, name: &str) -> Result<(), String> {
+        safe::open_to_read()?;
         let _ = Entry::new(OLD_NAME, name).and_then(|old| old.delete_credential());
         match entry(name)?.delete_credential() {
             Ok(()) | Err(Error::NoEntry) => Ok(()),

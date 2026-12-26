@@ -29,10 +29,11 @@ in the project**.
 What to know about it:
 
 - **It limits writing, not reading or the internet.** A command can still read what you can and send it somewhere.
-- **It doesn't stop every deletion.** Windows lets a program delete a file outside the project if you could delete it yourself.
-- The first command in a big project waits a few seconds, once, while the folder is prepared. In its security settings you may see an
+- **On Windows it doesn't stop every deletion.** Windows lets a program delete a file outside the project if you could delete it yourself. On Linux it can't.
+- On Windows the first command in a big project waits a few seconds, once, while the folder is prepared. In its security settings you may see an
   entry called *Account Unknown*: that is the mark that lets those commands in, and it does nothing else.
-- Programs of Git Bash don't start inside the limit, so the agent asks to run those without it.
+- On Windows, programs of Git Bash don't start inside the limit, so the agent asks to run those without it.
+- On Linux the system has to allow it: [On Linux](linux.md#commands-stay-in-the-project) says when it doesn't.
 
 > **Read a command before you agree**, and more carefully before you always allow it. Without the limit it can change anything you
 > can.

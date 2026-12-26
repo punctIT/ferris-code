@@ -152,6 +152,8 @@ fn is_about_the_list(failure: &Failure) -> bool {
         | Failure::Cut
         | Failure::Busy
         | Failure::KeyRejected
+        | Failure::SignInNeeded
+        | Failure::PlanUsedUp
         | Failure::LimitReached { .. } => false,
     }
 }
@@ -183,6 +185,7 @@ mod tests {
     use super::*;
     use crate::storage::{Keys, MemoryKeys};
     use agent::fake::TestFolder;
+    use agent::provider::PlanSite;
 
     fn draft(name: &str, address: &str) -> ProviderDraft {
         ProviderDraft {
@@ -204,7 +207,13 @@ mod tests {
     fn it_is_kept_with_its_key_and_can_be_changed_and_removed() {
         let folder = TestFolder::new("own-provider");
         let keys = MemoryKeys::default();
-        let load = || Providers::load(Some(folder.path()), Arc::new(keys.clone()));
+        let load = || {
+            Providers::load(
+                Some(folder.path()),
+                Arc::new(keys.clone()),
+                PlanSite::default(),
+            )
+        };
         let mut providers = load();
         let usual = providers.infos().len();
         let mut wanted = draft(" My Server ", "ai.example.com");
@@ -243,7 +252,8 @@ mod tests {
 
     #[test]
     fn what_can_not_work_is_said_before_it_is_saved() {
-        let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+        let mut providers =
+            Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
         let usual = providers.infos().len();
         let mut why = |draft| providers.save_own(draft).err().unwrap();
         assert_eq!(why(draft(" ", "a.com")), "Give it a name.");
@@ -267,7 +277,8 @@ mod tests {
 
     #[test]
     fn names_that_look_the_same_do_not_mix() {
-        let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+        let mut providers =
+            Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
         let mut add = |name| providers.save_own(draft(name, "localhost:1")).unwrap().0;
         let kinds = [add("a b"), add("a-b"), add("ăâ"), add("șț")];
         for (i, kind) in kinds.iter().enumerate() {
@@ -279,7 +290,8 @@ mod tests {
 
     #[test]
     fn typed_models_are_enough_when_there_is_no_list() {
-        let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+        let mut providers =
+            Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
         let (kind, check) = providers.save_own(draft("A", "localhost:1")).unwrap();
         let number = check.unwrap().number;
         let no_list = || Err(Failure::Refused("Not found".into()));

@@ -13,7 +13,7 @@ impl Pattern {
         let pattern = pattern.trim().trim_start_matches("./");
         let glob = GlobBuilder::new(pattern)
             .literal_separator(true)
-            .case_insensitive(cfg!(windows))
+            .case_insensitive(cfg!(target_os = "windows"))
             .build()
             .map_err(|_| format!("{pattern} is not a valid pattern for file names."))?;
         Ok(Self {

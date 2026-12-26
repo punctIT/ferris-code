@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::thread;
 
+use agent::project::commands::set_apart;
+
 const LONGEST_WORDS: usize = 600;
-#[cfg(windows)]
-const NO_WINDOW: u32 = 0x0800_0000;
 
 pub struct Git {
     folder: PathBuf,
@@ -30,8 +30,7 @@ impl Git {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
+        set_apart(&mut command);
         command
     }
 

@@ -8,13 +8,16 @@ use crate::sessions::session::archive::Record;
 use crate::storage::log;
 
 impl Hub {
-    pub(in crate::sessions::hub) fn not_saved(&self, id: SessionId, err: &io::Error) {
+    pub(in crate::sessions::hub) fn not_saved(&mut self, id: SessionId, err: &io::Error) {
+        if let Some(session) = self.session_mut(id) {
+            session.is_only_here = true;
+        }
         log::line(&format!("Session {} can't be saved: {err}", id.0));
         let problem = format!("This conversation can't be saved: {err}");
         self.complain(To::Everyone, Some(id), problem);
     }
 
-    pub(in crate::sessions::hub) fn save(&self, id: SessionId, record: &Record) {
+    pub(in crate::sessions::hub) fn save(&mut self, id: SessionId, record: &Record) {
         if let Err(err) = self.archive.append(id, record) {
             self.not_saved(id, &err);
         }

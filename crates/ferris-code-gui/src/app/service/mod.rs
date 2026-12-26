@@ -1,9 +1,11 @@
 pub(crate) mod connection;
+mod earlier;
+mod files;
 pub(super) mod notices;
 
 use eframe::egui::{self, OpenUrl};
 
-use common::{ClientRequest, FolderInfo, ProviderKind, SessionId, Workspace, design_of, is_design};
+use common::{ClientRequest, FolderInfo, ProviderKind, SessionId, Workspace};
 
 use crate::app::FerrisCodeApp;
 use crate::app::actions::STUDIO;
@@ -61,84 +63,18 @@ impl FerrisCodeApp {
                     Applied::McpServerSaved(name) => self.server_saved(name),
                     Applied::McpServerRefused(why) => self.server_refused(why),
                     Applied::SignInPage(page) => ctx.open_url(OpenUrl::new_tab(page)),
+                    Applied::PlanEntered(name) => {
+                        let knows = &mut self.state.prefs.knows_plans;
+                        if !std::mem::replace(knows, true) && self.state.dialog.is_none() {
+                            self.state.dialog = Some(Dialog::PlanInUse(name));
+                        }
+                    }
                     Applied::Refused => self.give_prompt_back(),
                 },
                 Update::Lost => self.lost(now),
                 Update::Incompatible => self.store.set_link(Link::Incompatible, now),
             }
         }
-    }
-
-    fn read_shown_files_again(&self, session: SessionId) {
-        for tab in self.state.preview.tabs_of(session) {
-            match &tab.kind {
-                PreviewKind::File(path) => {
-                    self.connection.send(self.reads_file(session, path));
-                }
-                PreviewKind::Board => self.connection.send(ClientRequest::ReadDesigns(session)),
-                _ => {}
-            }
-        }
-    }
-
-    pub(super) fn reads_file(&self, session: SessionId, path: &str) -> ClientRequest {
-        ClientRequest::ReadFile {
-            session,
-            path: path.to_owned(),
-            anywhere: self.state.preview.anywhere.contains(path),
-        }
-    }
-
-    fn read_pages(&mut self, session: SessionId) {
-        let Some(board) = self.state.preview.boards.get_mut(&session) else {
-            return;
-        };
-        let designs = self.store.designs(session);
-        board.list(designs);
-        let guests: Vec<_> = board.guests().map(str::to_owned).collect();
-        let changed = designs.iter().filter(|design| {
-            let known = self.store.file(session, &design.path);
-            let known = known.and_then(|file| file.as_ref().ok());
-            known.is_none_or(|file| file.version != design.version)
-        });
-        let changed = changed.map(|design| design.path.as_str());
-        for path in changed.chain(guests.iter().map(String::as_str)) {
-            self.connection.send(self.reads_file(session, path));
-        }
-    }
-
-    pub(super) fn open_board(&mut self, session: SessionId, path: Option<String>) {
-        let kind = PreviewKind::Board;
-        self.state.show_preview(PreviewTab { session, kind });
-        if let Some(board) = self.state.preview.boards.get_mut(&session)
-            && let Some(path) = path
-        {
-            let design = design_of(&path);
-            if design.is_none() {
-                board.add_guest(&path);
-            }
-            board.open(design.as_ref().unwrap_or(&path));
-        }
-        self.request(ClientRequest::ReadDesigns(session));
-    }
-
-    pub(super) fn show_file(&mut self, session: SessionId, path: String) {
-        if is_design(&path) {
-            return self.open_board(session, Some(path));
-        }
-        self.request(self.reads_file(session, &path));
-        let kind = PreviewKind::File(path);
-        self.state.show_preview(PreviewTab { session, kind });
-    }
-
-    pub(super) fn open_file(&mut self, session: SessionId, path: String) {
-        if is_design(&path) {
-            return self.open_board(session, Some(path));
-        }
-        self.state.preview.anywhere.insert(path.clone());
-        self.request(self.reads_file(session, &path));
-        let kind = PreviewKind::File(path);
-        self.state.show_preview(PreviewTab { session, kind });
     }
 
     pub(super) fn request(&mut self, request: ClientRequest) {
@@ -170,6 +106,7 @@ impl FerrisCodeApp {
         self.read_workspaces_again();
         self.refresh_branches();
         self.agent_asked_for = None;
+        self.files_asked_for = None;
         self.servers_asked_for = None;
         self.git_asked_for = None;
         self.reopen_session();

@@ -4,6 +4,7 @@ use common::{
 };
 
 use crate::state::PlanId;
+use crate::state::store::entered_plan::entered_plan;
 use crate::state::store::{Link, OpenSession, Service, Store};
 
 pub enum Applied {
@@ -39,6 +40,7 @@ pub enum Applied {
     McpServerSaved(String),
     McpServerRefused(String),
     SignInPage(String),
+    PlanEntered(String),
     Refused,
 }
 
@@ -70,6 +72,7 @@ impl Store {
                 self.providers = welcome.providers;
                 self.search = Some(welcome.search);
                 self.lock = Some(welcome.lock);
+                self.agent_models = welcome.agent_models;
                 return Applied::Connected;
             }
             ServerEvent::FolderRead(info) => return Applied::FolderRead(info),
@@ -88,9 +91,15 @@ impl Store {
                 self.models = models;
                 self.default_model = default_model;
             }
-            ServerEvent::Providers(list) => self.providers = list,
+            ServerEvent::Providers(list) => {
+                let before = std::mem::replace(&mut self.providers, list);
+                if let Some(name) = entered_plan(&before, &self.providers) {
+                    return Applied::PlanEntered(name);
+                }
+            }
             ServerEvent::Search(info) => self.search = Some(info),
             ServerEvent::Lock(lock) => self.lock = Some(lock),
+            ServerEvent::AgentModels(allowed) => self.agent_models = allowed,
             ServerEvent::SessionCreated(summary) => {
                 let id = summary.id;
                 self.sessions.insert(0, summary);
@@ -118,6 +127,7 @@ impl Store {
             ServerEvent::SessionOpened {
                 summary,
                 messages,
+                earlier,
                 details,
                 team,
                 asks,
@@ -131,8 +141,19 @@ impl Store {
                 };
                 let mut opened = OpenSession::new(summary, messages, details, asks, busy, now);
                 (opened.waiting, opened.team) = (waiting, team);
+                opened.earlier = (*earlier).into();
                 *place = Some(opened);
                 return self.plan_proposed(session);
+            }
+            ServerEvent::EarlierRead {
+                session,
+                before,
+                messages,
+                left,
+            } => {
+                if let Some(open) = self.open_mut(session) {
+                    open.earlier_came(before, messages, left);
+                }
             }
             ServerEvent::ActivityChanged { session, activity } => {
                 return self.activity_changed(session, activity, now);

@@ -3,6 +3,8 @@ use std::sync::Arc;
 use eframe::egui_wgpu::wgpu::{self, DeviceType, PowerPreference};
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
 
+use crate::app::startup::system;
+
 const MOST_BINDINGS: u32 = 10_000;
 
 pub(super) fn wgpu_options() -> WgpuConfiguration {
@@ -15,7 +17,11 @@ pub(super) fn wgpu_options() -> WgpuConfiguration {
             let shows =
                 |card: &&wgpu::Adapter| surface.is_none_or(|s| card.is_surface_supported(s));
             let usable = cards.iter().filter(shows);
-            let best = usable.min_by_key(|card| place(card.get_info().device_type, wish));
+            let best = usable.min_by_key(|card| {
+                let kind = card.get_info().device_type;
+                let is_solid = !system::shows_through(card, surface);
+                (kind == DeviceType::Cpu, is_solid, place(kind, wish))
+            });
             best.cloned()
                 .ok_or_else(|| "No graphics card can show the window.".into())
         }));
@@ -31,8 +37,7 @@ pub(super) fn wgpu_options() -> WgpuConfiguration {
                 ..usual
             }
         });
-        #[cfg(windows)]
-        present_with_transparency(&mut setup.instance_descriptor);
+        system::prepare_graphics(&mut setup.instance_descriptor);
     }
     config
 }
@@ -47,12 +52,6 @@ fn place(card: DeviceType, wish: PowerPreference) -> u8 {
         (DeviceType::VirtualGpu, _) => 4,
         (DeviceType::Cpu, _) => 5,
     }
-}
-
-#[cfg(windows)]
-fn present_with_transparency(instance: &mut wgpu::InstanceDescriptor) {
-    instance.backends = wgpu::Backends::DX12;
-    instance.backend_options.dx12.presentation_system = wgpu::Dx12SwapchainKind::DxgiFromVisual;
 }
 
 #[cfg(test)]

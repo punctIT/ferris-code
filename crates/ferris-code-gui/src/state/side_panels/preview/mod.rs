@@ -63,6 +63,15 @@ impl PreviewState {
         self.tabs.iter().filter(move |t| t.session == session)
     }
 
+    pub fn needs_file(&self, session: SessionId, path: &str, shown: Option<SessionId>) -> bool {
+        let is_shown = shown == Some(session);
+        let is_open =
+            |tab: &PreviewTab| matches!(&tab.kind, PreviewKind::File(known) if known == path);
+        let is_on = |board: &Board| board.has(path) && (is_shown || !board.is_saved());
+        (is_shown && self.tabs_of(session).any(is_open))
+            || self.boards.get(&session).is_some_and(is_on)
+    }
+
     pub fn active_of(&self, session: SessionId) -> Option<&PreviewTab> {
         self.active
             .as_ref()

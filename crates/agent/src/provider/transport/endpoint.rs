@@ -29,6 +29,7 @@ pub enum Api {
     ChatCompletions,
     Groq,
     Responses,
+    ChatGpt,
     Claude,
     Gemini,
     Mistral,

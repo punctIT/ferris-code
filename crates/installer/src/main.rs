@@ -1,15 +1,12 @@
 use std::env;
 use std::fs;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
-use installer::package::{Contents, make};
-use installer::product::Product;
-use installer::product::payload;
+use installer::{Job, Product, build, make};
 use sha2::{Digest, Sha256};
 
-const WITH_ITS_LIBRARIES: &str = "-C target-feature=+crt-static";
+const APP: &str = "ferris-code-gui";
 
 fn main() -> ExitCode {
     match run() {
@@ -22,34 +19,21 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let project = project.canonicalize().map_err(|e| e.to_string())?;
-    let project = plain(&project);
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2);
+    let project = project.ok_or("the project has no folder")?;
     let to = project.join("target/installer");
-    let work = to.join("work");
-    fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-    let built = |package, program: &str| build(&project, &to.join("build"), package, program);
-
+    fs::create_dir_all(&to).map_err(|e| e.to_string())?;
     let app = match ready_app()? {
         Some(app) => app,
-        None => built("ferris-code-gui", "ferris-code-gui")?,
+        None => build(project, &to, APP)?,
     };
-    let empty_setup = built("installer", "ferris-code-setup")?;
-
-    let product = Product::ferris_code();
-    let package = to.join(product.package_file());
-    let contents = Contents {
+    let made = make(&Job {
+        product: Product::ferris_code(),
+        project,
         app: &app,
-        license: &project.join("LICENSE"),
-        icon: &project.join("assets/icon/ferris-code.ico"),
-    };
-    make(&product, &contents, &work, &package)?;
-
-    let setup = to.join(product.setup_file());
-    fs::copy(&empty_setup, &setup).map_err(|e| format!("{}: {e}", setup.display()))?;
-    payload::put(&package, &setup)?;
-    fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
-    [package, setup].iter().try_for_each(|file| tell(file))
+        to: &to,
+    })?;
+    made.iter().try_for_each(|file| tell(file))
 }
 
 fn ready_app() -> Result<Option<PathBuf>, String> {
@@ -65,20 +49,6 @@ fn ready_app() -> Result<Option<PathBuf>, String> {
     }
 }
 
-fn build(project: &Path, to: &Path, package: &str, program: &str) -> Result<PathBuf, String> {
-    let cargo = env::var_os("CARGO").unwrap_or("cargo".into());
-    let mut cargo = Command::new(cargo);
-    cargo.args(["build", "--release", "--locked", "--package", package]);
-    cargo.args(["--bin", program, "--target-dir"]).arg(to);
-    cargo.current_dir(project);
-    cargo.env("RUSTFLAGS", WITH_ITS_LIBRARIES);
-    let ended = cargo.status().map_err(|e| format!("cargo: {e}"))?;
-    if !ended.success() {
-        return Err(format!("{program} was not built"));
-    }
-    Ok(to.join("release").join(program).with_extension("exe"))
-}
-
 fn tell(file: &Path) -> Result<(), String> {
     let bytes = fs::read(file).map_err(|e| e.to_string())?;
     let hash: String = Sha256::digest(&bytes)
@@ -88,13 +58,4 @@ fn tell(file: &Path) -> Result<(), String> {
     let size = bytes.len() as f64 / 1_000_000.0;
     println!("{}\n  {size:.1} MB, SHA-256 {hash}", file.display());
     Ok(())
-}
-
-fn plain(path: &Path) -> PathBuf {
-    let start: Vec<u16> = r"\\?\".encode_utf16().collect();
-    let units: Vec<u16> = path.as_os_str().encode_wide().collect();
-    match units.strip_prefix(start.as_slice()) {
-        Some(rest) => PathBuf::from(String::from_utf16_lossy(rest)),
-        None => path.to_owned(),
-    }
 }

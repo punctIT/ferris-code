@@ -1,4 +1,4 @@
-use common::{ModelInfo, SubagentKind};
+use common::{AllowedModels, ModelInfo, SubagentKind};
 use eframe::egui::{Popup, PopupCloseBehavior, Sense, Ui, pos2, vec2};
 
 use crate::state::Action;
@@ -38,6 +38,7 @@ pub(in crate::views::settings) fn agent_model(
     width: f32,
 ) {
     let chosen = cx.state.composer.agents.of(kind);
+    let chosen = chosen.filter(|_| cx.store.agent_models != AllowedModels::SameModel);
     let current = match chosen {
         None => usual.to_owned(),
         Some(id) => match cx.store.model(id) {

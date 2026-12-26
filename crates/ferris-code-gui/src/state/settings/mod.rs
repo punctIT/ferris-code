@@ -60,10 +60,18 @@ impl SettingsPage {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ProvidersTab {
+    #[default]
+    Keys,
+    Plans,
+}
+
 #[derive(Default)]
 pub struct SettingsState {
     pub open: bool,
     pub page: SettingsPage,
+    pub tab: ProvidersTab,
     pub editing: Option<ProviderKind>,
     pub own: Option<OwnForm>,
     pub mcp: McpPage,
@@ -143,6 +151,7 @@ fn turn(all: &mut BTreeSet<ProviderKind>, provider: ProviderKind) {
 pub struct Prefs {
     pub mode: PermissionMode,
     pub knows_full_auto: bool,
+    pub knows_plans: bool,
     pub theme: ThemeChoice,
     pub show_mascot: bool,
     pub mascot_naps: bool,
@@ -158,6 +167,7 @@ impl Default for Prefs {
         Self {
             mode: PermissionMode::default(),
             knows_full_auto: false,
+            knows_plans: false,
             theme: ThemeChoice::default(),
             show_mascot: true,
             mascot_naps: true,

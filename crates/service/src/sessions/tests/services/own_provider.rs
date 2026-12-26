@@ -1,10 +1,7 @@
 use agent::fake::{FakeModel, Reply, TestFolder};
-use common::{
-    Activity, ClientRequest, OwnProvider, PermissionMode, ProviderDraft, ProviderKind, ServerEvent,
-    SessionId,
-};
+use common::{Activity, ClientRequest, OwnProvider, ProviderDraft, ProviderKind, ServerEvent};
 
-use crate::sessions::tests::{App, assistant, how, user};
+use crate::sessions::tests::{App, assistant, user};
 use crate::storage::MemoryKeys;
 
 fn draft(name: &str, address: &str) -> ProviderDraft {
@@ -26,27 +23,6 @@ impl App {
             _ => None,
         })
     }
-
-    fn until_offered(&self, id: &str, offered: bool) {
-        self.wait_for(|event| match event {
-            ServerEvent::Models { models, .. } => {
-                let usable = models.iter().any(|model| model.id == id && model.available);
-                (usable == offered).then_some(())
-            }
-            _ => None,
-        });
-    }
-
-    fn say_to(&self, session: SessionId, model: &str, text: &str) {
-        let mut how = how(PermissionMode::AskBeforeEdits);
-        how.choice.model = model.into();
-        self.ask(ClientRequest::SendPrompt {
-            session,
-            text: text.into(),
-            pictures: Vec::new(),
-            how,
-        });
-    }
 }
 
 #[test]
@@ -67,7 +43,7 @@ fn you_can_talk_with_a_provider_of_your_own() {
     app.quit();
 
     let app = App::start(folder.path().into(), &keys);
-    app.until_offered("own-studio/big", true);
+    app.until_ready("own-studio/big");
     app.say_to(session, "own-studio/big", "Hi again");
     app.wait_until(Activity::Done);
     let talk = [

@@ -48,16 +48,6 @@ fn round(area: Area, by: i32) -> HRGN {
     unsafe { CreateRoundRectRgn(left, top, right + 1, bottom + 1, 2 * by, 2 * by) }
 }
 
-fn past_the_edge(covered: Area, page: Area, by: i32) -> Area {
-    let out = |touches: bool| if touches { by } else { 0 };
-    Area {
-        left: covered.left - out(covered.left <= page.left),
-        top: covered.top - out(covered.top <= page.top),
-        right: covered.right + out(covered.right >= page.right),
-        bottom: covered.bottom + out(covered.bottom >= page.bottom),
-    }
-}
-
 impl Pane {
     pub(super) fn inside(parent: HWND) -> Result<Self> {
         static REGISTERED: Once = Once::new();
@@ -98,17 +88,11 @@ impl Pane {
             bottom,
         } = place.area;
         let (width, height) = (right - left, bottom - top);
-        let inside = |area: Area| Area {
-            left: area.left - left,
-            top: area.top - top,
-            right: area.right - left,
-            bottom: area.bottom - top,
-        };
         unsafe {
-            let shape = round(inside(place.area), place.rounding);
+            let shape = round(place.area.inside(place.area), place.rounding);
             for covered in &place.covered {
-                let covered = past_the_edge(*covered, place.area, place.rounding);
-                let hole = round(inside(covered), place.rounding);
+                let covered = covered.past_the_edge(place.area, place.rounding);
+                let hole = round(covered.inside(place.area), place.rounding);
                 CombineRgn(Some(shape), Some(shape), Some(hole), RGN_DIFF);
                 let _ = DeleteObject(hole.into());
             }
@@ -143,29 +127,5 @@ impl Pane {
 
     pub(super) fn remove(&self) {
         let _ = unsafe { DestroyWindow(self.window) };
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn area(left: i32, top: i32, right: i32, bottom: i32) -> Area {
-        Area {
-            left,
-            top,
-            right,
-            bottom,
-        }
-    }
-
-    #[test]
-    fn a_menu_that_starts_above_the_page_has_no_corners_at_its_edge() {
-        let page = area(100, 50, 500, 900);
-        let menu = area(200, 50, 400, 90);
-        assert_eq!(past_the_edge(menu, page, 8), area(200, 42, 400, 90));
-        let inside = area(200, 60, 400, 90);
-        assert_eq!(past_the_edge(inside, page, 8), inside);
-        assert_eq!(past_the_edge(page, page, 8), area(92, 42, 508, 908));
     }
 }

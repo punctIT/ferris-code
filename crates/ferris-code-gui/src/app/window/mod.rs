@@ -106,7 +106,7 @@ impl FerrisCodeApp {
 
     pub(super) fn wants_desktop_ferris(&self) -> bool {
         let prefs = &self.state.prefs;
-        self.tray.is_some() && prefs.close_to_tray && prefs.desktop_ferris
+        self.tray.is_some() && prefs.close_to_tray && prefs.desktop_ferris && screen::can_float()
     }
 }
 

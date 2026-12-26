@@ -6,12 +6,24 @@ pub const DIALOG_ROUND: u8 = 22;
 
 const OVER_THE_BEACH: f32 = 0.52;
 const OVER_A_PAGE: f32 = 0.84;
+const OVER_A_PANE: f32 = 0.95;
 const LARGE: f32 = 0.88;
 const MENU: f32 = 0.93;
 const CALM: f32 = 0.74;
 
-pub fn dialog(scenic: bool, t: f32) -> Frame {
-    let thickness = if scenic { OVER_THE_BEACH } else { OVER_A_PAGE };
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Behind {
+    Beach,
+    Page,
+    Pane,
+}
+
+pub fn dialog(behind: Behind, t: f32) -> Frame {
+    let thickness = match behind {
+        Behind::Beach => OVER_THE_BEACH,
+        Behind::Page => OVER_A_PAGE,
+        Behind::Pane => OVER_A_PANE,
+    };
     Frame::new()
         .fill(tinted(thickness * t))
         .corner_radius(DIALOG_ROUND)

@@ -1,6 +1,6 @@
 use agent::fake::TestFolder;
 use agent::provider::Thought;
-use common::{Choice, Effort, ProviderStatus, Sight, Thinking};
+use common::{AllowedModels, Choice, Effort, ProviderStatus, Sight, Thinking};
 
 use super::*;
 use crate::storage::MemoryKeys;
@@ -29,13 +29,21 @@ fn with_key(key: &str) -> ProviderUpdate {
     }
 }
 
+fn within(allowed: AllowedModels) -> Bounds {
+    Bounds {
+        allowed,
+        provider: GROQ,
+        model: "openai/gpt-oss-120b".into(),
+    }
+}
+
 fn groq(providers: &Providers) -> ProviderInfo {
     providers.infos().remove(0)
 }
 
 #[test]
 fn a_key_turns_into_models() {
-    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
     assert_eq!(groq(&providers).status, ProviderStatus::NotConfigured);
     assert_eq!(providers.default_model(), "");
 
@@ -65,7 +73,7 @@ fn a_key_turns_into_models() {
 
 #[test]
 fn an_old_check_changes_nothing() {
-    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
     let first = providers.update(with_key("gsk_first")).unwrap().unwrap();
     let second = providers.update(with_key("gsk_second")).unwrap().unwrap();
     assert!(!providers.checked(GROQ, first.number, Err(Failure::KeyRejected)));
@@ -77,7 +85,13 @@ fn an_old_check_changes_nothing() {
 fn without_internet_the_known_models_stay() {
     let folder = TestFolder::new("providers-offline");
     let keys = MemoryKeys::default();
-    let load = || Providers::load(Some(folder.path()), Arc::new(keys.clone()));
+    let load = || {
+        Providers::load(
+            Some(folder.path()),
+            Arc::new(keys.clone()),
+            PlanSite::default(),
+        )
+    };
     let mut providers = load();
     let check = providers.update(with_key("gsk_12345678")).unwrap().unwrap();
     providers.checked(GROQ, check.number, Ok(vec![model("m")]));
@@ -107,7 +121,11 @@ fn without_internet_the_known_models_stay() {
 fn keys_are_never_written_to_a_file() {
     let folder = TestFolder::new("providers-secret");
     let keys = MemoryKeys::default();
-    let mut providers = Providers::load(Some(folder.path()), Arc::new(keys.clone()));
+    let mut providers = Providers::load(
+        Some(folder.path()),
+        Arc::new(keys.clone()),
+        PlanSite::default(),
+    );
     providers.update(with_key("gsk_very_secret")).unwrap();
     let written = std::fs::read_to_string(folder.path().join("providers.toml")).unwrap();
     assert!(written.contains("[groq]") && !written.contains("secret"));
@@ -118,10 +136,10 @@ fn keys_are_never_written_to_a_file() {
 
 #[test]
 fn a_rejected_key_hides_the_models() {
-    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
     let check = providers.update(with_key("gsk_12345678")).unwrap().unwrap();
     providers.checked(GROQ, check.number, Ok(vec![model("m")]));
-    providers.key_rejected(GROQ);
+    providers.rejected(GROQ, &Failure::KeyRejected);
     assert!(!providers.models()[0].available);
     assert!(providers.choose("groq/m", &Choice::default()).is_none());
     assert!(providers.next_check().is_none());
@@ -130,7 +148,7 @@ fn a_rejected_key_hides_the_models() {
 #[test]
 fn the_free_provider_stays_the_first_choice() {
     let claude = ProviderKind::Anthropic;
-    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
     let update = ProviderUpdate {
         kind: claude,
         ..with_key("sk-ant-api03-abcd1234")
@@ -171,6 +189,7 @@ fn the_free_provider_stays_the_first_choice() {
     let found = vec![model("openai/gpt-oss-120b")];
     providers.checked(GROQ, check.number, Ok(found));
     assert_eq!(providers.default_model(), "groq/openai/gpt-oss-120b");
+    let open = within(AllowedModels::AnyModel);
     for (written, id) in [
         ("opus", Some("anthropic/claude-opus-5-6")),
         ("Sonnet[1m]", Some("anthropic/claude-sonnet-5-6")),
@@ -182,7 +201,7 @@ fn the_free_provider_stays_the_first_choice() {
         ("oss", None),
         ("", None),
     ] {
-        assert_eq!(providers.named(written).as_deref(), id, "{written}");
+        assert_eq!(providers.named(written, &open).as_deref(), id, "{written}");
     }
     assert!(can_be_another("haiku") && can_be_another("claude-opus-4-8"));
     assert!(!can_be_another("gpt-oss-120b"));
@@ -190,7 +209,7 @@ fn the_free_provider_stays_the_first_choice() {
 
 #[test]
 fn openai_and_gemini_need_only_a_key() {
-    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
     let known = [
         (ProviderKind::OpenAi, "https://api.openai.com/v1", "gpt-5.5"),
         (
@@ -221,7 +240,7 @@ fn openai_and_gemini_need_only_a_key() {
 fn a_model_on_another_computer_is_found_again() {
     let atomic = ProviderKind::AtomicChat;
     let keys = MemoryKeys::default();
-    let mut providers = Providers::load(None, Arc::new(keys.clone()));
+    let mut providers = Providers::load(None, Arc::new(keys.clone()), PlanSite::default());
     let update = |key: Option<&str>| ProviderUpdate {
         kind: atomic,
         enabled: true,
@@ -275,7 +294,7 @@ fn a_model_on_another_computer_is_found_again() {
 
 #[test]
 fn models_with_the_same_name_say_who_made_them() {
-    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
     let check = providers.update(with_key("gsk_12345678")).unwrap().unwrap();
     let found = ["ada/coder-4", "bob/coder-4", "bob/small-4"].map(model);
     providers.checked(GROQ, check.number, Ok(found.into()));
@@ -286,8 +305,9 @@ fn models_with_the_same_name_say_who_made_them() {
 
 #[test]
 fn a_model_for_an_agent_is_found_by_what_the_user_calls_it() {
-    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
-    assert_eq!(providers.for_agents(1000), None);
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
+    let open = within(AllowedModels::AnyModel);
+    assert_eq!(providers.for_agents(1000, &open), None);
     let connected = [
         (
             GROQ,
@@ -330,30 +350,57 @@ fn a_model_for_an_agent_is_found_by_what_the_user_calls_it() {
         ("oss 20b", "groq/openai/gpt-oss-20b"),
     ] {
         let one = Asked::One(id.into());
-        assert_eq!(providers.asked_for(written), one, "{written}");
+        assert_eq!(providers.asked_for(written, &open), one, "{written}");
     }
     let sonnets = ["claude-sonnet-5-6", "claude-sonnet-5"];
     let sonnets = sonnets.map(|id| format!("anthropic/{id}"));
     assert_eq!(
-        providers.asked_for("sonnet"),
+        providers.asked_for("sonnet", &open),
         Asked::Several(sonnets.into())
     );
     for written in ["openai", "gemini", "allam-2-7b", " / ", ""] {
-        assert_eq!(providers.asked_for(written), Asked::Nothing, "{written}");
+        assert_eq!(
+            providers.asked_for(written, &open),
+            Asked::Nothing,
+            "{written}"
+        );
     }
     assert_eq!(
-        providers.for_agents(1000).unwrap(),
+        providers.for_agents(1000, &open).unwrap(),
         "groq: gpt-oss-120b, gpt-oss-20b, qwen3.8-27b; claude: claude-opus-5-6, claude-sonnet-5-6, claude-opus-4-8, claude-sonnet-5"
     );
     assert_eq!(
-        providers.for_agents(32).unwrap(),
+        providers.for_agents(32, &open).unwrap(),
         "groq: gpt-oss-120b and 2 more; claude: claude-opus-5-6 and 3 more"
     );
+
+    let near = within(AllowedModels::SameProvider);
+    let known = providers.for_agents(1000, &near);
+    assert_eq!(
+        known.as_deref(),
+        Some("groq: gpt-oss-120b, gpt-oss-20b, qwen3.8-27b")
+    );
+    let qwen = Asked::One("groq/qwen/qwen3.8-27b".into());
+    assert_eq!(providers.asked_for("qwen", &near), qwen);
+    let own = Asked::One("groq/openai/gpt-oss-120b".into());
+    let same = within(AllowedModels::SameModel);
+    assert_eq!(providers.for_agents(1000, &same), None);
+    for bounds in [&near, &same] {
+        assert_eq!(providers.asked_for("groq", bounds), own);
+        assert_eq!(providers.asked_for("claude", bounds), Asked::Nothing);
+        assert_eq!(providers.named("claude-opus-5-6", bounds), None);
+        assert!(!providers.is_within("anthropic/claude-opus-5-6", bounds));
+        assert!(!providers.is_within("gone/some-model", bounds));
+        assert!(providers.is_within("groq/openai/gpt-oss-120b", bounds));
+    }
+    assert_eq!(providers.asked_for("qwen", &same), Asked::Nothing);
+    assert!(providers.is_within("groq/qwen/qwen3.8-27b", &near));
+    assert!(!providers.is_within("groq/qwen/qwen3.8-27b", &same));
 }
 
 #[test]
 fn the_effort_fits_the_model() {
-    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()));
+    let mut providers = Providers::load(None, Arc::new(MemoryKeys::default()), PlanSite::default());
     let check = providers.update(with_key("gsk_12345678")).unwrap().unwrap();
     let levels = RemoteModel {
         thinking: Thinking::Always,

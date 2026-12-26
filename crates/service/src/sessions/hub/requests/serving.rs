@@ -3,7 +3,7 @@ use std::path::Path;
 use std::thread;
 use std::time::Instant;
 
-use common::{FolderAccess, McpDraft, McpSignIn, ServerEvent, SessionId};
+use common::{FolderAccess, McpDraft, ServerEvent, SessionId, SignInStep};
 
 use crate::consent::real_name;
 use crate::mcp::Pool;
@@ -103,20 +103,20 @@ impl Hub {
         app: ClientId,
         folder: Option<&str>,
         name: &str,
-        step: McpSignIn,
+        step: SignInStep,
     ) {
         let Some(server) = self.servers_in(folder).servers.named(name) else {
             return;
         };
         match step {
-            McpSignIn::Start => {
+            SignInStep::Start => {
                 let tell = self.tell.clone();
                 server.sign_in(move |page| {
                     let _ = tell.send(News::SignInPage(app, page));
                 });
             }
-            McpSignIn::GiveUp => server.give_up_signing_in(),
-            McpSignIn::Leave => server.sign_out(),
+            SignInStep::GiveUp => server.give_up_signing_in(),
+            SignInStep::Leave => server.sign_out(),
         }
     }
 

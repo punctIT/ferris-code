@@ -1,6 +1,6 @@
 use std::io::{self, PipeReader, PipeWriter, Read};
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use common::ProcessStatus;
 use tokio::sync::watch;
 
-use crate::project::commands::process::process_group::Family;
 use crate::project::commands::process::shell;
+use crate::project::commands::process::system::{self, Family};
 use crate::project::commands::process::transcript::Transcript;
 use crate::project::commands::project_lock::{self, Locked};
 
@@ -47,11 +47,8 @@ enum Started {
 impl Started {
     fn wait(&mut self) -> io::Result<i32> {
         match self {
-            Self::Free(child) => child.wait().map(|status| code(&status)),
-            #[cfg(windows)]
+            Self::Free(child) => child.wait().map(system::code),
             Self::Locked(child) => child.wait(),
-            #[cfg(not(windows))]
-            Self::Locked(child) => child.wait().map(|status| code(&status)),
         }
     }
 }
@@ -75,7 +72,7 @@ impl Running {
         let started = Instant::now();
         let (mut child, family) = match reach {
             Reach::Project => {
-                let (child, family) = project_lock::start(&command, folder, &writer)?;
+                let (child, family) = project_lock::start(command, folder, &writer)?;
                 (Started::Locked(child), family)
             }
             Reach::Everything => {
@@ -187,17 +184,4 @@ impl Running {
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> io::Result<JoinHandle<()>> {
     let thread = thread::Builder::new().name(name.into()).stack_size(STACK);
     thread.spawn(work)
-}
-
-#[cfg(windows)]
-fn code(status: &ExitStatus) -> i32 {
-    status.code().unwrap_or(-1)
-}
-
-#[cfg(unix)]
-fn code(status: &ExitStatus) -> i32 {
-    use std::os::unix::process::ExitStatusExt;
-
-    let signal = status.signal().map_or(-1, |signal| 128 + signal);
-    status.code().unwrap_or(signal)
 }

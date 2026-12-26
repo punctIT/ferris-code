@@ -1,17 +1,22 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Activity, Ask, AskId, AskReply, Block, BusyFor, Choice, CommandLock, DesignInfo, FileView,
-    FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft, McpServer, McpSignIn,
-    Message, MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId, Prompts,
-    ProviderDraft, ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage, SearchEngine,
-    SearchInfo, SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary, TeamChange,
-    TeamSoFar, WaitingId, WaitingMessage, Workspace, WorkspaceInfo,
+    Activity, AllowedModels, Ask, AskId, AskReply, Block, BusyFor, Choice, CommandLock, DesignInfo,
+    Earlier, FileView, FolderInfo, GitDone, GitState, GitWork, HowToAnswer, Letter, McpDraft,
+    McpServer, Message, MessageId, ModelInfo, NoFile, PageSeen, PageWish, Process, ProcessId,
+    Prompts, ProviderDraft, ProviderInfo, ProviderKind, ProviderUpdate, ProviderUsage,
+    SearchEngine, SearchInfo, SearchUpdate, SessionDetails, SessionId, SessionKind, SessionSummary,
+    SignInStep, TeamChange, TeamSoFar, WaitingId, WaitingMessage, Wanted, Workspace, WorkspaceInfo,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ClientRequest {
     OpenSession(SessionId),
+    ReadEarlier {
+        session: SessionId,
+        before: MessageId,
+        wanted: Wanted,
+    },
     RenameSession {
         session: SessionId,
         title: String,
@@ -112,10 +117,15 @@ pub enum ClientRequest {
     UpdateProvider(ProviderUpdate),
     ForgetProviderKey(ProviderKind),
     TestProvider(ProviderKind),
+    SignInProvider {
+        kind: ProviderKind,
+        step: SignInStep,
+    },
     SaveOwnProvider(ProviderDraft),
     RemoveOwnProvider(ProviderKind),
     ReadUsage,
     LockCommands(bool),
+    AllowAgentModels(AllowedModels),
     UpdateSearch(SearchUpdate),
     ForgetSearchKey(SearchEngine),
     ReadMcpServers(Option<String>),
@@ -136,7 +146,7 @@ pub enum ClientRequest {
     SignInMcpServer {
         folder: Option<String>,
         name: String,
-        step: McpSignIn,
+        step: SignInStep,
     },
 }
 
@@ -150,6 +160,7 @@ pub struct Welcome {
     pub providers: Vec<ProviderInfo>,
     pub search: SearchInfo,
     pub lock: CommandLock,
+    pub agent_models: AllowedModels,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -163,6 +174,7 @@ pub enum ServerEvent {
     Providers(Vec<ProviderInfo>),
     Search(SearchInfo),
     Lock(CommandLock),
+    AgentModels(AllowedModels),
     SessionCreated(SessionSummary),
     AsideStarted {
         session: SessionId,
@@ -173,11 +185,18 @@ pub enum ServerEvent {
     SessionOpened {
         summary: SessionSummary,
         messages: Vec<Message>,
+        earlier: Box<Earlier>,
         details: SessionDetails,
         team: Box<TeamSoFar>,
         asks: Vec<Ask>,
         waiting: Vec<WaitingMessage>,
         busy: BusyFor,
+    },
+    EarlierRead {
+        session: SessionId,
+        before: MessageId,
+        messages: Vec<Message>,
+        left: u32,
     },
     WaitingChanged {
         session: SessionId,
