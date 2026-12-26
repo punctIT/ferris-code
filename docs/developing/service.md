@@ -23,7 +23,8 @@ crates/service/src/
 | `consent/folders.rs`     | Which folders the user trusts, in `trusted.toml`                             |
 | `consent/command_lock.rs` | Whether commands are kept in the project, in `command-lock.toml`            |
 | `consent/agent_models.rs` | Which models agents may use, in `agent-models.toml`                         |
-| `consent/per_folder.rs`  | What is always allowed in each folder: commands, sites, MCP servers and their tools, in a file for each |
+| `consent/allowed/`       | What is always allowed in a project: `project_file.rs` is its `.ferris/allowed.toml`, `mod.rs` lets only that count which was approved on this computer, `older_lists.rs` moves the lists of older versions into the projects |
+| `consent/per_folder.rs`  | A list for each folder in the app's data: what was approved here, and which servers of projects may start or are off |
 | `mcp/mod.rs`             | Keeps the running servers of each folder and stops those nobody uses         |
 | `mcp/own_servers.rs`     | The servers the user added, in `mcp-servers.toml`, and their secrets         |
 | `mcp/draft.rs`           | Turns what was written in Settings into a server, or says what is wrong      |
@@ -86,9 +87,13 @@ it is. It isn't saved on disk.
 before the user agrees. The app then asks (`views/popups/dialogs/permission/trust.rs`) and sends `TrustFolder`. The service decides, not the
 app: it refuses a `NewSession` in a folder that isn't trusted. Trust covers the folders inside, and paths are
 compared after links and `..` are resolved. The list is kept with the app's data, never in the project, so a
-downloaded project can't trust itself. Commands that are always allowed are kept the same way, for the same reason.
+downloaded project can't trust itself.
 `DistrustFolder` takes the trust back, together with what was always allowed there, and stops the agents at work in it. From then on `begin`
 refuses every message in its sessions, before anything in the folder is opened. `ReadWorkspaces` gives the list for the page of the app; it looks at the branch only in folders that are trusted.
+
+**What is always allowed** is in the project, in `.ferris/allowed.toml`: commands, commands in the lock, sites and tools of MCP servers. A project could bring such a file along, or an agent could write one with a
+command, so a line alone gives nothing. `Allowed::add` also keeps a fingerprint of it, for that folder, in `approved-here.toml` of the app's data, where the lock lets no command write. `Allowed::of` returns the lines that have both; for
+the others the user is asked as always. Taking a line out, or the trust back, is enough to be asked again. A `.ferris` that is a link is left alone, and a `.gitignore` inside keeps the folder out of commits.
 
 **Sessions on disk.** `sessions/<id>.jsonl` starts with a header and gets one line for each finished message,
 together with what the model must be told about it. Lines are only added, so a crash costs at most the last

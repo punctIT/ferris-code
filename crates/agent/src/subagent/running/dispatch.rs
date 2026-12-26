@@ -153,8 +153,13 @@ impl<'a, H: Host> Dispatch<'a, H> {
         let helper = &hand.helper;
         let result = select! {
             biased;
-            () = helper.stopped() => return (Done::badly(STOPPED), Leaves::Stopped),
-            result = self.carry_out(hand) => result,
+            () = helper.stopped() => None,
+            result = self.carry_out(hand) => Some(result),
+        };
+        let commands = &self.tools.kit.commands;
+        commands.take_over(hand.mail.whose(), self.mail().whose());
+        let Some(result) = result else {
+            return (Done::badly(STOPPED), Leaves::Stopped);
         };
         let done = report(&result, most_bytes(self.task.model.budget.most));
         helper.finished(result);

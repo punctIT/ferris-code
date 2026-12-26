@@ -5,6 +5,7 @@ pub(super) mod tool_card;
 mod user;
 mod web;
 
+pub(super) use commands::tell_the_end;
 use common::Picture;
 use tokio::task::spawn_blocking;
 

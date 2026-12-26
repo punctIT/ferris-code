@@ -18,7 +18,7 @@ use common::{
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::oneshot;
 
-use crate::consent::{LockChoice, ModelsForAgents, PerFolder, Trust};
+use crate::consent::{Allowed, LockChoice, ModelsForAgents, Trust};
 use crate::mcp::McpServers;
 use crate::providers::{Check, Providers, Usage};
 use crate::releases::Releases;
@@ -68,9 +68,7 @@ pub struct Hub {
     trust: Trust,
     lock: LockChoice,
     agent_models: ModelsForAgents,
-    commands: PerFolder,
-    tools: PerFolder,
-    sites: PerFolder,
+    allowed: Allowed,
     mcp: McpServers,
     search: Search,
     usage: Usage,
@@ -116,9 +114,7 @@ impl Hub {
             trust: Trust::load(folder),
             lock: LockChoice::load(folder),
             agent_models: ModelsForAgents::load(folder),
-            commands: PerFolder::allowed_commands(folder),
-            tools: PerFolder::allowed_tools(folder),
-            sites: PerFolder::allowed_sites(folder),
+            allowed: Allowed::load(folder),
             search: Search::load(folder, setup.keys.clone()),
             mcp: McpServers::load(folder, setup.keys),
             usage: Usage::load(folder),

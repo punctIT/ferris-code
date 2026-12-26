@@ -4,23 +4,32 @@ use common::{ToolKind, ToolStatus};
 use tokio::select;
 use tokio::time::{sleep, timeout};
 
-use crate::project::commands::Running;
+use crate::project::commands::{Look, Nature, Running};
 use crate::tools::{CheckCommand, in_one_line};
-use crate::turn::step::commands::{BETWEEN_NEWS, TIME_TO_STOP};
+use crate::turn::step::commands::{BETWEEN_NEWS, TIME_TO_STOP, report_on};
 use crate::turn::step::tool_card::Card;
 use crate::turn::step::{Desk, Done};
 use crate::turn::{Attention, Host};
 
 const WORTH_A_LOOK: Duration = Duration::from_secs(10);
+const LOOKS_IN_A_ROW: [Duration; 4] = [
+    Duration::ZERO,
+    Duration::from_secs(60),
+    Duration::from_secs(4 * 60),
+    Duration::from_secs(15 * 60),
+];
+
+const YOU_ARE_WOKEN: &str = "[Don't look again: you are woken when it ends. If nothing else is left, end your answer in one short sentence and sleep until then.]";
 
 impl<H: Host> Desk<'_, H> {
     pub(in crate::turn::step) async fn check(&self, wanted: &CheckCommand) -> Done {
-        let found = self.tools.kit.commands.find(wanted.process());
-        let Some((command, running)) = found else {
-            let id = wanted.process().0;
-            return Done::badly(format!("There is no process {id}."));
+        let commands = &self.tools.kit.commands;
+        let id = wanted.process();
+        let Some(look) = commands.look(id) else {
+            return Done::badly(format!("There is no process {}.", id.0));
         };
-        let mut card = Card::new(ToolKind::Check, in_one_line(&command), self.host);
+        let running = &look.running;
+        let mut card = Card::new(ToolKind::Check, in_one_line(&look.command), self.host);
         card.show(ToolStatus::Running);
         if wanted.all {
             running.tell_again();
@@ -29,14 +38,34 @@ impl<H: Host> Desk<'_, H> {
             running.stop();
             let _ = timeout(TIME_TO_STOP, running.ended()).await;
         } else {
-            select! {
-                () = until_worth_a_look(&running, wanted.wait()) => {}
-                () = self.host.called(Attention::Busy) => {}
-            }
+            self.wait_a_little(&look).await;
         }
-        let mut report = self.report_on(&running);
+        let mut report = report_on(running, self.most_bytes);
         report.failed = false;
+        if look.nature == Nature::Work && running.status().is_running() {
+            report.content = format!("{}\n{YOU_ARE_WOKEN}", report.content);
+        }
+        commands.told(id, self.tools.mail().whose());
         card.finish(report)
+    }
+
+    async fn wait_a_little(&self, look: &Look) {
+        let looks = (look.in_a_row as usize).min(LOOKS_IN_A_ROW.len() - 1);
+        let wait = match look.nature {
+            Nature::Work => LOOKS_IN_A_ROW[looks],
+            Nature::Server => Duration::ZERO,
+        };
+        let only_waits = !wait.is_zero();
+        let attention = if only_waits {
+            Attention::Free
+        } else {
+            Attention::Busy
+        };
+        select! {
+            () = until_worth_a_look(&look.running, wait) => {}
+            () = self.host.called(attention) => {}
+            () = self.tools.mail().called(), if only_waits => {}
+        }
     }
 }
 

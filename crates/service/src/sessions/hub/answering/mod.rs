@@ -181,6 +181,7 @@ impl Hub {
         let servers = folder
             .as_deref()
             .map(|folder| self.servers_in(Some(folder)));
+        let allowed = folder.as_deref().map(|folder| self.allowed.of(folder));
         let Some(session) = self.session(id) else {
             return;
         };
@@ -188,10 +189,10 @@ impl Hub {
         let permissions = &session.kit.permissions;
         permissions.set_mode(how.choice.mode);
         permissions.set_lock(self.lock.is_on());
-        if let Some(folder) = &folder {
-            permissions.set_commands(self.commands.of(folder));
-            permissions.set_served(self.tools.of(folder));
-            permissions.allow_sites(self.sites.of(folder));
+        if let Some(allowed) = allowed {
+            permissions.set_commands(allowed.commands, allowed.locked_commands);
+            permissions.set_served(allowed.tools);
+            permissions.allow_sites(allowed.sites);
         }
         let room = chosen.model.budget.catalog_bytes() / MODELS_IN_CATALOG;
         let bounds = self.bounds_for(chosen.kind, &chosen.model.name);

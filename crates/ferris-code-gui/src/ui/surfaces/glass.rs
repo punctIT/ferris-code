@@ -6,6 +6,8 @@ pub const DIALOG_ROUND: u8 = 22;
 
 const OVER_THE_BEACH: f32 = 0.52;
 const OVER_A_PAGE: f32 = 0.84;
+const BOX_AT_NIGHT: f32 = 0.5;
+const BOX_BY_DAY: f32 = 0.74;
 const OVER_A_PANE: f32 = 0.95;
 const LARGE: f32 = 0.88;
 const MENU: f32 = 0.93;
@@ -32,6 +34,23 @@ pub fn dialog(behind: Behind, t: f32) -> Frame {
             blur: 60,
             spread: 0,
             color: theme::shadow(70).gamma_multiply(t),
+        })
+}
+
+pub fn text_box(behind: Behind) -> Frame {
+    let (thickness, dark) = match behind {
+        Behind::Beach => (lerp(BOX_AT_NIGHT..=BOX_BY_DAY, lightness()), 36),
+        Behind::Page | Behind::Pane => (1.0, 90),
+    };
+    Frame::new()
+        .fill(tinted(thickness))
+        .stroke(Stroke::new(1.0, color::input_border()))
+        .corner_radius(14)
+        .shadow(Shadow {
+            offset: [0, 8],
+            blur: 24,
+            spread: 0,
+            color: theme::shadow(dark),
         })
 }
 

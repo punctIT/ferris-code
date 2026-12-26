@@ -79,8 +79,10 @@ fn a_command_goes_on_when_the_user_insists() {
         let model = FakeModel::start(vec![
             Reply::calls(&[], &[("run_command", slow)]),
             Reply::answer(&["Both"]),
+            Reply::answer(&["Ended"]),
         ]);
         play(&bench.task(&model), &bench.person).unwrap();
+        assert_eq!(model.requests().len(), 2 + usize::from(insists));
         let sent = body(&model, 1)["messages"].clone();
         let result = sent[2]["content"].as_str().unwrap();
         let kept = bench.kit.commands.list().len();
@@ -88,6 +90,7 @@ fn a_command_goes_on_when_the_user_insists() {
         if insists {
             assert!(result.contains("goes on in the background as process 1"));
             assert!(!result.contains("whole"));
+            assert!(body(&model, 2).to_string().contains("Process 1 ended"));
         } else {
             assert!(result.contains("whole"));
         }

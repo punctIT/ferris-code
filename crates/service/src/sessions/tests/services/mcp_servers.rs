@@ -206,8 +206,7 @@ fn a_site_that_is_always_allowed_is_not_asked_about_again() {
         (target, ToolStatus::Failed)
     });
     assert_eq!(tools(&work.app.messages(work.session)), expected);
-    let kept = work.folder.path().join("data/allowed-sites.toml");
-    let kept = std::fs::read_to_string(kept).unwrap();
+    let kept = work.text(".ferris/allowed.toml").unwrap();
     assert!(kept.contains("docs.site.invalid") && !kept.contains("https"));
     work.app.quit();
 }

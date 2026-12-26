@@ -1,9 +1,10 @@
-use agent::permission::{search_with, when_locked};
+use agent::permission::search_with;
 use agent::web::Address;
 use common::{
     Activity, Ask, AskAbout, AskId, AskReply, AskedBy, Concern, Permission, ServerEvent, SessionId,
 };
 
+use crate::consent::Kind;
 use crate::sessions::hub::Hub;
 use crate::sessions::hub::publishing::To;
 use crate::sessions::session::Answered;
@@ -109,18 +110,20 @@ impl Hub {
             return;
         };
         match concern {
-            Concern::RunsCommand => self.commands.add(&folder, target),
-            Concern::RunsLocked => self.commands.add(&folder, &when_locked(target)),
-            Concern::UsesServer => self.tools.add(&folder, target),
+            Concern::RunsCommand => self.allowed.add(&folder, Kind::Command, target),
+            Concern::RunsLocked => self.allowed.add(&folder, Kind::LockedCommand, target),
+            Concern::UsesServer => self.allowed.add(&folder, Kind::Tool, target),
             Concern::StartsServer => self.mcp.always_allow(&folder, target),
             Concern::OpensSite => {
                 if let Ok(address) = Address::read(target) {
-                    self.sites.add(&folder, &address.site());
+                    let site = address.site();
+                    self.allowed.add(&folder, Kind::Site, &site);
                 }
             }
             Concern::SearchesWeb => {
                 if let Some(engine) = self.search.engine() {
-                    self.sites.add(&folder, &search_with(engine.name()));
+                    let search = search_with(engine.name());
+                    self.allowed.add(&folder, Kind::Site, &search);
                 }
             }
             Concern::OutsideFolder

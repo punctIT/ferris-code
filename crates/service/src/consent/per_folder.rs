@@ -36,6 +36,10 @@ impl PerFolder {
         Self::load(data, "allowed-sites.toml")
     }
 
+    pub fn approved(data: Option<&Path>) -> Self {
+        Self::load(data, "approved-here.toml")
+    }
+
     pub fn allowed_servers(data: Option<&Path>) -> Self {
         Self::load(data, "allowed-servers.toml")
     }
@@ -63,12 +67,22 @@ impl PerFolder {
         let known = real_name(folder).and_then(|name| self.lists.folders.get_mut(&name));
         if known.is_some_and(|list| list.remove(entry)) {
             self.lists.folders.retain(|_, list| !list.is_empty());
-            self.file.write(&self.lists);
+            self.write();
         }
     }
 
-    pub fn forget(&mut self, folder: &str) {
-        if self.lists.folders.remove(&known_name(folder)).is_some() {
+    pub fn forget(&mut self, folder: &str) -> BTreeSet<String> {
+        let forgotten = self.lists.folders.remove(&known_name(folder));
+        if forgotten.is_some() {
+            self.write();
+        }
+        forgotten.unwrap_or_default()
+    }
+
+    fn write(&self) {
+        if self.lists.folders.is_empty() {
+            self.file.remove();
+        } else {
             self.file.write(&self.lists);
         }
     }

@@ -1,36 +1,53 @@
 use std::time::Duration;
 
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Deserializer, de};
+use serde_json::{Value, json};
 
-use crate::project::commands::{WAY_OUT, about_shell};
+use crate::project::commands::{Nature, WAY_OUT, about_shell};
 use crate::provider::ToolSpec;
 
 pub const NAME: &str = "run_command";
 
-const USUAL_SECONDS: u64 = 120;
 const USUAL_FIRST_LOOK: u64 = 8;
 const LONGEST_FIRST_LOOK: u64 = 60;
-const MOST_SECONDS: u64 = 1200;
+const MOST_SECONDS: u64 = 24 * 60 * 60;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct RunCommand {
     pub command: String,
     #[serde(alias = "path", alias = "cwd", alias = "directory", alias = "workdir")]
     pub folder: Option<String>,
-    #[serde(default)]
-    pub background: bool,
+    #[serde(default, deserialize_with = "nature")]
+    pub background: Option<Nature>,
     pub seconds: Option<u64>,
     #[serde(default)]
     pub outside: bool,
+}
+
+fn nature<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Nature>, D::Error> {
+    match Value::deserialize(from)? {
+        Value::Null | Value::Bool(false) => Ok(None),
+        Value::Bool(true) => Ok(Some(Nature::Server)),
+        Value::String(word) => match word.to_lowercase().as_str() {
+            "work" => Ok(Some(Nature::Work)),
+            "server" | "true" => Ok(Some(Nature::Server)),
+            "" | "false" | "none" => Ok(None),
+            _ => Err(de::Error::custom("background is work or server")),
+        },
+        _ => Err(de::Error::custom("background is work or server")),
+    }
 }
 
 pub fn spec(locked: bool) -> ToolSpec {
     let mut properties = json!({
         "command": { "type": "string" },
         "folder": { "type": "string", "description": "If not the project folder" },
-        "background": { "type": "boolean", "description": "For what doesn't end by itself, like a server" },
-        "seconds": { "type": "integer", "minimum": 1, "description": "Stop it after this long; 120 if missing. In the background only watch its start" },
+        "background": {
+            "type": "string",
+            "enum": ["work", "server"],
+            "description": "Don't wait. work ends by itself, like a long build, and wakes you; server stays on, also an app with a window",
+        },
+        "seconds": { "type": "integer", "minimum": 1, "description": "Stop it after this long. If missing, after 120 it goes on as work" },
     });
     if locked {
         properties["outside"] = json!({
@@ -58,9 +75,9 @@ impl RunCommand {
         Ok(Self { command, ..self })
     }
 
-    pub fn longest(&self) -> Duration {
-        let seconds = self.seconds.unwrap_or(USUAL_SECONDS);
-        Duration::from_secs(seconds.clamp(1, MOST_SECONDS))
+    pub fn limit(&self) -> Option<Duration> {
+        let seconds = self.seconds?.clamp(1, MOST_SECONDS);
+        Some(Duration::from_secs(seconds))
     }
 
     pub fn first_look(&self) -> Duration {

@@ -62,14 +62,4 @@ impl<H: Host> Lead<'_, H> {
             self.note(ChatMessage::report(team));
         }
     }
-
-    pub(super) async fn wait_for_news(&mut self) -> bool {
-        while self.team.is_out() || self.team.settles() {
-            self.team.wait().await;
-            if self.hear().await {
-                return true;
-            }
-        }
-        false
-    }
 }

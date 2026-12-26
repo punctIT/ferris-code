@@ -66,7 +66,7 @@ fn only_the_same_command_is_always_allowed() {
             Verdict::Ask(Concern::RunsCommand)
         );
     }
-    permissions.set_commands(BTreeSet::new());
+    permissions.set_commands(BTreeSet::new(), BTreeSet::new());
     let again = permissions.run("cargo test", false);
     assert_eq!(again, Verdict::Ask(Concern::RunsCommand));
 }
@@ -80,6 +80,20 @@ fn a_yes_to_a_locked_command_is_no_yes_to_a_free_one() {
     permissions.always_allow("cargo build", true);
     assert_eq!(build(true), Verdict::Fine);
     assert_eq!(build(false), Verdict::Ask(Concern::RunsCommand));
+}
+
+#[test]
+fn an_agent_never_writes_what_it_is_allowed() {
+    let permissions = in_mode(FullAuto);
+    for path in [
+        "/app/.ferris/allowed.toml",
+        "/app/sub/.Ferris/Allowed.toml.",
+    ] {
+        let verdict = permissions.change(&place(path, true));
+        assert_eq!(verdict, Verdict::Never(ONLY_THE_USER));
+    }
+    let other = place("/app/config/allowed.toml", true);
+    assert_eq!(permissions.change(&other), Verdict::Fine);
 }
 
 #[test]

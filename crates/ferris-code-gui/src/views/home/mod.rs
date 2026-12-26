@@ -7,6 +7,7 @@ use eframe::egui::{Frame, Margin, Pos2, Rect, Sense, Ui, Vec2};
 use common::{SessionKind, Workspace};
 
 use crate::mascot::MascotState;
+use crate::ui::surfaces::glass::Behind;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
@@ -67,6 +68,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
                                 busy: false,
                                 workspace: (kind == SessionKind::Code).then_some(&workspace),
                                 fixed_workspace: false,
+                                behind: Behind::Beach,
                             },
                         )
                     })

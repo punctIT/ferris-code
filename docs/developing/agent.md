@@ -3,7 +3,7 @@
 | Module         | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
 | `turn/`        | `run`: one answer, from the question to the last word |
-| `turn/agent_loop/` | Goes from one step to the next: `connect_servers.rs` starts the MCP servers, `user_messages.rs` reads what the user wrote meanwhile, `team_news.rs` what the helpers sent, `repetition_guard.rs` stops a model that goes in circles, `final_review/` looks back before the end, `shared_tasks.rs` takes the next task of the team |
+| `turn/agent_loop/` | Goes from one step to the next: `connect_servers.rs` starts the MCP servers, `user_messages.rs` reads what the user wrote meanwhile, `team_news.rs` what the helpers sent, `sleeping.rs` waits for commands and helpers without asking the model, `repetition_guard.rs` stops a model that goes in circles, `final_review/` looks back before the end, `shared_tasks.rs` takes the next task of the team |
 | `turn/model_calls/` | What is asked of a model besides the next step: `retry.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `draw_picture.rs` has pictures made |
 | `turn/step/`   | Does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `extensions/`, `commands.rs`. `tool_card.rs` is what the user sees of it |
 | `provider/apis/` | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq/`, `mistral/`, `deepseek/` and `open_router/` for what is different there, `responses/` for OpenAI, with a key or with a plan, `claude/` for Anthropic, through its SDK, and `gemini/` for Google |
@@ -23,7 +23,7 @@
 | `machine/`     | How many agents and commands this computer can take at once |
 | `project/files/` | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal/` can undo it |
 | `project/documents/` | Reads a Word document into the same pieces as Markdown (`common::Piece`): `word/` opens the file and reads what is in it, `plain_text.rs` writes it for the model |
-| `project/commands/` | Running commands. In `process/`, `shell.rs` prepares the shell, `system/` has the one of each system and holds everything a command started, `transcript.rs` keeps what it printed, `address.rs` sees when a server is ready, `running_command.rs` is one command; `project_lock/` keeps it from writing outside the project |
+| `project/commands/` | Running commands. In `process/`, `shell.rs` prepares the shell, `system/` has the one of each system and holds everything a command started, `transcript.rs` keeps what it printed, `address.rs` sees when a server is ready, `running_command.rs` is one command; `kept.rs` remembers who started one in the background and who was told of its end; `project_lock/` keeps it from writing outside the project |
 | `project/workspace/` | `boundary.rs` decides what is inside the folder, `secrets.rs` which files may hold secrets |
 | `sign_in/`     | What a sign-in in the browser needs, for a plan and for an MCP server: `callback_page.rs` waits for the browser to come back, `one_time_secrets.rs` makes the proof, `token_answers.rs` reads what we are given, `PassKeeper` says where it is kept |
 | `mcp/`         | MCP servers: `definition/` reads `.mcp.json`, `connection/` greets the server and asks for its tools, `transport/` carries messages to a program (`stdio/`) or an address (`http/`), `tool/` makes the tools look like ours, `servers/` starts the servers, watches them and says how they are, `login/` signs in to those that ask for it |
@@ -94,7 +94,7 @@ Files that may hold secrets are asked for one by one, and `search` skips them an
 
 **Permissions.** `Permissions` gives a `Verdict`, and checks in this order:
 
-1. Writing in `.git` is never allowed.
+1. Writing in `.git` is never allowed, nor in `.ferris/allowed.toml`, where the user's own yeses are.
 2. In plan mode nothing is changed or run. The tools that do it aren't even offered to the model; `propose_plan` is there
    instead.
 3. Outside the folder, ask.
@@ -105,7 +105,7 @@ Files that may hold secrets are asked for one by one, and `search` skips them an
    `npm test && something else`.
 7. Otherwise the mode decides: edits are asked for or accepted, commands are always asked for.
 
-Every question after the second step goes through `PermissionMode::allows`, which says yes to all of them in *full auto*. The first step stays: `.git` is closed in every mode.
+Every question after the second step goes through `PermissionMode::allows`, which says yes to all of them in *full auto*. The first step stays: both are closed in every mode.
 `ask_user` isn't offered then, and a call that comes anyway gets the answer that nobody is there. Commands still start in the lock, and `outside` still opens it. The app asks before it
 turns the mode on, and `PermissionMode::next`, behind `Shift+Tab`, goes around it.
 
@@ -193,7 +193,7 @@ When the user writes to a helper that is done and the lead is quiet, `turn::assi
 
 **What the user writes meanwhile.** `listen` asks `Host::words` before each step and adds every message to the conversation, with a line that says that nothing was
 stopped. `Host::called` ends a wait early: the one for helpers for any message (`Attention::Free`), the one
-for a command only after *Send now* (`Attention::Busy`), and then the command goes on in the background. No request, tool or helper is given up for a message.
+for a command only after *Send now* (`Attention::Busy`), and then the command goes on in the background. After two minutes any message ends that wait too. No request, tool or helper is given up for a message.
 
 **Side chats.** The first message of a request comes from the work of the main session, `beside` adds the words of the side chat, and a note before the last question says what this
 is. `Task::is_aside` keeps such a turn from writing a summary, and `Kit::for_a_side_chat` gives it a `Seen` and permissions of its own. `Toolbox::only_looking` leaves only the tools that look, and refuses
@@ -207,12 +207,26 @@ difference for the card, and `apply` checks again before it writes. `Journal` fi
 each file back as it was at a question of the user, and leaves alone every file that is no longer what the agent wrote.
 
 **Running commands.** A command gets one pipe for everything it prints, and nothing to read. The model sees the end and
-the beginning of a long output, 30,000 bytes at most, with the middle left out. A command that takes too long is stopped; one that runs in the
-background is a `Process`, which `check_command` can read, wait for or stop.
+the beginning of a long output, 30,000 bytes at most, with the middle left out. One that takes longer than `Commands::patience`, two minutes, goes on
+in the background, unless the model said after how many `seconds` to stop it. What runs in the background is a `Process`, which `check_command` can read or stop.
 
 The model can name a `folder` of the project; the command then begins with a `cd`, so the card and a yes for ever show exactly what runs. One for the background is watched for 8 seconds, or as long as the model says, and
 less when it ends or names an address of this computer, because then the server is ready. `check_command` tells only what is new since the last look, and when there is nothing yet it waits up to 10 seconds for it. A message
 from the user ends the waiting.
+
+**Sleeping until something ends.** No model is asked just to see whether something is done. Each command in the background has an `Owner`: the lead or the helper that started it, and its `Nature`:
+
+| `Nature` | What it is | Its end |
+| -------- | ---------- | ------- |
+| `Work`   | Ends by itself: a build, tests, a download. Also what took over two minutes | Wakes its owner |
+| `Server` | Stays on: a server, an app with a window, anything that names an address | Is told at the next step, if there is one. The turn never waits for it |
+
+- When the model ends its answer while its work still runs, `wait_for_news` sleeps on four things at once: the end of a command, a helper that comes back, a letter, a message of the user. There is no timer
+  and no request, so three hours cost as much as three seconds. The session is `Activity::Asleep` meanwhile, and counts as busy: *finished* is said only at the real end.
+- `tell_the_end` then writes the exit code, how long it took and what the model hasn't read yet, 2,000 bytes when it went well and 8,000 when it didn't, and the turn goes on in the same conversation.
+- Helpers sleep the same way, each for its own commands. The lead sleeps until they are back. What a stopped helper leaves running passes to the lead: nobody waits for it, but its end is told.
+- A model that looks again anyway, within a minute of its last look, waits longer each time: 1, 4, then 15 minutes, or until there is something to tell.
+- If the user stops the agent, the commands go on. Their end is told with the next message, and if they still run the next answer waits for them.
 
 **Commands stay in the project.** On Windows `project/commands/project_lock/` starts a command with a copy of the user's token that is
 `WRITE_RESTRICTED`: Windows then allows a write only where a mark of ours is on the list of the folder. The mark is a SID that no

@@ -31,6 +31,7 @@ pub const MOST_STEPS: usize = 150;
 pub enum Progress {
     Thinking,
     Waiting,
+    Asleep,
     Limits(Vec<Limit>),
     Used(Usage),
     Thought(String),

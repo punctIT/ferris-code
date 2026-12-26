@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use common::ProcessStatus;
 use tokio::runtime::{Builder, Runtime};
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use crate::fake::TestFolder;
 use crate::project::commands::*;
@@ -97,9 +97,14 @@ fn a_command_in_the_background_tells_what_it_writes() {
     let text = "echo ready; sleep 60";
     runtime().block_on(async {
         let running = Running::start(text, folder.path(), Reach::Everything).unwrap();
-        let id = commands.keep(text, running);
-        let (command, running) = commands.find(id).unwrap();
-        assert_eq!(command, text);
+        let owner = Owner {
+            who: 0,
+            nature: Nature::Server,
+        };
+        let id = commands.keep(text, running, owner);
+        let look = commands.look(id).unwrap();
+        assert_eq!(look.command, text);
+        let running = look.running;
         let mut news = running.news();
         while running.last_lines(1).is_empty() {
             timeout(PATIENCE, news.changed()).await.unwrap().unwrap();

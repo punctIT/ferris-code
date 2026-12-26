@@ -105,9 +105,7 @@ impl Hub {
 
     pub(in crate::sessions::hub) fn distrust(&mut self, app: ClientId, folder: &str) {
         self.trust.remove(Path::new(folder));
-        for allowed in [&mut self.commands, &mut self.tools, &mut self.sites] {
-            allowed.forget(folder);
-        }
+        self.allowed.forget(folder);
         self.mcp.forget(folder);
         let left = self.sessions.iter().filter(|session| {
             let workspace = session.summary.workspace.as_ref();

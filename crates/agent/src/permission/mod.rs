@@ -4,6 +4,7 @@ mod grants;
 mod tests;
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -15,8 +16,12 @@ use crate::project::workspace::Place;
 use crate::web::Address;
 pub use grants::{Grants, Reach};
 
+pub const FERRIS_FOLDER: &str = ".ferris";
+pub const ALLOWED_FILE: &str = "allowed.toml";
+
 const ONLY_PLANS: &str = "The user has chosen plan mode: nothing can be changed and no command can run. Show your plan with propose_plan instead.";
 const KEPT_BY_GIT: &str = "What git keeps in .git can't be changed with this tool.";
+const ONLY_THE_USER: &str = "Only the user says what is always allowed in this project.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -68,8 +73,9 @@ impl Permissions {
         self.ask(Concern::StartsServer)
     }
 
-    pub fn set_commands(&self, always_allowed: BTreeSet<String>) {
-        *lock(&self.commands) = always_allowed;
+    pub fn set_commands(&self, anywhere: BTreeSet<String>, locked: BTreeSet<String>) {
+        let locked = locked.iter().map(|command| when_locked(command));
+        *lock(&self.commands) = locked.chain(anywhere).collect();
     }
 
     pub fn set_lock(&self, on: bool) {
@@ -172,6 +178,9 @@ impl Permissions {
         if kept_by_git(&place.path) {
             return Verdict::Never(KEPT_BY_GIT);
         }
+        if says_what_is_allowed(&place.path) {
+            return Verdict::Never(ONLY_THE_USER);
+        }
         if self.only_plans() {
             return Verdict::Never(ONLY_PLANS);
         }
@@ -193,7 +202,7 @@ impl Permissions {
     }
 }
 
-pub fn when_locked(command: &str) -> String {
+fn when_locked(command: &str) -> String {
     format!(" in the project: {command}")
 }
 
@@ -210,9 +219,18 @@ fn using(address: &Address) -> String {
 }
 
 fn kept_by_git(path: &Path) -> bool {
-    path.components().any(|part| {
-        let name = part.as_os_str().to_string_lossy();
-        name.trim_end_matches(['.', ' '])
-            .eq_ignore_ascii_case(".git")
-    })
+    path.iter().any(|part| is_named(part, ".git"))
+}
+
+fn says_what_is_allowed(path: &Path) -> bool {
+    let folder = path.parent().and_then(Path::file_name);
+    folder.is_some_and(|folder| is_named(folder, FERRIS_FOLDER))
+        && path
+            .file_name()
+            .is_some_and(|name| is_named(name, ALLOWED_FILE))
+}
+
+fn is_named(part: &OsStr, name: &str) -> bool {
+    let part = part.to_string_lossy();
+    part.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(name)
 }

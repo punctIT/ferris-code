@@ -164,6 +164,8 @@ fn a_command_is_always_allowed_after_a_restart_too() {
     };
     assert_eq!(work.reply(AskReply::AllowAlways), asked);
     work.app.wait_until(Activity::Done);
+    let kept = work.text(".ferris/allowed.toml").unwrap();
+    assert!(kept.contains("echo hello"));
     let work = work.start_again();
     work.say(PermissionMode::AutoAcceptEdits);
     work.app.wait_until(Activity::Done);

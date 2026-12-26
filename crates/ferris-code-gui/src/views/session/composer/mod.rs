@@ -4,8 +4,8 @@ mod lists;
 use std::sync::Arc;
 
 use eframe::egui::{
-    Align2, ColorImage, Event, EventFilter, Frame, Id, Margin, Rect, RichText, Role, Shadow,
-    Stroke, TextBuffer, TextEdit, Ui, WidgetInfo,
+    Align2, ColorImage, Event, EventFilter, Frame, Id, Margin, Rect, RichText, Role, TextBuffer,
+    TextEdit, Ui, WidgetInfo,
     text::{CCursor, CCursorRange, LayoutJob, TextFormat},
 };
 
@@ -13,6 +13,7 @@ use common::{Prompts, SessionKind, Workspace, mentions};
 
 use crate::state::Action;
 use crate::state::composer::suggestions::missing_words;
+use crate::ui::surfaces::glass::{self, Behind};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{self, keys::wants_to_send};
 use crate::views::ViewContext;
@@ -32,6 +33,7 @@ pub struct Options<'a> {
     pub busy: bool,
     pub workspace: Option<&'a Workspace>,
     pub fixed_workspace: bool,
+    pub behind: Behind,
 }
 
 pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
@@ -47,21 +49,12 @@ pub fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, opts: Options<'_>) -> Rect {
         SessionKind::Code => "Describe what to build, fix or explain…",
         SessionKind::Chat => "Write a message…",
     };
-    let rect = Frame::new()
-        .fill(color::surface())
-        .stroke(Stroke::new(1.0, color::input_border()))
-        .corner_radius(14)
+    let rect = glass::text_box(opts.behind)
         .inner_margin(Margin {
             left: 14,
             right: 10,
             top: 14,
             bottom: 10,
-        })
-        .shadow(Shadow {
-            offset: [0, 8],
-            blur: 24,
-            spread: 0,
-            color: theme::shadow(90),
         })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;

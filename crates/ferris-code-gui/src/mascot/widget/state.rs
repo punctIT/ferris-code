@@ -79,7 +79,7 @@ impl From<Activity> for MascotState {
             Activity::NeedsInput => Self::Waiting,
             Activity::Done => Self::Done,
             Activity::Offline => Self::Offline,
-            Activity::LimitReached { .. } => Self::Sleeping,
+            Activity::Asleep | Activity::LimitReached { .. } => Self::Sleeping,
         }
     }
 }

@@ -2,6 +2,7 @@ pub(super) mod connect_servers;
 mod final_review;
 mod repetition_guard;
 mod shared_tasks;
+mod sleeping;
 mod team_news;
 mod user_messages;
 
@@ -50,6 +51,11 @@ impl<'a, H: Host> Lead<'a, H> {
         let mut history = task.talk();
         if let Some(tools) = &task.tools {
             connect(tools, &mut history, host).await;
+        }
+        if let Some(tools) = task.tools.as_ref().filter(|_| !task.is_aside)
+            && tools.mail().is_main()
+        {
+            tools.kit.commands.take_over_all(tools.mail().whose());
         }
         let wants_agents = team.may_send() && asks_for_agents(&history);
         if wants_agents && let Some(tools) = &task.tools {
@@ -125,7 +131,8 @@ impl<'a, H: Host> Lead<'a, H> {
             let silent = answer.content.trim().is_empty();
             let (calls, cut_short) = (answer.calls.clone(), answer.cut_short);
             let says_nothing = silent && calls.is_empty();
-            if says_nothing && !cut_short && self.may_ask_again && !self.team.is_out() {
+            let waits = self.team.is_out() || self.awaits_a_command();
+            if says_nothing && !cut_short && self.may_ask_again && !waits {
                 self.may_ask_again = false;
                 continue;
             }
@@ -159,8 +166,9 @@ impl<'a, H: Host> Lead<'a, H> {
 
     async fn hear(&mut self) -> bool {
         let reported = self.read_reports();
+        let ended = self.read_ended();
         let spoken_to = self.listen().await;
-        reported || spoken_to
+        reported || ended || spoken_to
     }
 
     async fn listen(&mut self) -> bool {

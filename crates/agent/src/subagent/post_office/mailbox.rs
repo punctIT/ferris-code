@@ -62,7 +62,7 @@ impl Mailbox {
         &self.post
     }
 
-    pub(in crate::subagent) fn whose(&self) -> usize {
+    pub fn whose(&self) -> usize {
         self.me
     }
 

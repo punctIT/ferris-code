@@ -9,9 +9,9 @@
 | Conversations, helpers, what they wrote to each other, side chats | `sessions/`, one file each                               |
 | Providers and their models, also [your own](providers.md#a-provider-of-your-own) | `providers.toml`, without the keys |
 | Folders you trust            | `trusted.toml`; *Stop trusting it* in [Workspaces](using-the-agent.md#workspaces) takes one out |
-| Commands you always allow    | `allowed-commands.toml`; delete a line to be asked again          |
-| Sites you always allow       | `allowed-sites.toml`; delete a line to be asked again             |
-| Servers of projects, and their tools, you always allow | `allowed-servers.toml` and `allowed-tools.toml` |
+| Commands, sites and tools you always allow | In the project itself: [`.ferris/allowed.toml`](using-the-agent.md#what-you-always-allow) |
+| Which of those you approved on this computer | `approved-here.toml`, only fingerprints           |
+| Servers of projects you let start | `allowed-servers.toml`, only fingerprints                    |
 | Servers of projects you turned off | `servers-off.toml`                                          |
 | Which search engine you use, and whether the agent may search | `search.toml`                 |
 | Whether commands are kept in the project | `command-lock.toml`                                |

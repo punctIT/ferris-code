@@ -15,6 +15,7 @@ impl Hub {
         }
         match progress {
             Progress::Waiting => self.lead_is_now(id),
+            Progress::Asleep => self.falls_asleep(id),
             Progress::Thinking => {
                 self.set_activity(id, Activity::Thinking);
                 let run = self.session(id).and_then(|s| s.run.as_ref());

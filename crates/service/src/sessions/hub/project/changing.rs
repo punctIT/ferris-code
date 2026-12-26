@@ -41,8 +41,8 @@ impl Hub {
 
     pub(in crate::sessions::hub) fn stop_process(&self, id: SessionId, process: ProcessId) {
         let commands = self.session(id).map(|session| &session.kit.commands);
-        if let Some((_, running)) = commands.and_then(|commands| commands.find(process)) {
-            running.stop();
+        if let Some(commands) = commands {
+            commands.stop(process);
         }
     }
 

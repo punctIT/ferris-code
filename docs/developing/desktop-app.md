@@ -71,7 +71,7 @@ an Enter meant for a message must not become a yes.
 
 Everything that opens over the page is a little transparent, from a small menu to Settings: `ui/surfaces/glass.rs` says how much for each. egui can't blur what is
 behind a pane, so the page does its part: over the beach `Look::hush` makes it softer and darker as a dialog opens, and elsewhere the page fades
-(`glass::behind`). That keeps the words on the pane easy to read.
+(`glass::behind`). That keeps the words on the pane easy to read. `glass::text_box` is the box you write in: see-through over the background of the home page, solid in a conversation.
 
 Each view has a `show` function that takes a `ViewContext`: the store, the UI state, the time and
 the list of actions.
