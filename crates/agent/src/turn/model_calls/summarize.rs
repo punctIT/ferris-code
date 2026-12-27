@@ -53,6 +53,26 @@ impl<H: Host> Host for Quietly<'_, H> {
     }
 }
 
+pub(in crate::turn) async fn make_room<H: Host>(
+    provider: &Provider,
+    task: &Task,
+    patience: &mut Patience,
+    window: &mut Window,
+    parting: Parting,
+    host: &H,
+) -> Result<Option<Vec<ChatMessage>>, Failure> {
+    let budget = window.budget();
+    let room = summary::room_for_a_log(budget);
+    let Some(log) = summary::step_log(&parting.old, room) else {
+        return summarize(provider, task, patience, window, parting, host).await;
+    };
+    let summary = summary::summary(&parting.words, &log, budget);
+    let fresh = window.replace(parting, summary);
+    let mut card = Card::new(ToolKind::Summary, WHAT.into(), host);
+    card.show_with(ToolStatus::Passed, ToolOutput::Markdown(log));
+    Ok(Some(fresh))
+}
+
 pub(in crate::turn) async fn summarize<H: Host>(
     provider: &Provider,
     task: &Task,
@@ -63,7 +83,7 @@ pub(in crate::turn) async fn summarize<H: Host>(
 ) -> Result<Option<Vec<ChatMessage>>, Failure> {
     let mut card = Card::new(ToolKind::Summary, WHAT.into(), host);
     card.show(ToolStatus::Running);
-    let budget = task.model.budget;
+    let budget = window.budget();
     let request = summary::request(&parting.old, budget).to_vec();
     let mut question = Window::new(request, budget, &[]);
     let answer = patience

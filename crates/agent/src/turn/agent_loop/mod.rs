@@ -17,7 +17,7 @@ use crate::turn::agent_loop::shared_tasks::mail_on_the_list;
 use crate::turn::agent_loop::user_messages::{asks_for_agents, listen};
 use crate::turn::model_calls::draw_picture::Easel;
 use crate::turn::model_calls::retry::Patience;
-use crate::turn::model_calls::summarize::summarize;
+use crate::turn::model_calls::summarize::make_room;
 use crate::turn::step::{self, Done};
 use crate::turn::{Halt, Host, MOST_STEPS, Outcome, Pace, Progress, Task};
 
@@ -218,7 +218,7 @@ impl<'a, H: Host> Lead<'a, H> {
         let Some(parting) = self.window.parting().filter(|_| self.may_summarize) else {
             return;
         };
-        let done = summarize(
+        let done = make_room(
             self.provider,
             self.task,
             &mut self.patience,
@@ -231,6 +231,7 @@ impl<'a, H: Host> Lead<'a, H> {
     }
 
     async fn ask(&mut self) -> Result<Answer, Failure> {
+        self.host.report(Progress::Filled(self.window.filled()));
         let answer = self
             .patience
             .ask(
@@ -250,9 +251,9 @@ impl<'a, H: Host> Lead<'a, H> {
             let line = self.provider.line(&model.endpoint, &model.name);
             line.learn(usage);
             self.window.pays_for_all(line.reuses_nothing());
-            self.outcome.context = Some(usage.total());
             self.host.report(Progress::Used(usage));
         }
+        self.host.report(Progress::Filled(self.window.filled()));
         if let Some(why) = &answer.not_reused {
             self.host.report(Progress::NotReused(why.clone()));
         }
@@ -298,9 +299,10 @@ impl<'a, H: Host> Lead<'a, H> {
             for (call, done) in group.iter().zip(results) {
                 understood |= done.understood;
                 self.review.saw(call, &done);
+                let advice = self.guard.advice(call, &done.content, done.failed);
                 self.note(ChatMessage::Tool {
                     call: call.id.clone(),
-                    content: done.content,
+                    content: done.content + &advice.unwrap_or_default(),
                     failed: done.failed,
                     pictures: done.pictures,
                 });

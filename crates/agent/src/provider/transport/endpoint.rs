@@ -5,6 +5,8 @@ use reqwest::Url;
 
 use crate::provider::Failure;
 
+const HERE: [&str; 4] = ["localhost", "127.0.0.1", "[::1]", "::1"];
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Key(String);
 
@@ -58,6 +60,12 @@ impl Endpoint {
         is_safe(self.address(), self.key.is_some(), self.own_network)
     }
 
+    pub fn is_at_home(&self) -> bool {
+        let url = Url::parse(self.address()).ok();
+        let host = url.as_ref().and_then(Url::host_str);
+        self.own_network && host.is_some_and(|host| HERE.contains(&host) || is_near(host))
+    }
+
     pub fn check(&self) -> Result<(), Failure> {
         if self.is_safe() {
             Ok(())
@@ -72,10 +80,7 @@ pub(crate) fn is_safe(address: &str, with_key: bool, own_network: bool) -> bool 
     let Ok(url) = Url::parse(address) else {
         return false;
     };
-    let here = matches!(
-        url.host_str(),
-        Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
-    );
+    let here = url.host_str().is_some_and(|host| HERE.contains(&host));
     match url.scheme() {
         "https" => true,
         "http" => {
@@ -145,6 +150,22 @@ mod tests {
         for far in ["8.8.8.8", "172.40.0.3", "ai.example.com", "[2001:4860::1]"] {
             assert!(!safe(&format!("http://{far}:1337/v1")), "{far}");
         }
+    }
+
+    #[test]
+    fn a_provider_of_your_own_may_still_be_far_away() {
+        let at_home = |url: &str| {
+            let own = Endpoint {
+                own_network: true,
+                ..endpoint(url, None)
+            };
+            assert!(!endpoint(url, None).is_at_home());
+            own.is_at_home()
+        };
+        for near in ["localhost", "127.0.0.1", "[::1]", "192.168.1.20", "studio"] {
+            assert!(at_home(&format!("http://{near}:1337/v1")), "{near}");
+        }
+        assert!(!at_home("https://ai.example.com/v1") && !at_home("not an address"));
     }
 
     #[test]

@@ -142,10 +142,6 @@ impl Usage {
     pub fn is_worth_reusing(self) -> bool {
         self.sent >= WORTH_REUSING
     }
-
-    pub fn total(self) -> u32 {
-        self.sent.saturating_add(self.answered)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

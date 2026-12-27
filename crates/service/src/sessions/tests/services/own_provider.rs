@@ -92,3 +92,33 @@ fn a_local_model_loaded_with_more_room_is_noticed_at_once() {
     assert!(app.details(session).context_used < before / 2.0);
     app.quit();
 }
+
+#[test]
+fn a_model_that_tells_how_much_it_reads_is_remembered() {
+    let folder = TestFolder::new("own-provider-tells");
+    let keys = MemoryKeys::default();
+    let says = r#"{"error":{"message":"This model's maximum context length is 3000 tokens."}}"#;
+    let answer = Reply::answer(&["Hello"]);
+    let model = FakeModel::start(vec![Reply::status(400, says), answer]);
+    model.set_models(Reply::status(200, r#"{"data":[{"id":"small"}]}"#));
+    let known = || std::fs::read_to_string(folder.path().join("providers.toml")).unwrap();
+    let start = || App::start(folder.path().into(), &keys);
+    let app = start();
+    app.save_own(draft("Studio", &model.address())).unwrap();
+    app.until_offered("own-studio/small", true);
+    assert!(!known().contains("context_window"));
+    let session = app.new_session();
+    app.say_to(session, "own-studio/small", "Hi");
+    app.wait_until(Activity::Done);
+    assert!(known().contains("context_window = 3000"));
+    let used = app.details(session).context_used;
+    assert!(used > 0.0);
+    app.quit();
+
+    let app = start();
+    app.until_offered("own-studio/small", true);
+    app.messages(session);
+    assert_eq!(app.details(session).context_used, used);
+    app.quit();
+    assert!(known().contains("context_window = 3000"));
+}

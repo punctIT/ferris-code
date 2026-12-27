@@ -1,6 +1,7 @@
 use std::io::{self, PipeReader, PipeWriter, Read};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -23,6 +24,7 @@ pub struct Running(Arc<Shared>);
 struct Shared {
     started: Instant,
     reach: Reach,
+    stays: AtomicBool,
     state: Mutex<State>,
     news: watch::Sender<u64>,
 }
@@ -87,6 +89,7 @@ impl Running {
         let running = Self(Arc::new(Shared {
             started,
             reach,
+            stays: AtomicBool::new(false),
             state: Mutex::new(State {
                 transcript: Transcript::default(),
                 heard: 0,
@@ -202,6 +205,14 @@ impl Running {
 
     pub fn is_locked(&self) -> bool {
         self.0.reach == Reach::Project
+    }
+
+    pub fn stay_locked(&self) {
+        self.0.stays.store(true, Ordering::Relaxed);
+    }
+
+    pub fn may_leave_the_lock(&self) -> bool {
+        self.is_locked() && !self.0.stays.load(Ordering::Relaxed)
     }
 
     pub fn news(&self) -> watch::Receiver<u64> {

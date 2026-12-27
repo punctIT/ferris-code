@@ -188,7 +188,7 @@ impl Hub {
         let is_aside = session.summary.aside;
         let permissions = &session.kit.permissions;
         permissions.set_mode(how.choice.mode);
-        permissions.set_lock(self.lock.is_on());
+        permissions.project_lock.set(self.lock.is_on());
         if let Some(allowed) = allowed {
             permissions.set_commands(allowed.commands, allowed.locked_commands);
             permissions.set_served(allowed.tools);
@@ -238,7 +238,6 @@ impl Hub {
         let runs_on = RunsOn {
             provider: chosen.kind,
             model: model.name.clone(),
-            most_tokens: model.budget.most,
             how: how.clone(),
         };
         let task = Task {
@@ -274,15 +273,9 @@ impl Hub {
 
     pub(super) fn window_seen(&mut self, id: SessionId, tokens: u32) {
         let run = self.session(id).and_then(|s| s.run.as_ref());
-        let Some(run) = run else {
-            return;
-        };
-        let (kind, model, how) = (run.provider, run.model.clone(), run.how.clone());
-        self.providers.learn_window(kind, &model, tokens);
-        let chosen = self.providers.choose(&how.choice.model, &how.choice);
-        let run = self.session_mut(id).and_then(|s| s.run.as_mut());
-        if let (Some(chosen), Some(run)) = (chosen, run) {
-            run.most_tokens = chosen.model.budget.most;
+        let known = run.map(|run| (run.provider, run.model.clone()));
+        if let Some((kind, model)) = known {
+            self.providers.learn_window(kind, &model, tokens);
         }
     }
 

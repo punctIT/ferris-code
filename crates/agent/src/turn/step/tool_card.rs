@@ -1,4 +1,4 @@
-use common::{AskAbout, AskReply, Permission, ToolCall, ToolKind, ToolOutput, ToolStatus};
+use common::{AskAbout, AskReply, Concern, Permission, ToolCall, ToolKind, ToolOutput, ToolStatus};
 
 use crate::permission::Verdict;
 use crate::tools::Report;
@@ -76,6 +76,16 @@ impl<'a, H: Host> Card<'a, H> {
             }
             Verdict::Ask(concern) => concern,
         };
+        let answer = self.ask(concern, target, preview).await;
+        answer.map_err(|why| self.denied(why))
+    }
+
+    pub async fn ask(
+        &mut self,
+        concern: Concern,
+        target: String,
+        preview: ToolOutput,
+    ) -> Result<Yes, Option<String>> {
         self.show(ToolStatus::Waiting);
         let about = AskAbout::Permission(Permission {
             kind: self.call.kind,
@@ -83,19 +93,20 @@ impl<'a, H: Host> Card<'a, H> {
             concern,
             preview,
         });
-        match self.host.ask(about).await {
-            AskReply::AllowOnce => Ok(Yes::Once),
-            AskReply::AllowInSession => Ok(Yes::InSession),
-            AskReply::AllowAlways => Ok(Yes::Always),
-            AskReply::Deny { why } => Err(self.denied(why)),
-            AskReply::Answer(why) => Err(self.denied(Some(why))),
-        }
+        let why = match self.host.ask(about).await {
+            AskReply::AllowOnce => return Ok(Yes::Once),
+            AskReply::AllowInSession => return Ok(Yes::InSession),
+            AskReply::AllowAlways => return Ok(Yes::Always),
+            AskReply::Deny { why } => why,
+            AskReply::Answer(why) => Some(why),
+        };
+        let why = why.map(|why| why.trim().to_owned());
+        Err(why.filter(|why| !why.is_empty()))
     }
 
     fn denied(&mut self, why: Option<String>) -> Done {
-        let why = why.map(|why| why.trim().to_owned());
         self.show(ToolStatus::Denied);
-        let done = Done::badly(match why.filter(|why| !why.is_empty()) {
+        let done = Done::badly(match why {
             Some(why) => format!("The user didn't allow this and said: {why}"),
             None => "The user didn't allow this. Don't try to get it another way.".into(),
         });

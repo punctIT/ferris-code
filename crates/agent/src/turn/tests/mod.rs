@@ -112,6 +112,13 @@ impl Person {
         self.seen.lock().unwrap().clone()
     }
 
+    fn seen_apart_from_filling(&self) -> Vec<Progress> {
+        let is_filling = |p: &Progress| matches!(p, Progress::Filled(_));
+        let mut seen = self.seen();
+        seen.retain(|progress| !is_filling(progress));
+        seen
+    }
+
     fn heard(&self) -> String {
         let mut text = String::new();
         for progress in self.seen() {
@@ -231,9 +238,10 @@ fn an_answer_arrives_in_pieces() {
     let reply = Reply::answer(&["Hello", ", ", "world"]).header("x-ratelimit-limit-tokens: 8000");
     let (result, person, model) = ask(vec![reply]);
     let outcome = result.unwrap();
-    assert!(outcome.halt.is_none() && outcome.context.is_some());
+    assert!(outcome.halt.is_none());
     assert_eq!(person.heard(), "Hello, world");
-    let seen = person.seen();
+    assert!(matches!(person.seen()[0], Progress::Filled(_)));
+    let seen = person.seen_apart_from_filling();
     assert_eq!(seen[0], Progress::Thinking);
     let limits = vec![Limit {
         of: LimitOf::TokensPerMinute,
@@ -288,7 +296,7 @@ fn it_waits_when_the_minute_is_used_up() {
         Reply::answer(&["Later"]),
     ]);
     assert!(result.is_ok());
-    let first = person.seen().remove(0);
+    let first = person.seen_apart_from_filling().remove(0);
     assert!(matches!(first, Progress::LimitReached(wait) if (15..=21).contains(&wait.as_millis())));
     assert_eq!(person.heard(), "Later");
 }
@@ -299,7 +307,7 @@ fn it_does_not_wait_for_tomorrow() {
     let (result, person, _model) = ask(vec![reply]);
     let wait = Some(Duration::from_secs(7200));
     assert_eq!(result, Err(Failure::LimitReached { wait }));
-    assert!(person.seen().is_empty());
+    assert!(person.seen_apart_from_filling().is_empty());
 }
 
 #[test]
@@ -331,8 +339,28 @@ fn less_is_sent_when_it_was_too_much() {
     let model = FakeModel::start(vec![Reply::status(413, "{}")]);
     let task = task(Api::ChatCompletions, &model, vec![ChatMessage::user(&long)]);
     let result = play(&task, &Person::default());
-    assert_eq!(result, Err(Failure::TooLarge));
+    assert_eq!(result, Err(Failure::TooLarge { most: None }));
     assert_eq!(model.requests().len(), 1);
+}
+
+#[test]
+fn the_window_a_model_tells_is_used_and_remembered() {
+    let says = r#"{"error":{"message":"This model's maximum context length is 3000 tokens."}}"#;
+    let long = "x".repeat(6000);
+    let history = vec![
+        ChatMessage::user(&long),
+        ChatMessage::assistant(&long),
+        ChatMessage::user("And now?"),
+    ];
+    let model = FakeModel::start(vec![Reply::status(400, says), Reply::answer(&["Fits"])]);
+    let person = Person::default();
+    let task = task(Api::ChatCompletions, &model, history);
+    assert!(play(&task, &person).is_ok());
+    assert_eq!(model.requests().len(), 2);
+    let seen = person.seen();
+    assert!(seen.contains(&Progress::WindowIs(3000)));
+    let filled = |p: &Progress| matches!(p, Progress::Filled(share) if *share > 0.0);
+    assert!(seen.iter().any(filled));
 }
 
 #[test]
@@ -346,14 +374,15 @@ fn it_keeps_trying_while_nobody_answers() {
         let run = run(&provider, &task, FAST, &person);
         tokio::pin!(run);
         let end = tokio::time::Instant::now() + Duration::from_secs(9);
-        while person.seen().len() < 2 && tokio::time::Instant::now() < end {
+        while person.seen_apart_from_filling().len() < 2 && tokio::time::Instant::now() < end {
             tokio::select! {
                 _ = &mut run => panic!("it gave up"),
                 () = tokio::time::sleep(Duration::from_millis(5)) => {}
             }
         }
     });
-    assert_eq!(person.seen()[..2], [Progress::Offline, Progress::Offline]);
+    let seen = person.seen_apart_from_filling();
+    assert_eq!(seen[..2], [Progress::Offline, Progress::Offline]);
 }
 
 #[test]

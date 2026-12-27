@@ -18,6 +18,10 @@ impl Locked {
     }
 }
 
+pub fn never_works_in_the_lock(_: &str) -> bool {
+    false
+}
+
 pub fn is_possible() -> bool {
     false
 }

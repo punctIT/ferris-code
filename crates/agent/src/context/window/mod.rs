@@ -83,8 +83,16 @@ impl Window {
         self.make_room();
     }
 
+    pub fn budget(&self) -> Budget {
+        self.budget
+    }
+
     pub fn tokens(&self) -> u32 {
         self.size(&self.sent).saturating_mul(self.percent) / 100
+    }
+
+    pub fn filled(&self) -> f32 {
+        (self.tokens() as f32 / self.most().max(1) as f32).min(1.0)
     }
 
     pub fn learn(&mut self, counted: u32) {
@@ -96,8 +104,15 @@ impl Window {
         }
     }
 
+    fn most(&self) -> u32 {
+        match self.pays_for_all {
+            true => self.budget.room_when_all_is_paid(),
+            false => self.budget.room(),
+        }
+    }
+
     fn room(&self) -> u32 {
-        self.budget.room().saturating_mul(100) / self.percent
+        self.most().saturating_mul(100) / self.percent
     }
 
     fn tokens_in(&self, message: &ChatMessage) -> u32 {
@@ -170,6 +185,15 @@ impl Window {
         if self.size(&self.sent) > self.room() {
             self.sent = self.fit();
         }
+    }
+
+    pub fn fit_in(&mut self, tokens: u32) -> bool {
+        let is_news = tokens < self.budget.most;
+        if is_news {
+            self.budget = self.budget.in_a_window_of(tokens);
+            self.sent = self.fit();
+        }
+        is_news
     }
 
     pub fn shrink(&mut self) -> bool {

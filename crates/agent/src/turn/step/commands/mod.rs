@@ -1,5 +1,7 @@
 mod check;
 mod ended;
+mod follow;
+mod leave_lock;
 mod run;
 
 use std::time::Duration;
@@ -12,7 +14,8 @@ use crate::tools::Report;
 pub(in crate::turn) use ended::tell_the_end;
 
 const MOST_LINES: usize = 200;
-const MOST_TOLD: usize = 30_000;
+const MOST_WHEN_WELL: usize = 10_000;
+const MOST_WHEN_BADLY: usize = 20_000;
 const BETWEEN_NEWS: Duration = Duration::from_millis(200);
 const TIME_TO_STOP: Duration = Duration::from_secs(5);
 
@@ -27,15 +30,20 @@ fn was_kept_out(output: &str) -> bool {
 
 fn output_of(running: &Running, most_bytes: usize) -> String {
     let was_heard = running.was_heard();
-    let output = running.unheard(most_bytes.min(MOST_TOLD));
+    let went_well = running.status() == ProcessStatus::Exited(0);
+    let most = if went_well {
+        MOST_WHEN_WELL
+    } else {
+        MOST_WHEN_BADLY
+    };
+    let output = running.unheard(most_bytes.min(most));
     let mut told = match (output.is_empty(), was_heard) {
         (true, false) => return NOTHING.into(),
         (true, true) => return NOTHING_NEW.into(),
         (false, false) => output,
         (false, true) => format!("{ONLY_NEW}\n{output}"),
     };
-    let went_well = running.status() == ProcessStatus::Exited(0);
-    if running.is_locked() && !went_well && was_kept_out(&told) {
+    if running.may_leave_the_lock() && !went_well && was_kept_out(&told) {
         told = format!("{told}\n{LOCK_LIMITS}");
     }
     told

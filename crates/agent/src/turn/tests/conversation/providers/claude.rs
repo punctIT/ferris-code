@@ -17,8 +17,7 @@ fn claude_works_with_the_same_tools() {
     let history = vec![ChatMessage::system("Be brief."), ChatMessage::user("Look")];
     let person = Person::default();
     let task = with_tools(task(Api::Claude, &model, history), &folder);
-    let outcome = play(&task, &person).unwrap();
-    assert_eq!(outcome.context.unwrap(), 150);
+    play(&task, &person).unwrap();
     assert_eq!(person.heard(), "Found it");
     let seen = person.seen();
     let limits = seen.iter().find_map(|progress| match progress {
@@ -83,7 +82,7 @@ fn claude_explains_what_went_wrong() {
     let failure = fail(400, "invalid_request_error", broke);
     assert_eq!(failure, Failure::Refused(broke.into()));
     let long = fail(400, "invalid_request_error", "prompt is too long: 9 > 8");
-    assert_eq!(long, Failure::TooLarge);
+    assert_eq!(long, Failure::TooLarge { most: None });
 }
 
 #[test]

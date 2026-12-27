@@ -79,6 +79,7 @@ The one you use isn't in the list? Press **Add your own** in **Settings → Prov
 | **Works like** | *OpenAI* for most providers and servers, *Claude* for those that take the requests of Anthropic                   |
 | **API key**    | Only if it asks for one. It is kept in the credential store of your system, like all the others                   |
 | **Models**     | Leave it empty and the app finds them. Write them, with a comma between, when the provider has no list or you want just a few |
+| **Context**    | How many tokens its models can read, such as `128k`. Leave it empty if the provider says it by itself. The app shortens long conversations by this number |
 
 **Add** saves it and tries it at once: you see how many models it has, or what is wrong. Its models are then in the list under the text box, and agents can use them
 too. You can change all of it later, turn it off, or remove it together with its key.

@@ -123,9 +123,7 @@ impl Toolbox {
     }
 
     fn tells(&self) -> bool {
-        let leads = self.crew().is_some();
-        let always = leads && !self.budget.is_tight();
-        always || self.mail.may_write()
+        self.mail.may_write()
     }
 
     pub(crate) fn turn(&self) -> u64 {
@@ -191,7 +189,7 @@ impl Toolbox {
             specs.extend([
                 edit_file::spec(),
                 write_file::spec(),
-                run_command::spec(self.kit.permissions.locks_commands()),
+                run_command::spec(self.kit.permissions.project_lock.is_on()),
             ]);
             if !is_tight || !self.kit.commands.list().is_empty() {
                 specs.push(check_command::spec());
@@ -202,8 +200,10 @@ impl Toolbox {
         }
         if let Some(crew) = self.crew() {
             let kinds = crew.names(only_plans);
-            specs.push(spawn_agent::spec(&kinds, crew.models(), only_plans));
-            if !only_plans && (!is_tight || self.mail.expects_a_team()) {
+            let models = crew.models();
+            let in_a_team = self.mail.expects_a_team();
+            specs.push(spawn_agent::spec(&kinds, models, only_plans, in_a_team));
+            if !only_plans && in_a_team {
                 specs.push(share_tasks::spec(&kinds));
             }
         }

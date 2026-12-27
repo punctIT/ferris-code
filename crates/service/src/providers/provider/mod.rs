@@ -17,6 +17,7 @@ use crate::storage::Keys;
 use crate::storage::log;
 
 const TRY_AGAIN: Duration = Duration::from_secs(30);
+const LIKELY_AT_HOME: u32 = 16_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Health {
@@ -97,6 +98,12 @@ impl Provider {
         self.saved.address.as_deref().unwrap_or(&self.known.url)
     }
 
+    pub fn window_of(&self, model: &SavedModel) -> Option<u32> {
+        let told = self.saved.own.as_ref().and_then(|own| own.window);
+        let likely = self.endpoint().is_at_home().then_some(LIKELY_AT_HOME);
+        model.context_window.or(told).or(likely)
+    }
+
     pub fn info(&self) -> ProviderInfo {
         ProviderInfo {
             kind: self.known.kind,
@@ -114,6 +121,7 @@ impl Provider {
             own: self.saved.own.as_ref().map(|own| OwnProvider {
                 speaks: own.speaks,
                 models: own.models.clone(),
+                window: own.window,
             }),
             plan: self.login.as_ref().map(PlanLogin::info),
             status: self.status(),
@@ -220,7 +228,9 @@ impl Provider {
             .map(|model| SavedModel {
                 tokens_per_minute: earlier(&model.id).and_then(|m| m.tokens_per_minute),
                 refuses_tools: earlier(&model.id).is_some_and(|m| m.refuses_tools),
-                context_window: model.context_window,
+                context_window: model
+                    .context_window
+                    .or_else(|| earlier(&model.id).and_then(|m| m.context_window)),
                 longest_answer: model.longest_answer,
                 thinking: model.thinking,
                 efforts: model.efforts,
@@ -258,7 +268,7 @@ impl Provider {
                 (Health::Refused, "It asks for an API key".into())
             }
             Failure::KeyRejected => (Health::Refused, "The key was rejected".into()),
-            Failure::TooLarge | Failure::BadCall | Failure::Declined | Failure::NoTools => {
+            Failure::TooLarge { .. } | Failure::BadCall | Failure::Declined | Failure::NoTools => {
                 (Health::Refused, format!("{name} gave an unexpected answer"))
             }
             Failure::Refused(why) => (Health::Refused, why.clone()),

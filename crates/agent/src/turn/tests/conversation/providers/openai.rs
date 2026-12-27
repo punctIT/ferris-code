@@ -19,8 +19,7 @@ fn openai_works_with_the_same_tools() {
     let history = vec![ChatMessage::system("Be brief."), ChatMessage::user("Look")];
     let person = Person::default();
     let task = with_tools(task(Api::Responses, &model, history), &folder);
-    let outcome = play(&task, &person).unwrap();
-    assert_eq!(outcome.context.unwrap(), 50);
+    play(&task, &person).unwrap();
     assert_eq!(person.heard(), "Found it");
     let seen = person.seen();
     let limits = seen.iter().find_map(|progress| match progress {

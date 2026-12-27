@@ -126,7 +126,7 @@ impl Helper for Desk {
 }
 
 async fn window_now(client: &Provider, model: &Model) -> Option<u32> {
-    if !model.endpoint.own_network {
+    if !model.endpoint.is_at_home() {
         return None;
     }
     let models = timeout(LONGEST_LOOK, client.models(&model.endpoint)).await;

@@ -12,6 +12,7 @@ use crate::views::session::requests::{heading, listens};
 use crate::views::shared::content::output::diff_rows;
 
 const TALLEST_PREVIEW: f32 = 280.0;
+const RUN_AGAIN: &str = "Can I run it again without the limit?";
 
 pub(super) fn ask(
     ui: &mut Ui,
@@ -27,7 +28,7 @@ pub(super) fn ask(
         }
         _ => Icon::Shield,
     };
-    heading(ui, icon, color::yellow(), title(permission.kind));
+    heading(ui, icon, color::yellow(), title(permission));
     ui.add_space(12.0);
     about(ui, permission);
     ui.add_space(10.0);
@@ -114,8 +115,9 @@ fn tallest(ui: &Ui) -> f32 {
     TALLEST_PREVIEW.min(ui.ctx().content_rect().height() * 0.32)
 }
 
-fn title(kind: ToolKind) -> &'static str {
-    match kind {
+fn title(permission: &Permission) -> &'static str {
+    match permission.kind {
+        _ if permission.concern == Concern::LockStoppedIt => RUN_AGAIN,
         ToolKind::Read => "Can I read this file?",
         ToolKind::List => "Can I look in this folder?",
         ToolKind::Search => "Can I search here?",
@@ -158,11 +160,7 @@ fn longer_yes(permission: &Permission) -> (&'static str, AskReply) {
             "Yes, and accept every edit from now on",
             AskReply::AllowInSession,
         ),
-        Concern::RunsCommand => (
-            "Yes, and always allow exactly this command in this project",
-            AskReply::AllowAlways,
-        ),
-        Concern::RunsLocked => (
+        Concern::RunsCommand | Concern::RunsLocked | Concern::LockStoppedIt => (
             "Yes, and always allow exactly this command in this project",
             AskReply::AllowAlways,
         ),
@@ -233,6 +231,9 @@ fn reason(permission: &Permission) -> &'static str {
             "These words are sent to the search engine chosen in Settings. What it finds is sent to the model you chose."
         }
         Concern::RunsLocked => wording::COMMAND_LOCK,
+        Concern::LockStoppedIt => {
+            "Something was refused, most likely because it may only change this project. Without that limit it runs with your rights, and what it does can't be undone here."
+        }
         Concern::RunsCommand => {
             "It runs with your rights, so it can reach outside this project. What it does can't be undone here."
         }
@@ -281,5 +282,9 @@ mod tests {
         let permission = asked(ToolKind::Command, Concern::RunsCommand);
         let why = reason(&permission);
         assert!(why.contains("your rights") && why.contains("can't be undone"));
+        let again = asked(ToolKind::Command, Concern::LockStoppedIt);
+        assert!(title(&again).contains("without the limit"));
+        assert!(reason(&again).contains("your rights"));
+        assert_eq!(longer_yes(&again).1, AskReply::AllowAlways);
     }
 }

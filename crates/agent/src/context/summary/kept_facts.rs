@@ -175,7 +175,7 @@ fn write(text: &mut String, title: &str, blocks: impl IntoIterator<Item = String
     }
 }
 
-fn own_words(content: &str) -> String {
+pub(super) fn own_words(content: &str) -> String {
     let is_ours = |part: &&str| !(part.starts_with('[') && part.ends_with(']'));
     let own: Vec<&str> = content.split("\n\n").filter(is_ours).collect();
     own.join("\n\n").trim().to_owned()

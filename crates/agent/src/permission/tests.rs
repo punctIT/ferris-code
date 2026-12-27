@@ -83,6 +83,21 @@ fn a_yes_to_a_locked_command_is_no_yes_to_a_free_one() {
 }
 
 #[test]
+fn only_a_yes_without_the_lock_lets_a_command_out() {
+    let permissions = in_mode(AskBeforeEdits);
+    permissions.project_lock.set(true);
+    let holds = |command| permissions.keeps_in_the_project(command);
+    assert!(holds("cargo build") && !holds("cargo test"));
+    permissions.always_allow("cargo build", true);
+    assert!(holds("cargo build"));
+    let leave = |command| permissions.leave_the_lock(command);
+    assert_eq!(leave("cargo build"), Verdict::Ask(Concern::LockStoppedIt));
+    assert_eq!(leave("cargo test"), Verdict::Fine);
+    permissions.set_mode(Plan);
+    assert_eq!(leave("cargo test"), Verdict::Never(ONLY_PLANS));
+}
+
+#[test]
 fn an_agent_never_writes_what_it_is_allowed() {
     let permissions = in_mode(FullAuto);
     for path in [

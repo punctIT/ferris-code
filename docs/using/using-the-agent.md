@@ -38,9 +38,15 @@ tools = []
 ## Commands and the folder
 
 The commands of the agent can change files only in the project and in a temporary folder of their own; writing
-anywhere else, or in `.git`, is refused. Some need more: an install, a build that fills a shared cache, `git commit`. The agent then asks
-for that command to run without the limit, and the question says so. You can turn this off under **Settings → General → Keep commands
-in the project**.
+anywhere else, or in `.git`, is refused. Some need more: an install, a build that fills a shared cache, `git commit`, Docker. There is nothing
+wrong with these commands, they only need a yes to run without the limit:
+
+- **When the limit stops one**, you see what it wrote and the question *Can I run it again without the limit?* After a yes the same command starts again
+  from the beginning. After a no it isn't asked again in this session, and the agent has to find another way.
+- **Some are known to need more**, such as `docker`, `npm` and `npx` on Windows. For them you are asked only once, before they start.
+- **A command in `commands`** of the file above has your yes already and runs without the limit at once.
+
+You can turn the limit off for all of them under **Settings → General → Keep commands in the project**.
 
 What to know about it:
 
@@ -48,8 +54,8 @@ What to know about it:
 - **On Windows it doesn't stop every deletion.** Windows lets a program delete a file outside the project if you could delete it yourself. On Linux it can't.
 - On Windows the first command in a big project waits a few seconds, once, while the folder is prepared. In its security settings you may see an
   entry called *Account Unknown*: that is the mark that lets those commands in, and it does nothing else.
-- On Windows, programs of Git Bash don't start inside the limit, and Node can't start other programs there, which `npm` and most web
-  tools do. The agent asks to run those without it.
+- On Windows, programs of Git Bash don't start inside the limit, Docker can't be reached, and Node and Python can't start more of themselves, which `npm`, most web
+  tools and `uvicorn --reload` do.
 - On Linux the system has to allow it: [On Linux](linux.md#commands-stay-in-the-project) says when it doesn't.
 
 > **Read a command before you agree**, and more carefully before you always allow it. Without the limit it can change anything you
@@ -75,7 +81,7 @@ may hold secrets. It has no questions of its own either; when something isn't cl
 
 The app asks you once, when you turn it on, and `Shift+Tab` never gets there by accident. A plan can start this way too. What stays the same:
 
-- a command starts [inside its limit](#commands-and-the-folder), but when the agent wants to run one without it, nobody is asked;
+- a command starts [inside its limit](#commands-and-the-folder), except those known to need more. When the limit stops one, the agent decides whether to run it without, and nobody is asked;
 - fields for passwords and cards on a page in the panel stay closed to the agent;
 - `Esc` stops it at any moment, and [Undo](#undo) puts back the files it changed, but not what a command did.
 
@@ -191,17 +197,22 @@ count towards your limit like any other question; `Esc` in the box stops only th
 
 ## Long conversations
 
-When a conversation no longer fits what the model can take, the agent makes room for the next steps:
+A model remembers nothing between two steps, so every step sends it the conversation again. That is how all of them work. Most providers remember the part they
+have already seen and charge much less for it: Settings → Usage shows how much that was. When a conversation fills three quarters of what its model can read,
+the app makes room. So a model that reads a lot keeps the whole conversation much longer than a small one. **Context**, in the right panel, shows how close it is: at 100% it happens, and the number goes down again. In this order:
 
-1. First goes what it can find again: a file it read twice, long results, and the text of files it wrote long ago. This costs nothing.
-2. If that isn't enough, it writes a summary of the middle and goes on from there.
+1. First goes what it can find again: a file it read twice, long results, and the text of files it wrote long ago.
+2. If that isn't enough, the app keeps a log of the older steps, one short line for each: what was run and how it ended, what was changed, what was looked at.
+3. Only in a very long conversation, when the log itself gets too long, the model writes a summary of it.
+
+The first two cost nothing: no model is asked.
 
 What matters is never left to the summary. The app itself keeps, word for word, **the beginning** (what you first asked for), your later messages, the
 plan you approved, the list of steps and the names of the changed files. **The end**, meaning the last steps and your last question, stays as it was. Only when
 these alone are too long for the model are they shortened too.
 
-You still see everything, with a **Summary** row where it happened; open it to read what the model wrote down. Type `/compact` to do it yourself. A summary
-is a request like any other, so it uses some of your limit. It is kept only when the model can go on from it.
+You still see everything, with a **Summary** row where it happened; open it to read what the agent goes on from. Type `/compact` to have the model write a summary
+at any time. That is a request like any other, so it uses some of your limit.
 
 A model on your own computer or network may be loaded with more or less room than last time. The app asks before each answer, so it uses exactly what there is.
 

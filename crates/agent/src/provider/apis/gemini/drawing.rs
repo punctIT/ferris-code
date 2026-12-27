@@ -96,7 +96,10 @@ mod tests {
         let made = made.unwrap();
         assert_eq!(made.pictures, [[0, 1, 2]]);
         assert_eq!(made.words, "Here it is");
-        assert_eq!(made.usage.map(|usage| usage.total()), Some(1299));
+        assert_eq!(
+            made.usage.map(|usage| usage.sent + usage.answered),
+            Some(1299)
+        );
 
         let refused = output(json!([{ "type": "text", "text": "I can't draw that." }]));
         assert_eq!(refused, Err(Failure::Refused("I can't draw that.".into())));

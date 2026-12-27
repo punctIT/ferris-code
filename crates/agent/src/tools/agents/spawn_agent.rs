@@ -38,11 +38,12 @@ pub struct SpawnAgent {
     pub model: Option<String>,
 }
 
-const WORKS_NOW: &str = "Start an agent (a subagent) that works now, beside you. Only this starts one: a file or a script never does. When the user asks for agents, use it at once, also for a small test. Else use it for separate work, such as searching through many files, and do small things yourself. It knows only the task you write, and only its report comes back. They work at the same time, each with its own files, and are a team: they know each other by title and talk with tell_agent, never through files. When they need each other, start all of them and write in each task what to tell whom, by title.";
+const WORKS_NOW: &str = "Start an agent (a subagent) that works now, beside you. When the user asks for agents, use it at once, also for a small test. Else use it for separate work, such as searching through many files, and do small things yourself. It knows only the task you write, and only its report comes back.";
+const IN_A_TEAM: &str = " They work at the same time, each with its own files, and are a team: they know each other by title and talk with tell_agent, never through files; /team shows the user what they write. When they need each other, start all of them and write in each task what to tell whom, by title.";
 const ONLY_LOOKS: &str = "Send an agent that looks something up for your plan, such as searching through many files. It changes nothing, and only its report comes back. The agents that do the work start after the user says yes to the plan: say in the plan who does what.";
 const LOCKED: &str = " Agents here work only with the model of this conversation. If the user asks for another one, tell them that Settings > Agents can allow it.";
 
-pub fn spec(kinds: &[String], models: &OtherModels, only_plans: bool) -> ToolSpec {
+pub fn spec(kinds: &[String], models: &OtherModels, only_plans: bool, in_a_team: bool) -> ToolSpec {
     let known = |name: &str| kinds.iter().any(|kind| kind == name);
     let what = match (known("explore"), known("general")) {
         (true, true) => "explore only looks, general also changes files and runs commands",
@@ -72,13 +73,18 @@ pub fn spec(kinds: &[String], models: &OtherModels, only_plans: bool) -> ToolSpe
         true => ONLY_LOOKS,
         false => WORKS_NOW,
     };
+    let team = if in_a_team && !only_plans {
+        IN_A_TEAM
+    } else {
+        ""
+    };
     let locked = match models {
         OtherModels::Locked => LOCKED,
         OtherModels::None | OtherModels::These(_) => "",
     };
     ToolSpec {
         name: NAME.into(),
-        description: format!("{about}{locked}").into(),
+        description: format!("{about}{team}{locked}").into(),
         parameters: json!({
             "type": "object",
             "properties": properties,
@@ -128,7 +134,7 @@ mod tests {
     fn a_model_is_offered_only_when_there_is_a_choice() {
         let kinds = ["explore".to_owned()];
         let offered = |models| {
-            let spec = spec(&kinds, &models, false);
+            let spec = spec(&kinds, &models, false, false);
             let model = &spec.parameters["properties"]["model"]["description"];
             let model = model.as_str().map(str::to_owned);
             (model, spec.description.contains("Settings > Agents"))
@@ -143,6 +149,15 @@ mod tests {
         };
         assert_eq!(asked(json!("groq")).as_deref(), Some("groq"));
         assert_eq!((asked(json!(" ")), asked(json!(null))), (None, None));
+    }
+
+    #[test]
+    fn how_a_team_works_is_told_only_to_who_has_one() {
+        let about = |only_plans, in_a_team| {
+            let spec = spec(&[], &OtherModels::None, only_plans, in_a_team);
+            spec.description.contains("tell_agent")
+        };
+        assert!(about(false, true) && !about(false, false) && !about(true, true));
     }
 
     #[test]

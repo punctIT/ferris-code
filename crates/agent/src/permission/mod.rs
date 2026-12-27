@@ -1,4 +1,5 @@
 mod grants;
+mod project_lock;
 
 #[cfg(test)]
 mod tests;
@@ -6,7 +7,6 @@ mod tests;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use common::{Concern, PermissionMode};
@@ -15,6 +15,7 @@ use crate::mcp::ServedTool;
 use crate::project::workspace::Place;
 use crate::web::Address;
 pub use grants::{Grants, Reach};
+use project_lock::ProjectLock;
 
 pub const FERRIS_FOLDER: &str = ".ferris";
 pub const ALLOWED_FILE: &str = "allowed.toml";
@@ -33,8 +34,8 @@ pub enum Verdict {
 #[derive(Debug, Default)]
 pub struct Permissions {
     pub grants: Grants,
+    pub project_lock: ProjectLock,
     mode: Mutex<PermissionMode>,
-    locks: AtomicBool,
     commands: Mutex<BTreeSet<String>>,
     served: Mutex<BTreeSet<String>>,
     sites: Mutex<BTreeSet<String>>,
@@ -78,12 +79,8 @@ impl Permissions {
         *lock(&self.commands) = locked.chain(anywhere).collect();
     }
 
-    pub fn set_lock(&self, on: bool) {
-        self.locks.store(on, Ordering::Relaxed);
-    }
-
-    pub fn locks_commands(&self) -> bool {
-        self.locks.load(Ordering::Relaxed)
+    pub fn keeps_in_the_project(&self, command: &str) -> bool {
+        self.project_lock.holds(command) && !lock(&self.commands).contains(command)
     }
 
     pub fn always_allow(&self, command: &str, locked: bool) {
@@ -186,6 +183,16 @@ impl Permissions {
         }
         let concern = self.grants.concern(place, Reach::Change);
         self.ask(concern.unwrap_or(Concern::ChangesFiles))
+    }
+
+    pub fn leave_the_lock(&self, command: &str) -> Verdict {
+        if self.only_plans() {
+            Verdict::Never(ONLY_PLANS)
+        } else if lock(&self.commands).contains(command) {
+            Verdict::Fine
+        } else {
+            Verdict::Ask(Concern::LockStoppedIt)
+        }
     }
 
     pub fn run(&self, command: &str, locked: bool) -> Verdict {

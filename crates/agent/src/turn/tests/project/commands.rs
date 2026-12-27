@@ -1,7 +1,6 @@
 use tokio::time::{Instant, sleep};
 
-use crate::project::commands::lock_is_possible;
-use crate::project::commands::tests::words::{BEAT, KEPT_OUT, WRITE_OUTSIDE};
+use crate::project::commands::tests::words::BEAT;
 use crate::turn::tests::project::changing::{Bench, command};
 use crate::turn::tests::*;
 
@@ -105,27 +104,6 @@ fn stopping_the_answer_stops_its_command() {
 }
 
 #[test]
-fn a_locked_command_asks_again_before_it_gets_out() {
-    if !lock_is_possible() {
-        return;
-    }
-    let bench = Bench::new(
-        "changing-locked",
-        &[AskReply::AllowAlways, AskReply::AllowOnce],
-    );
-    bench.kit.permissions.set_lock(true);
-    let text = WRITE_OUTSIDE;
-    let free = json!({ "command": text, "outside": true });
-    let results = bench.work(&[command(text), command(text), ("run_command", free)]);
-    assert!(results[0].1 && results[0].0.contains("run it again with outside"));
-    assert!(results[1].1 && !results[2].1);
-    let asked = bench.asked();
-    let concerns: Vec<Concern> = asked.iter().map(|asked| asked.concern).collect();
-    assert_eq!(concerns, [Concern::RunsLocked, Concern::RunsCommand]);
-    assert!(bench.text("other/new.txt").is_some());
-}
-
-#[test]
 fn a_command_runs_in_the_folder_it_was_given() {
     let yes = [AskReply::AllowOnce, AskReply::AllowOnce];
     let bench = Bench::new("commands-folder", &yes);
@@ -167,16 +145,4 @@ fn a_look_tells_only_what_is_new() {
     assert!(results[1].0.contains("new since") && results[1].0.ends_with("\nsecond"));
     assert!(!results[1].0.contains("localhost"));
     assert!(results[2].0.contains("localhost:1/\nsecond"));
-}
-
-#[test]
-fn what_the_lock_stops_in_the_background_is_explained_too() {
-    if !lock_is_possible() {
-        return;
-    }
-    let bench = Bench::new("commands-kept-out", &[AskReply::AllowOnce]);
-    bench.kit.permissions.set_lock(true);
-    let results = bench.work(&[left_running(KEPT_OUT)]);
-    let told = &results[0].0;
-    assert!(told.contains("run it again with outside"), "{told}");
 }

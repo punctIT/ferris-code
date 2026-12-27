@@ -3,6 +3,7 @@ mod process;
 mod rights;
 mod sid;
 mod token;
+mod too_small;
 
 use std::io;
 use std::path::Path;
@@ -12,6 +13,7 @@ use crate::project::commands::process::system::Family;
 
 pub use folder::is_ready;
 pub use process::Locked;
+pub use too_small::never_works_in_the_lock;
 
 pub const SIGNS: [&str; 9] = [
     "denied",
@@ -25,8 +27,8 @@ pub const SIGNS: [&str; 9] = [
     "not permitted",
 ];
 
-pub const WAY_OUT: &str = "Needed to write outside the project or in .git, like installing or git commit, and for Node tools like npm";
-pub const LIMITS: &str = "[Here a command can't write outside the project or in .git, and Node can't start other programs. If that is the reason, run it again with outside.]";
+pub const WAY_OUT: &str = "Needed to write outside the project or in .git, like installing or git commit, and for Docker and Node tools like npm";
+pub const LIMITS: &str = "[This ran with a limit: it can't write outside the project or in .git, reach Docker, or let Node and Python start more of themselves. If that is why it failed, the command is fine: run the same one again with outside.]";
 
 pub fn is_possible() -> bool {
     true

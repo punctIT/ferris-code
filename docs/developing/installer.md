@@ -25,7 +25,7 @@ files for Linux are written by the tool itself.
    around.
 2. Run `cargo make installer` on Windows, and again on Linux. WSL is enough for it.
 3. Try each of them on a computer where the app was never built: install it, start it, uninstall it.
-4. On GitHub, draft a release with a tag such as `v0.1.0`, attach the four files and paste their SHA-256.
+4. On GitHub, draft a release with a tag such as `v0.1.1`, attach the four files and paste their SHA-256.
 
 **Build on the oldest Linux you want to reach.** The app needs the glibc of the system where it was built, or a newer one: built on Ubuntu 24.04 it needs
 2.39. The package says so by itself, because `needs.rs` reads it from the program.

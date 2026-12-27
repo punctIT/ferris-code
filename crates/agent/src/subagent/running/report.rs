@@ -60,7 +60,7 @@ fn why(failure: &Failure) -> &str {
         Failure::LimitReached { .. } | Failure::PlanUsedUp => {
             "the limit of the provider is used up."
         }
-        Failure::TooLarge => "the work didn't fit in its context. Give it a smaller piece.",
+        Failure::TooLarge { .. } => "the work didn't fit in its context. Give it a smaller piece.",
         Failure::Declined => "the model chose not to do this.",
         Failure::BadCall => "it kept using its tools wrong.",
         Failure::NoTools => "its model can't use tools. Another one can be chosen in Settings.",
@@ -80,7 +80,6 @@ mod tests {
         let outcome = Outcome {
             said: said.into(),
             halt,
-            ..Outcome::default()
         };
         report(&Ok(outcome), 1000)
     }
@@ -97,7 +96,7 @@ mod tests {
         assert!(part.content.ends_with("Looking in src"));
         let nothing = ended("", Some(Halt::SaidNothing));
         assert!(nothing.content.contains("reported nothing"));
-        let failed = report(&Err(Failure::TooLarge), 1000);
+        let failed = report(&Err(Failure::TooLarge { most: None }), 1000);
         assert!(failed.failed && failed.content.contains("smaller piece"));
         assert!(ended(&"long line\n".repeat(500), None).content.len() < 1100);
     }

@@ -151,7 +151,7 @@ impl Providers {
                 model: Model {
                     endpoint: p.endpoint(),
                     name: model.id.clone(),
-                    budget: Budget::new(model.context_window, limit)
+                    budget: Budget::new(p.window_of(model), limit)
                         .with_a_picture_of(Abilities::of(p.known.api, &model.id).a_picture),
                     longest_answer: model.longest_answer,
                     thought: thought(model, choice),

@@ -50,6 +50,10 @@ pub fn about_shell() -> &'static str {
     if has_bash() { "with bash" } else { "with sh" }
 }
 
+pub fn without_shell_noise(lines: Vec<String>) -> Vec<String> {
+    lines
+}
+
 pub fn code(status: ExitStatus) -> i32 {
     let signal = status
         .signal()

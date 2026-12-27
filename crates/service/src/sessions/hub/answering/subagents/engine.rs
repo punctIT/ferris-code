@@ -19,7 +19,6 @@ impl Engine {
         let runs_on = RunsOn {
             provider: chosen.kind,
             model: chosen.model.name.clone(),
-            most_tokens: chosen.model.budget.most,
             how,
         };
         Self {
@@ -143,7 +142,6 @@ impl Hub {
         Ok(RunsOn {
             provider: run.provider,
             model: run.model.clone(),
-            most_tokens: run.most_tokens,
             how: run.how.clone(),
         })
     }

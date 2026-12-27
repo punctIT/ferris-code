@@ -182,7 +182,7 @@ fn why(failure: &Failure) -> String {
         Failure::Declined => "The provider declined it.",
         Failure::KeyRejected => "The API key can't be used for this.",
         Failure::LimitReached { .. } => "The limit of the provider is used up.",
-        Failure::TooLarge => "The words or the picture are too long.",
+        Failure::TooLarge { .. } => "The words or the picture are too long.",
         _ => "The provider can't be reached.",
     };
     format!("No picture was made. {why}")
