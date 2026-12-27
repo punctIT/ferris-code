@@ -31,7 +31,6 @@ pub struct Line {
 pub struct RunsOn {
     pub provider: ProviderKind,
     pub model: String,
-    pub most_tokens: u32,
     pub how: HowToAnswer,
 }
 
@@ -40,7 +39,6 @@ pub struct Run {
     pub job: Job,
     pub provider: ProviderKind,
     pub model: String,
-    pub most_tokens: u32,
     pub how: HowToAnswer,
     pub message: Option<MessageId>,
     pub history: Vec<ChatMessage>,
@@ -70,7 +68,6 @@ impl Run {
             job,
             provider: runs_on.provider,
             model: runs_on.model,
-            most_tokens: runs_on.most_tokens,
             how: runs_on.how,
             message: None,
             history: Vec::new(),

@@ -253,7 +253,8 @@ mod tests {
             assert_eq!((heard.as_str(), thoughts.as_str()), ("Bună, lume", "hm"));
             assert_eq!(answer.content, heard);
             assert!(!answer.cut_short && answer.calls.is_empty());
-            assert_eq!(answer.usage.unwrap().total(), 10);
+            let usage = answer.usage.unwrap();
+            assert_eq!(usage.sent + usage.answered, 10);
         }
     }
 

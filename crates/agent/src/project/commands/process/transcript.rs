@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
 
+use crate::project::commands::process::noise::without_noise;
+
 const MOST_FIRST: usize = 32 * 1024;
 const MOST_LAST: usize = 96 * 1024;
 const LONGEST_LINE: usize = 2000;
@@ -49,14 +51,15 @@ impl Transcript {
 
     pub fn shortened(&self, most_bytes: usize) -> String {
         let (start, end) = self.lines();
-        without_the_middle(start, end, most_bytes)
+        without_the_middle(without_noise(start), without_noise(end), most_bytes)
     }
 
     pub fn since(&self, heard: usize, most_bytes: usize) -> String {
         if heard == 0 {
             return self.shortened(most_bytes);
         }
-        without_the_middle(self.lines_since(heard), Vec::new(), most_bytes)
+        let news = without_noise(self.lines_since(heard));
+        without_the_middle(news, Vec::new(), most_bytes)
     }
 
     pub fn lines_since(&self, heard: usize) -> Vec<String> {

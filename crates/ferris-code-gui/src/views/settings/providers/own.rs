@@ -13,6 +13,7 @@ use crate::views::settings::providers::models::model_row;
 use crate::views::settings::providers::models_of;
 
 const LONGEST_NAME: usize = 40;
+const UNCLEAR_CONTEXT: &str = "Write the context as a number, such as 128k.";
 
 pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, mut form: OwnForm) {
     let store = cx.store;
@@ -30,6 +31,8 @@ pub(super) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>, mut form: OwnForm) {
     enter |= key(ui, cx, info);
     ui.add_space(8.0);
     enter |= models(ui, &mut form);
+    ui.add_space(8.0);
+    enter |= window(ui, &mut form);
     if form != before {
         form.problem = None;
     }
@@ -108,6 +111,19 @@ fn models(ui: &mut Ui, form: &mut OwnForm) -> bool {
     submitted(ui, &field)
 }
 
+fn window(ui: &mut Ui, form: &mut OwnForm) -> bool {
+    section(ui, "context");
+    let field = TextField::new("Context")
+        .hint("Found by itself")
+        .font(theme::mono(13.0))
+        .show(ui, &mut form.window);
+    note(
+        ui,
+        "How many tokens its models can read, such as 128k. Write it only if it isn't found.",
+    );
+    submitted(ui, &field)
+}
+
 fn problem<'a>(form: &'a OwnForm, info: Option<&'a ProviderInfo>) -> Option<&'a str> {
     let failed = info.and_then(|info| match &info.status {
         ProviderStatus::Failed(why) | ProviderStatus::Unreachable(why) if info.enabled => {
@@ -115,7 +131,8 @@ fn problem<'a>(form: &'a OwnForm, info: Option<&'a ProviderInfo>) -> Option<&'a 
         }
         _ => None,
     });
-    form.problem.as_deref().or(failed)
+    let unclear = (!form.has_a_likely_window()).then_some(UNCLEAR_CONTEXT);
+    unclear.or(form.problem.as_deref()).or(failed)
 }
 
 fn buttons(

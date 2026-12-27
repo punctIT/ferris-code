@@ -110,7 +110,9 @@ impl Hub {
             return;
         };
         match concern {
-            Concern::RunsCommand => self.allowed.add(&folder, Kind::Command, target),
+            Concern::RunsCommand | Concern::LockStoppedIt => {
+                self.allowed.add(&folder, Kind::Command, target);
+            }
             Concern::RunsLocked => self.allowed.add(&folder, Kind::LockedCommand, target),
             Concern::UsesServer => self.allowed.add(&folder, Kind::Tool, target),
             Concern::StartsServer => self.mcp.always_allow(&folder, target),

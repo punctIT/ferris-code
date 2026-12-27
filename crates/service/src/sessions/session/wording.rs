@@ -165,7 +165,7 @@ pub fn explain(failure: &Failure, kind: ProviderKind, provider: &str) -> Notice 
                 format!("Usage limit reached. Your {provider} plan has nothing left for now.");
             return notice(text, Remedy::SeeUsage(kind));
         }
-        Failure::TooLarge => {
+        Failure::TooLarge { .. } => {
             let text = format!(
                 "Even shortened, this conversation is more than {provider} takes at once from you. Choose another model, or start a new session."
             );

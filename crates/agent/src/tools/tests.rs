@@ -90,7 +90,11 @@ impl Project {
 fn a_folder_lists_what_is_in_it() {
     let p = project("tools-list");
     let all = p.run("list_files", json!({}));
-    assert_eq!(all.content, ".env\n.github/\n.gitignore\nlogo.png\nsrc/");
+    let expected =
+        ".env\n.github/\n.gitignore\nlogo.png\nsrc/\n[Also there, but ignored by git: target/]";
+    assert_eq!(all.content, expected);
+    let ignored = p.run("list_files", json!({ "path": "target" }));
+    assert_eq!(ignored.content, "target/debug/");
     let rust = p.run("list_files", json!({ "pattern": "*.rs" }));
     assert_eq!(rust.content, "src/deep/lib.rs\nsrc/main.rs");
     assert_eq!(rust.note.as_deref(), Some("2 results"));
@@ -256,7 +260,7 @@ fn missing_choices_may_be_null() {
 fn the_tools_leave_room_for_the_talk() {
     let boundary = Boundary::new(&std::env::temp_dir()).unwrap();
     let kit = Kit::default();
-    kit.permissions.set_lock(true);
+    kit.permissions.project_lock.set(true);
     let toolbox = Toolbox::new(boundary, Arc::default(), kit, 1);
     let engine = Engine::new(SearchEngine::Exa, None);
     let toolbox = toolbox.leading(Crew::default()).searching_with(engine);
@@ -269,7 +273,7 @@ fn the_tools_leave_room_for_the_talk() {
     let whole = size(&toolbox);
     let toolbox = toolbox.within(Budget::of(8000));
     let tight = size(&toolbox);
-    assert!(whole < 7200 && tight < 5000, "{whole}, {tight} bytes");
+    assert!(whole < 5600 && tight < 4900, "{whole}, {tight} bytes");
     let names = || {
         let specs = toolbox.specs().into_iter();
         specs.map(|t| t.name.into_owned()).collect::<Vec<_>>()
@@ -284,7 +288,7 @@ fn the_tools_leave_room_for_the_talk() {
     toolbox.kit.panel.saw(&address, &[]);
     assert!(names().contains(&"use_page".to_owned()));
     assert_eq!(most_bytes(8000), 4000);
-    assert_eq!(most_bytes(200_000), 48_000);
+    assert_eq!(most_bytes(200_000), 32_000);
 }
 
 #[test]
@@ -415,6 +419,8 @@ fn plan_mode_has_only_tools_that_look() {
         "check_command",
     ];
     assert_eq!(names()[8..13], changing);
+    assert_eq!(names()[13..], ["spawn_agent"]);
+    toolbox.mail().expect_a_team();
     assert_eq!(names()[13..], ["spawn_agent", "share_tasks", "tell_agent"]);
     p.kit.permissions.set_mode(common::PermissionMode::Plan);
     assert_eq!(names()[..8], looking);

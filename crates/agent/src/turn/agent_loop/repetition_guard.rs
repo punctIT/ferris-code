@@ -1,10 +1,12 @@
 use crate::provider::Call;
-use crate::tools::may_repeat;
+use crate::tools::{RUN_COMMAND, may_repeat};
 use crate::turn::Halt;
 
 const LONGEST_CIRCLE: usize = 3;
 const MOST_ROUNDS: usize = 3;
 const WRONG_IN_A_ROW: usize = 4;
+const SAME_TROUBLE: usize = 3;
+const TRY_ANOTHER_WAY: &str = "commands ended exactly like this, so more of the same won't help. Find out why first, do it another way, or ask the user.";
 
 type Made = Vec<(String, String)>;
 
@@ -12,6 +14,8 @@ type Made = Vec<(String, String)>;
 pub struct Guard {
     steps: Vec<Made>,
     wrong: usize,
+    trouble: String,
+    met: usize,
 }
 
 impl Guard {
@@ -34,6 +38,17 @@ impl Guard {
         } else {
             None
         }
+    }
+
+    pub fn advice(&mut self, call: &Call, result: &str, failed: bool) -> Option<String> {
+        if !failed || call.name != RUN_COMMAND {
+            return None;
+        }
+        if self.trouble != result {
+            (self.trouble, self.met) = (result.to_owned(), 0);
+        }
+        self.met += 1;
+        (self.met >= SAME_TROUBLE).then(|| format!("\n[{} {TRY_ANOTHER_WAY}]", self.met))
     }
 
     fn goes_in_circles(&self) -> bool {
@@ -71,6 +86,26 @@ mod tests {
         let three = ["a", "b", "c"].repeat(3);
         assert_eq!(stops_after(&three), Some(9));
         assert_eq!(stops_after(&["a", "a", "b", "a", "a", "c", "a"]), None);
+    }
+
+    #[test]
+    fn the_same_trouble_again_and_again_is_pointed_out() {
+        let mut guard = Guard::default();
+        let mut told = |name: &str, result: &str, failed: bool| {
+            let call = Call {
+                id: "1".into(),
+                name: name.into(),
+                arguments: "{}".into(),
+            };
+            guard.advice(&call, result, failed)
+        };
+        assert_eq!(told(RUN_COMMAND, "no python", true), None);
+        assert_eq!(told(RUN_COMMAND, "fine", false), None);
+        assert_eq!(told(RUN_COMMAND, "no python", true), None);
+        assert_eq!(told("read_file", "no python", true), None);
+        let advice = told(RUN_COMMAND, "no python", true).unwrap();
+        assert!(advice.starts_with("\n[3 commands"));
+        assert_eq!(told(RUN_COMMAND, "no node", true), None);
     }
 
     #[test]

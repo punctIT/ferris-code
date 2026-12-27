@@ -11,6 +11,7 @@ use crate::tools::{Report, Scene};
 pub const NAME: &str = "list_files";
 
 const MOST_NAMES: usize = 400;
+const MOST_IGNORED: usize = 20;
 const MOST_AT_A_GLANCE: usize = 40;
 const LONGEST_GLANCE: usize = 600;
 
@@ -23,7 +24,7 @@ pub struct ListFiles {
 pub fn spec() -> ToolSpec {
     ToolSpec {
         name: NAME.into(),
-        description: "List files. Without a pattern: what is directly in a folder. With a pattern such as *.md or src/**/*.{js,ts}: every matching file below it. Ignored files are left out.".into(),
+        description: "List files. Without a pattern: what is directly in a folder. With a pattern such as *.md or src/**/*.{js,ts}: every matching file below it that git doesn't ignore.".into(),
         parameters: json!({
             "type": "object",
             "properties": {
@@ -86,20 +87,44 @@ impl ListFiles {
                 more += 1;
             }
         }
+        let mut hidden = match pattern {
+            None if more == 0 => ignored(scene, &names),
+            _ => Vec::new(),
+        };
+        if names.is_empty() {
+            more = hidden.len().saturating_sub(MOST_NAMES);
+            hidden.truncate(MOST_NAMES);
+            names.append(&mut hidden);
+        }
         let note = count(names.len() + more, "result", "results");
         if names.is_empty() {
             return Ok(Report {
-                content: "Nothing was found.".into(),
+                content: match pattern {
+                    None => "The folder is empty.".into(),
+                    Some(_) => {
+                        "Nothing was found. Files that git ignores weren't looked at.".into()
+                    }
+                },
                 failed: false,
                 note: Some("Nothing found".into()),
                 pictures: Vec::new(),
                 output: ToolOutput::None,
             });
         }
-        let mut content = names.join("\n");
+        let mut content = by_folder(&names);
         if more > 0 {
             content += &format!("\n[{more} more; use a narrower pattern or a folder]");
             names.push(format!("… {more} more"));
+        }
+        if !hidden.is_empty() {
+            let shown = hidden.iter().take(MOST_IGNORED);
+            let shown: Vec<&str> = shown.map(|name| last_part(name)).collect();
+            let rest = match hidden.len() - shown.len() {
+                0 => String::new(),
+                rest => format!(" and {rest} more"),
+            };
+            let shown = shown.join(", ");
+            content += &format!("\n[Also there, but ignored by git: {shown}{rest}]");
         }
         Ok(Report {
             content,
@@ -109,6 +134,41 @@ impl ListFiles {
             output: ToolOutput::Text(names),
         })
     }
+}
+
+fn ignored(scene: &Scene<'_>, names: &[String]) -> Vec<String> {
+    let inside = scene.path.read_dir().into_iter().flatten().flatten();
+    let all = inside.filter(|entry| entry.file_name() != ".git");
+    let all = all.map(|entry| {
+        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let end = if is_folder { "/" } else { "" };
+        format!("{}{end}", scene.boundary.show(&entry.path()))
+    });
+    let mut hidden: Vec<String> = all.filter(|name| !names.contains(name)).collect();
+    hidden.sort_unstable();
+    hidden
+}
+
+fn last_part(name: &str) -> &str {
+    let inside = name.trim_end_matches('/');
+    &name[inside.rfind('/').map_or(0, |end| end + 1)..]
+}
+
+fn by_folder(names: &[String]) -> String {
+    let mut folders: Vec<(&str, Vec<&str>)> = Vec::new();
+    for name in names {
+        let (folder, name) = name.split_at(name.len() - last_part(name).len());
+        match folders.iter_mut().find(|(known, _)| *known == folder) {
+            Some((_, names)) => names.push(name),
+            None => folders.push((folder, vec![name])),
+        }
+    }
+    let lines = folders.iter().map(|(folder, names)| match names[..] {
+        [name] => format!("{folder}{name}"),
+        _ if folder.is_empty() => names.join("\n"),
+        _ => format!("{folder}: {}", names.join(", ")),
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 pub fn at_a_glance(boundary: &Boundary) -> String {

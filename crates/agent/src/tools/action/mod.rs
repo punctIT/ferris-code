@@ -32,6 +32,10 @@ use crate::tools::web::show_page::ShowPage;
 use crate::tools::web::use_page::UsePage;
 use crate::tools::web::{read_web_page, search_web, see_page, show_page, use_page};
 
+const AIMS: [&str; 9] = [
+    "command", "pattern", "path", "address", "query", "title", "question", "to", "name",
+];
+
 #[derive(Debug, PartialEq)]
 pub enum Action {
     Look(Look),
@@ -160,6 +164,12 @@ pub fn read_again(earlier: &Call, later: &Call) -> bool {
 
 fn path_in(call: &Call) -> Option<String> {
     Some(call.input()?["path"].as_str()?.to_owned())
+}
+
+pub fn aim_of(call: &Call) -> Option<String> {
+    let input = call.input()?;
+    let named = AIMS.iter().find_map(|name| input[*name].as_str());
+    named.map(str::to_owned)
 }
 
 pub fn checks(call: &Call) -> Option<String> {

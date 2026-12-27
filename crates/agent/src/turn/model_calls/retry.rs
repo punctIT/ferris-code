@@ -106,6 +106,9 @@ impl Patience {
                 self.cant_see = true;
                 continue;
             }
+            if let Failure::TooLarge { most: Some(tokens) } = failure {
+                host.report(Progress::WindowIs(tokens));
+            }
             let wait = self.wait(&failure, &mut troubles, Some(window));
             if spoke && (wait.is_some() || failure == Failure::Declined) {
                 host.report(Progress::StartedOver);
@@ -166,8 +169,11 @@ impl Patience {
                 let again = another(&mut troubles.bad_calls, MOST_BAD_CALLS);
                 (Duration::ZERO, again)
             }
-            Failure::TooLarge => {
-                let shrunk = window.is_some_and(Window::shrink);
+            Failure::TooLarge { most } => {
+                let fits = |window: &mut Window| {
+                    most.is_some_and(|most| window.fit_in(most)) || window.shrink()
+                };
+                let shrunk = window.is_some_and(fits);
                 let again = shrunk && another(&mut troubles.shrinks, MOST_SHRINKS);
                 (Duration::ZERO, again)
             }

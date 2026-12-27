@@ -1,8 +1,15 @@
+mod error_text;
+mod sh_habits;
+
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus};
 use std::{env, io};
+
+use crate::project::commands::process::system::windows::sh_habits::in_powershell;
+
+pub use error_text::without_shell_noise;
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
@@ -38,6 +45,7 @@ pub fn set_apart(command: &mut Command) {
 pub fn shell(text: &str) -> Command {
     let windows = env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), PathBuf::from);
     let mut shell = Command::new(windows.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
+    let text = in_powershell(text);
     shell
         .args(["-NoLogo", "-NoProfile", "-NonInteractive"])
         .args(["-ExecutionPolicy", "RemoteSigned", "-Command"])
@@ -59,7 +67,7 @@ pub fn in_folder(folder: &str, text: &str) -> String {
 }
 
 pub fn about_shell() -> &'static str {
-    "with Windows PowerShell 5.1, where ; separates commands and && doesn't exist"
+    "with Windows PowerShell 5.1, so with its commands and not those of sh: Select-String, not grep"
 }
 
 pub fn code(status: ExitStatus) -> i32 {

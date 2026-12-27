@@ -23,7 +23,7 @@
 | `machine/`     | How many agents and commands this computer can take at once |
 | `project/files/` | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal/` can undo it |
 | `project/documents/` | Reads a Word document into the same pieces as Markdown (`common::Piece`): `word/` opens the file and reads what is in it, `plain_text.rs` writes it for the model |
-| `project/commands/` | Running commands. In `process/`, `shell.rs` prepares the shell, `system/` has the one of each system and holds everything a command started, `transcript.rs` keeps what it printed, `address.rs` sees when a server is ready, `running_command.rs` is one command; `kept.rs` remembers who started one in the background and who was told of its end; `project_lock/` keeps it from writing outside the project |
+| `project/commands/` | Running commands. In `process/`, `shell.rs` prepares the shell, `system/` has the one of each system and holds everything a command started (on Windows, `sh_habits.rs` tells PowerShell 5.1 what `&&`, `||` and `/dev/null` mean, because models write them all the time), `transcript.rs` keeps what it printed, `noise.rs` leaves out what says nothing before the model gets it, `address.rs` sees when a server is ready, `running_command.rs` is one command; `kept.rs` remembers who started one in the background and who was told of its end; `project_lock/` keeps it from writing outside the project |
 | `project/workspace/` | `boundary.rs` decides what is inside the folder, `secrets.rs` which files may hold secrets |
 | `sign_in/`     | What a sign-in in the browser needs, for a plan and for an MCP server: `callback_page.rs` waits for the browser to come back, `one_time_secrets.rs` makes the proof, `token_answers.rs` reads what we are given, `PassKeeper` says where it is kept |
 | `mcp/`         | MCP servers: `definition/` reads `.mcp.json`, `connection/` greets the server and asks for its tools, `transport/` carries messages to a program (`stdio/`) or an address (`http/`), `tool/` makes the tools look like ours, `servers/` starts the servers, watches them and says how they are, `login/` signs in to those that ask for it |
@@ -39,7 +39,7 @@
 | `context/instructions/` | `mod.rs` writes the first message, `user_message.rs` completes what the user wrote, `side_question.rs` puts a side chat after the work it asks about |
 | `context/budget/` | How much fits; `token_count.rs` guesses how many tokens something takes |
 | `context/window/` | Leaves out what doesn't fit |
-| `context/summary/` | Asks for a summary and reads it: `transcript.rs` writes down the old part of a conversation, `kept_facts.rs` what is kept word for word |
+| `context/summary/` | What stands for the old part of a conversation: `step_log.rs` writes one line for each step without a model, `transcript.rs` tells the old part to a model that writes notes, `kept_facts.rs` has what is kept word for word |
 | `fake/`        | A small web server that plays the model in tests, a pretended MCP server, and the site of a plan, behind the `fake-model` feature |
 
 It knows nothing about windows, pipes or sessions: `turn::run` gets a `Task` and talks to a `Host`, which hears
@@ -232,14 +232,16 @@ from the user ends the waiting.
 `WRITE_RESTRICTED`: Windows then allows a write only where a mark of ours is on the list of the folder. The mark is a SID that no
 account has, one for each project, and `folder.rs` puts it on the project and on a temporary folder. `.git` gets an entry that says no, and
 is held open meanwhile, so it can't be renamed away. The model asks for `outside` when a command needs more, and that is another
-question (`RunsCommand` instead of `RunsLocked`); a yes for ever to one never counts for the other. What the lock doesn't do:
+question (`RunsCommand` instead of `RunsLocked`). A yes for ever inside the lock never counts outside it; the other way round it does, and such a command starts without the lock at once. What the lock doesn't do:
 
 - it doesn't limit reading or the network, because a restricted token can't;
 - it doesn't stop deleting outside the project, because for Windows deleting is a right of its own, not a write;
 - the programs of Git Bash don't start, because they want to write to something they share;
-- Node can't start other programs and read what they print (`spawn EPERM`), because Windows lets only the user, not our mark, write to the pipes it makes. So `npm`, `npx` and most tools built on them need `outside`.
+- Node and Python can't start other programs and read what they print (`spawn EPERM`, `WinError 5`), because Windows lets only the user, not our mark, write to the pipes it makes. So `npm`, `npx`, most tools built on them and `uvicorn --reload` need more, and so does `docker`, which talks to its engine through such a pipe.
 
-When the output of a command looks like a refusal, also of one in the background, `LIMITS` of that system is added to it, so the model knows what the lock doesn't let it do.
+**What the lock stops isn't left to the model**, because small ones take a refusal for an error of the command and try something else. `windows/too_small.rs` knows by name the programs that never work in the lock, so they start without it, after `RunsCommand`. For
+all others `turn/step/commands/leave_lock.rs` looks for the `SIGNS` of a refusal in what a locked command wrote, also one in the background, and the app itself asks (`LockStoppedIt`). After a yes the same command runs again in the same step, and the model sees only the second result.
+A no is told to the model with the output, and is remembered for that command as long as the session is open. In full auto nobody is asked, so there `LIMITS` of that system is added to the output and the model has to say `outside` itself: leaving the lock stays something somebody decided.
 
 On Linux the command gets [a view of the disk of its own](systems.md#how-it-works-on-linux), where only the project and a temporary folder can be written. There it can't delete
 outside the project either; reading and the network stay open.
@@ -261,6 +263,20 @@ unless the question itself is too long.
 the same for everyone to what belongs to the project, the date and the list of files stand in the first message, and nothing older is touched while there is room. When there isn't, `fit` goes down to two thirds at once, so the start changes
 once and not at every step. `turn/tests/project/same_start.rs` watches over it.
 
+**What a request leaves out.** Every step sends the whole conversation again, so what isn't needed costs as many times as there are steps after it.
+
+- *Tools.* `share_tasks` and `tell_agent`, and what `spawn_agent` says about working together, are offered only when `Mailbox::expects_a_team`: the user spoke of agents, or one was sent.
+- *Output of commands.* `commands/process/noise.rs` counts the lines about progress and drops them, and tells a repeated line once. `system/windows/error_text.rs` drops what PowerShell adds around an error, never the error itself: when nothing would be left, everything stays.
+  Lines that speak of trouble always stay.
+  After that at most 10,000 bytes reach the model from a command that went well and 20,000 from one that didn't. The user sees all of it in the app.
+- *Lists of files* come by folder: the folder once, then the names in it.
+
+**How long a conversation may get** depends on the model. `Budget::room` is three quarters of what it can read, counting at most 200,000 tokens: 6,000 for a window of 8,000, and 96,000 for one of 128,000. Where nothing is reused it is a quarter, but at
+least 20,000. Too little room costs more than it saves: the agent forgets what it has just read and reads it again.
+
+Some providers don't say how much their models read. For a provider of their own, the user can write it in Settings. Otherwise `Budget` counts on 32,000 tokens, or 16,000 for a computer in the user's own network (`Endpoint::is_at_home` goes by the address: a provider the user added may be on the internet). If that is too much, the provider refuses the request and usually names the real number.
+`Failure::TooLarge` carries it, `Window::fit_in` goes by it at once, and `learn_window` saves it for the next time. `Progress::Filled` tells the app at each step how full the room is, which is the *Context* in the right panel.
+
 **Where nothing is reused.** Some places count the whole conversation in full at every step. `Line` notices it after four long requests in a row without any reuse, and one that reuses something changes its mind. Until then
 `window/long_looks.rs` leaves only the beginning of long files, lists, searches and web pages that are more than six steps old, several at once and only when it is worth it. The model can look at them again. What a command
 printed, reports of agents and the files the agent changes in this conversation stay whole.
@@ -271,8 +287,9 @@ the same one is about 800 tokens in one place and 2,048 at Groq. A budget under 
 command runs in the background, `use_page` only after a look at the page, and older looks are left out at once.
 
 **Summaries.** Before anything is left out, `Window::parting` splits the conversation: the older part, and what must stay as
-it is, namely the current question and as many of the last steps as fit in a third of the room. If the older part is worth a request, `summarize` has the model write
-notes about it, and `Window::replace` puts them in its place as `ChatMessage::Summary`. A model may forget to write down what matters most, so `Kept` collects that without one: the first
+it is, namely the current question and as many of the last steps as fit in a third of the room. If the older part is worth it, `make_room` puts a `ChatMessage::Summary` in its place with `Window::replace`.
+Usually nobody is asked for it: `summary/step_log.rs` writes one short line for each step, with what was run and how it ended, what was changed and what was looked at. A later log goes on from the earlier one and shortens its
+oldest lines, and what happened several times is told once, with a count. Only when it no longer fits in a fifth of the room, after many dozens of steps, `summarize` has the model write notes, and the next log goes on from those. What matters most is never left to either, so `Kept` collects it apart: the first
 message and its answer, the later messages of the user, the approved plan, the list of steps and the changed files. The next summary reads them back from the older one, so they
 survive any number of summaries. When that fails, or the notes run wild, the turn goes on
 with what fits, and doesn't try again. The host hears about the summary only after the next answer came, so a model that can't go on never replaces the
@@ -280,7 +297,7 @@ conversation with its notes.
 
 **Models without tools.** `Abilities` knows some of them by name; the others are found out when they answer with `Failure::NoTools`, and `SavedModel::refuses_tools`
 remembers it. They can be chosen only in chats, and an answer in a project doesn't start with one. The session file keeps every message; when it is opened, the model gets only what
-comes from the last summary on. `/compact` runs the same thing, with `turn::compact`, without a question.
+comes from the last summary on. `/compact` always asks the model for notes, with `turn::compact`, without a question.
 
 **Thinking.** The list of models says for each one if it thinks, `Never`, `Optional` (it can be turned off) or `Always`, and which levels
 of effort it knows (`RemoteModel::efforts`). `Choice` holds what the user wants, a switch and an `Effort`, and comes with every message

@@ -1,19 +1,22 @@
 mod plan;
 pub(super) mod problem;
 
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 const LONGEST: usize = 300;
 const NOT_THE_KEY: [&str; 2] = ["unsupported_country_region_territory", "403"];
 const USED_UP_TODAY: &str = "free-models-per-day";
 const NOT_VERIFIED: &str = "must be verified";
+const WINDOW: [&str; 3] = ["context length", "context size", "context window"];
+const LIKELY_WINDOW: RangeInclusive<u32> = 1000..=10_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     Unreachable,
     Cut,
     KeyRejected,
-    TooLarge,
+    TooLarge { most: Option<u32> },
     LimitReached { wait: Option<Duration> },
     Busy,
     BadCall,
@@ -34,8 +37,8 @@ impl Failure {
             403 if message.contains(NOT_VERIFIED) => Self::refused(status, message),
             401 | 403 => Self::KeyRejected,
             400 if is_about_the_key(message, code) => Self::KeyRejected,
-            413 => Self::TooLarge,
-            400 if is_too_long(message, code) => Self::TooLarge,
+            413 => Self::TooLarge { most: None },
+            400 if is_too_long(message, code) => Self::too_large(message),
             400 if code == "tool_use_failed" => Self::BadCall,
             400 | 404 if is_about_tools(message) => Self::NoTools,
             429 if is_used_up(code) || message.contains(USED_UP_TODAY) => {
@@ -59,6 +62,12 @@ impl Failure {
         })
     }
 
+    pub(super) fn too_large(message: &str) -> Self {
+        Self::TooLarge {
+            most: window_in(message),
+        }
+    }
+
     pub(super) fn not_a_provider() -> Self {
         Self::Refused("This address doesn't answer like a model provider.".into())
     }
@@ -71,7 +80,7 @@ impl Failure {
             "tool_use_failed" => Self::BadCall,
             "rate_limit_exceeded" | "429" => Self::LimitReached { wait: None },
             "server_error" | "server_is_overloaded" | "500" | "502" | "503" | "504" => Self::Busy,
-            _ if is_too_long(message, code) => Self::TooLarge,
+            _ if is_too_long(message, code) => Self::too_large(message),
             _ if message.trim().is_empty() => Self::Cut,
             _ => Self::Refused(shorten(message)),
         }
@@ -83,10 +92,28 @@ fn is_about_the_key(message: &str, code: &str) -> bool {
 }
 
 fn is_too_long(message: &str, code: &str) -> bool {
-    matches!(
+    let known = matches!(
         code,
         "context_length_exceeded" | "exceed_context_size_error"
-    ) || message.contains("input token count")
+    );
+    known || message.contains("input token count") || {
+        let message = message.to_lowercase();
+        let has = |words: &[&str]| words.iter().any(|words| message.contains(words));
+        has(&WINDOW) && has(&["maximum", "exceed", "too long", "too large"])
+    }
+}
+
+fn window_in(message: &str) -> Option<u32> {
+    let message = message.to_lowercase();
+    let named = WINDOW.iter().filter_map(|words| {
+        let (_, rest) = message.split_once(words)?;
+        let rest = &rest[rest.find(|c: char| c.is_ascii_digit())?..];
+        let number = rest.chars().take_while(|c| c.is_ascii_digit() || *c == ',');
+        let number: String = number.filter(char::is_ascii_digit).collect();
+        number.parse().ok()
+    });
+    let mut likely = named.filter(|tokens| LIKELY_WINDOW.contains(tokens));
+    likely.next()
 }
 
 fn is_about_tools(message: &str) -> bool {
@@ -133,18 +160,19 @@ mod tests {
         assert_eq!(of(401, "", ""), Failure::KeyRejected);
         let unverified = of(403, "Your organization must be verified", "");
         assert!(matches!(unverified, Failure::Refused(_)));
-        assert_eq!(of(413, "", ""), Failure::TooLarge);
+        let too_large = Failure::TooLarge { most: None };
+        assert_eq!(of(413, "", ""), too_large);
         assert_eq!(of(429, "", ""), Failure::LimitReached { wait });
         assert_eq!(of(503, "", ""), Failure::Busy);
         let idle = of(503, "No models are available", "");
         assert!(matches!(idle, Failure::Refused(_)));
         let small = of(400, "Too long", "exceed_context_size_error");
-        assert_eq!(small, Failure::TooLarge);
+        assert_eq!(small, too_large);
         let long = of(400, "Too long", "context_length_exceeded");
-        assert_eq!(long, Failure::TooLarge);
+        assert_eq!(long, too_large);
         assert_eq!(of(400, "", "tool_use_failed"), Failure::BadCall);
         let counted = "The input token count (2000000) exceeds the maximum";
-        assert_eq!(of(400, counted, "INVALID_ARGUMENT"), Failure::TooLarge);
+        assert_eq!(of(400, counted, "INVALID_ARGUMENT"), too_large);
         let wrong = "Please pass a valid API key.";
         assert_eq!(of(400, wrong, "INVALID_ARGUMENT"), Failure::KeyRejected);
         for code in [
@@ -162,6 +190,19 @@ mod tests {
         assert_eq!(Failure::midway("Overloaded", "502"), Failure::Busy);
         let place = of(403, "Not here", "unsupported_country_region_territory");
         assert_eq!(place, Failure::Refused("Not here".into()));
+    }
+
+    #[test]
+    fn a_model_that_says_how_much_it_reads_is_believed() {
+        let vllm = "This model's maximum context length is 32768 tokens. However, your request has 40210 input tokens.";
+        let most = Some(32_768);
+        assert_eq!(of(400, vllm, "400"), Failure::TooLarge { most });
+        let llama =
+            "the request exceeds the available context size (8,192 tokens), try increasing it";
+        let most = Some(8192);
+        assert_eq!(of(400, llama, ""), Failure::TooLarge { most });
+        let other = of(400, "Unknown field context window", "");
+        assert!(matches!(other, Failure::Refused(_)));
     }
 
     #[test]

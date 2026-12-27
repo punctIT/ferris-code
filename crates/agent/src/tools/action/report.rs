@@ -1,7 +1,7 @@
 use common::{Picture, ToolOutput};
 
 const LEAST: usize = 3_000;
-const MOST: usize = 48_000;
+const MOST: usize = 32_000;
 
 pub fn most_bytes(most_tokens: u32) -> usize {
     (most_tokens as usize / 2).clamp(LEAST, MOST)

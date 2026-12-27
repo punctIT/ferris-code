@@ -1,4 +1,5 @@
 mod kept_facts;
+mod step_log;
 mod transcript;
 
 use crate::context::Budget;
@@ -6,8 +7,10 @@ use crate::context::summary::transcript::tell;
 use crate::provider::ChatMessage;
 
 pub use kept_facts::Kept;
+pub use step_log::step_log;
 
 const BYTES_IN_A_TOKEN: usize = 3;
+const LONGEST_LOG: usize = 24_000;
 const FEWEST_WORDS: u32 = 150;
 const MOST_WORDS: u32 = 1500;
 const MOST_KEPT: usize = 60_000;
@@ -49,6 +52,18 @@ pub fn read(answer: &str, budget: Budget) -> Option<String> {
     let most = MOST_WORDS as usize * LONGEST_WORD;
     let most = most.min(budget.room() as usize / 3 * BYTES_IN_A_TOKEN);
     (!notes.is_empty() && !runs_wild).then(|| clip(notes, most))
+}
+
+fn notes_in(summary: &str) -> &str {
+    let notes = summary.split_once(NOTES).map_or("", |(_, notes)| notes);
+    notes
+        .split_once(END)
+        .map_or(notes, |(notes, _)| notes)
+        .trim()
+}
+
+pub fn room_for_a_log(budget: Budget) -> usize {
+    (budget.room() as usize / 5 * BYTES_IN_A_TOKEN).min(LONGEST_LOG)
 }
 
 fn words_for(budget: Budget) -> u32 {

@@ -9,6 +9,8 @@ use crate::sessions::session::wording;
 use crate::sessions::session::{Run, answer_every_call};
 use crate::storage::log;
 
+const WORTH_SHOWING: f32 = 0.001;
+
 pub enum Ending {
     Finished(Result<Outcome, Failure>),
     NoFolder,
@@ -24,7 +26,7 @@ impl Hub {
             return;
         };
         self.may_let_go = true;
-        let (kind, most, job) = (run.provider, run.most_tokens.max(1), run.job);
+        let (kind, job) = (run.provider, run.job);
         let (began, helper) = (run.began, self.is_helper(id));
         self.put_down_tasks(id);
         let said = |mut notice: Notice| {
@@ -46,9 +48,6 @@ impl Hub {
                 };
                 self.close_answer(id, run, why.map(said));
                 self.helper_ended(id, began, how);
-                if let Some(tokens) = outcome.context {
-                    self.used(id, tokens as f32 / most as f32);
-                }
                 if helper {
                     self.set_activity(id, Activity::Idle);
                     self.call_helper(id);
@@ -90,13 +89,22 @@ impl Hub {
         }
     }
 
-    fn used(&mut self, id: SessionId, share: f32) {
-        let share = share.min(1.0);
-        if let Some(session) = self.session_mut(id) {
-            session.talk.get_or_insert_default().context_used = share;
+    pub(in crate::sessions::hub::answering) fn filled(&mut self, id: SessionId, share: f32) {
+        let Some(session) = self.session_mut(id) else {
+            return;
+        };
+        let talk = session.talk.get_or_insert_default();
+        if (talk.context_used - share).abs() > WORTH_SHOWING {
+            talk.context_used = share;
+            self.publish_details(id);
         }
-        self.save(id, &Record::Context(share));
-        self.publish_details(id);
+    }
+
+    fn remember_how_full(&mut self, id: SessionId) {
+        let talk = self.session(id).and_then(|s| s.talk.as_ref());
+        if let Some(share) = talk.map(|talk| talk.context_used) {
+            self.save(id, &Record::Context(share));
+        }
     }
 
     pub(in crate::sessions::hub) fn interrupt(&mut self, id: SessionId) {
@@ -135,6 +143,7 @@ impl Hub {
 
     fn close_answer(&mut self, id: SessionId, mut run: Run, notice: Option<Notice>) {
         self.nobody_listens(id);
+        self.remember_how_full(id);
         for (ask, _) in run.asks.drain(..) {
             self.ask_closed(id, &ask);
         }

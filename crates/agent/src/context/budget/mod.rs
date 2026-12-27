@@ -1,8 +1,9 @@
 pub(super) mod token_count;
 
-const UNKNOWN: u32 = 16_000;
+const UNKNOWN: u32 = 32_000;
 const LARGEST: u32 = 200_000;
 const TIGHT: u32 = 16_000;
+const ENOUGH_WHEN_ALL_IS_PAID: u32 = 20_000;
 const MOST_SERVED: usize = 16_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +72,11 @@ impl Budget {
     pub(super) fn room(self) -> u32 {
         self.most / 4 * 3
     }
+
+    pub(super) fn room_when_all_is_paid(self) -> u32 {
+        let enough = ENOUGH_WHEN_ALL_IS_PAID.max(self.most / 4);
+        self.room().min(enough)
+    }
 }
 
 #[cfg(test)]
@@ -83,6 +89,18 @@ mod tests {
         assert_eq!(Budget::new(Some(4096), Some(250_000)).most, 4096);
         assert_eq!(Budget::new(None, None).most, UNKNOWN);
         assert_eq!(Budget::new(Some(1_000_000), None).most, LARGEST);
+    }
+
+    #[test]
+    fn a_conversation_has_as_much_room_as_its_model_gives() {
+        let room = |window| Budget::new(window, None).room();
+        assert_eq!(room(Some(8000)), 6000);
+        assert_eq!(room(Some(128_000)), 96_000);
+        assert_eq!(room(Some(1_000_000)), LARGEST / 4 * 3);
+        assert_eq!(room(None), 24_000);
+        let paid = |window| Budget::new(window, None).room_when_all_is_paid();
+        assert_eq!((paid(Some(8000)), paid(Some(32_000))), (6000, 20_000));
+        assert_eq!(paid(Some(128_000)), 32_000);
     }
 
     #[test]

@@ -26,6 +26,8 @@ impl Hub {
             }
             Progress::Limits(limits) => self.learn_limits(id, limits),
             Progress::Used(usage) => self.spent(id, usage),
+            Progress::Filled(share) => self.filled(id, share),
+            Progress::WindowIs(tokens) => self.window_seen(id, tokens),
             Progress::NotReused(why) => log::line(&format!("session {}: {why}", id.0)),
             Progress::Thought(thought) => self.think(id, thought),
             Progress::Text(text) => self.write(id, text),

@@ -27,6 +27,7 @@ impl Speaks {
 pub struct OwnProvider {
     pub speaks: Speaks,
     pub models: Vec<String>,
+    pub window: Option<u32>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

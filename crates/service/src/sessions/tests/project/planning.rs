@@ -133,7 +133,7 @@ fn a_summary_takes_the_place_of_what_was_said_even_after_a_restart() {
     };
     assert_eq!(shown.output, ToolOutput::Markdown(NOTES.into()));
     let used = app.details(session).context_used;
-    assert!(used > 0.0 && used < 0.06, "{used}");
+    assert!(used > 0.0 && used < 0.08, "{used}");
 
     app.say(session, "Go on?");
     app.wait_until(Activity::Done);

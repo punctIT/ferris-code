@@ -17,7 +17,7 @@ crates/service/src/
 | File                     | What it does                                                                 |
 | ------------------------ | ---------------------------------------------------------------------------- |
 | `providers/mod.rs`       | Checks the providers and chooses the model                                   |
-| `providers/provider/`    | One provider: `own_provider.rs` adds, changes and removes those of the user, `plan.rs` signs in to a subscription and out of it, `address.rs` completes the address of a server in your network or of a provider of the user, `saved.rs` is what is in `providers.toml` |
+| `providers/provider/`    | One provider: `own_provider/` adds, changes and removes those of the user, `plan.rs` signs in to a subscription and out of it, `address.rs` completes the address of a server in your network or of a provider of the user, `saved.rs` is what is in `providers.toml` |
 | `providers/models/`      | `catalog.rs` has the providers we know, `by_name.rs` finds the model a file asks for, `asked_for.rs` the one the user names for an agent, and the list the main agent chooses from, `bounds.rs` says which of them an agent may use |
 | `providers/usage.rs`     | What was used in the last 7 days and the newest limits, in `usage.toml`      |
 | `consent/folders.rs`     | Which folders the user trusts, in `trusted.toml`                             |

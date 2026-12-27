@@ -43,7 +43,7 @@ pub(in crate::views::settings) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         setting(
             ui,
             label,
-            "What the agent runs can't write outside the project folder. When a command needs more, the agent asks you for it.",
+            "What the agent runs can't write outside the project folder. When a command needs more, you are asked first.",
             60.0,
             |ui| {
                 if widgets::toggle(ui, lock.on, label).clicked() {

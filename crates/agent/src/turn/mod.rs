@@ -34,6 +34,8 @@ pub enum Progress {
     Asleep,
     Limits(Vec<Limit>),
     Used(Usage),
+    Filled(f32),
+    WindowIs(u32),
     Thought(String),
     Text(String),
     StartedOver,
@@ -76,7 +78,6 @@ pub trait Host: Sync {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Outcome {
     pub said: String,
-    pub context: Option<u32>,
     pub halt: Option<Halt>,
 }
 
@@ -146,8 +147,8 @@ pub async fn compact<H: Host>(
     for message in done.into_iter().flatten() {
         host.report(Progress::Said(message));
     }
+    host.report(Progress::Filled(window.filled()));
     Ok(Outcome {
-        context: is_done.then(|| window.tokens()),
         halt: (!is_done).then_some(Halt::SaidNothing),
         ..Outcome::default()
     })

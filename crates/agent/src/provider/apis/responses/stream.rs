@@ -335,7 +335,8 @@ mod tests {
             read(&[text("Half"), end("failed", json!({ "error": error }))]).unwrap_err()
         };
         assert_eq!(failed("server_error"), Failure::Busy);
-        assert_eq!(failed("context_length_exceeded"), Failure::TooLarge);
+        let too_large = Failure::TooLarge { most: None };
+        assert_eq!(failed("context_length_exceeded"), too_large);
         let limit = Failure::LimitReached { wait: None };
         assert_eq!(failed("rate_limit_exceeded"), limit);
         assert_eq!(failed("other"), Failure::Refused("Oops".into()));

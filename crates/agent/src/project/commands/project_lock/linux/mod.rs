@@ -24,7 +24,7 @@ pub const SIGNS: [&str; 9] = [
 
 pub const WAY_OUT: &str =
     "Needed to write outside the project or in .git, like installing or git commit";
-pub const LIMITS: &str = "[Here a command can't write outside the project or in .git. If that is the reason, run it again with outside.]";
+pub const LIMITS: &str = "[This ran with a limit: it can't write outside the project or in .git. If that is why it failed, the command is fine: run the same one again with outside.]";
 
 const DOES_NOTHING: &str = ":";
 
@@ -34,6 +34,10 @@ impl Locked {
     pub fn wait(&mut self) -> io::Result<i32> {
         self.0.wait().map(system::code)
     }
+}
+
+pub fn never_works_in_the_lock(_: &str) -> bool {
+    false
 }
 
 pub fn is_possible() -> bool {

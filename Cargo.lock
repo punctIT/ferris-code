@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "agent"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anthropic",
  "base64",
@@ -903,7 +903,7 @@ checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
 name = "common"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "interprocess",
  "serde",
@@ -1518,14 +1518,14 @@ dependencies = [
 
 [[package]]
 name = "ferris-code-cui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "common",
 ]
 
 [[package]]
 name = "ferris-code-gui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "common",
@@ -2617,7 +2617,7 @@ dependencies = [
 
 [[package]]
 name = "installer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "embed-resource",
  "flate2",
@@ -4526,7 +4526,7 @@ dependencies = [
 
 [[package]]
 name = "service"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "agent",
  "base64",

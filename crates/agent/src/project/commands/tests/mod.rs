@@ -59,6 +59,15 @@ fn a_list_at_the_end_is_written_whole() {
 }
 
 #[test]
+fn each_step_of_a_chain_waits_for_the_one_before() {
+    let folder = TestFolder::new("command-chain");
+    let (status, output) = run(words::CHAIN, &folder);
+    assert_eq!(status, ProcessStatus::Exited(0));
+    let lines: Vec<&str> = output.lines().map(str::trim).collect();
+    assert_eq!(lines, ["one", "three"]);
+}
+
+#[test]
 fn a_failure_keeps_its_code() {
     let folder = TestFolder::new("commands-fail");
     let (status, output) = run(words::FAIL, &folder);

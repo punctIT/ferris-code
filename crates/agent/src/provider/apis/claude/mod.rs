@@ -214,7 +214,9 @@ pub(in crate::provider) async fn ask(
     let message = stream.final_message().await.map_err(|err| midway(&err))?;
     let cut_short = match &message.stop_reason {
         Some(BetaStopReason::Refusal) => return Err(Failure::Declined),
-        Some(BetaStopReason::ModelContextWindowExceeded) => return Err(Failure::TooLarge),
+        Some(BetaStopReason::ModelContextWindowExceeded) => {
+            return Err(Failure::TooLarge { most: None });
+        }
         Some(BetaStopReason::SchemaEnforcementFailed) => return Err(Failure::BadCall),
         Some(BetaStopReason::MaxTokens) => true,
         _ => false,
@@ -319,8 +321,10 @@ fn of(
 ) -> Option<Failure> {
     Some(match kind {
         ApiErrorKind::Authentication | ApiErrorKind::PermissionDenied => Failure::KeyRejected,
-        ApiErrorKind::ContentTooLarge => Failure::TooLarge,
-        ApiErrorKind::BadRequest if message.contains("prompt is too long") => Failure::TooLarge,
+        ApiErrorKind::ContentTooLarge => Failure::TooLarge { most: None },
+        ApiErrorKind::BadRequest if message.contains("prompt is too long") => {
+            Failure::TooLarge { most: None }
+        }
         ApiErrorKind::RateLimit if code == Some("enforced_spend_limit_reached") => {
             Failure::refused(429, message)
         }
