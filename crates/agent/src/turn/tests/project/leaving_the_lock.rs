@@ -1,8 +1,8 @@
 use Concern::{LockStoppedIt, RunsCommand, RunsLocked};
 use common::PermissionMode;
 
-use crate::project::commands::lock_is_possible;
 use crate::project::commands::tests::words::{KEPT_OUT, WRITE_OUTSIDE};
+use crate::project::commands::{Reach, lock_is_possible};
 use crate::turn::tests::project::changing::{Bench, command};
 use crate::turn::tests::*;
 
@@ -21,7 +21,10 @@ fn concerns(bench: &Bench) -> Vec<Concern> {
 }
 
 fn outside(text: &str) -> (&'static str, Value) {
-    ("run_command", json!({ "command": text, "outside": true }))
+    (
+        "run_command",
+        json!({ "command": text, "needs": "outside" }),
+    )
 }
 
 #[test]
@@ -67,7 +70,7 @@ fn a_no_is_told_and_not_asked_for_again() {
     assert!(results[0].0.contains("said no") && results[0].0.contains("leave that folder alone"));
     assert!(results[1].0.contains("said no"));
     for (told, failed) in &results {
-        assert!(*failed && !told.contains("with outside"), "{told}");
+        assert!(*failed && !told.contains("with needs"), "{told}");
     }
     assert!(bench.text(NEW).is_none());
     assert_eq!(concerns(&bench), [RunsLocked, LockStoppedIt]);
@@ -78,7 +81,10 @@ fn what_already_has_a_yes_without_the_lock_never_starts_in_it() {
     let Some(bench) = locked("lock-known", &[]) else {
         return;
     };
-    bench.kit.permissions.always_allow(WRITE_OUTSIDE, false);
+    bench
+        .kit
+        .permissions
+        .always_allow(WRITE_OUTSIDE, Reach::Everything);
     let results = bench.work(&[command(WRITE_OUTSIDE)]);
     assert!(!results[0].1 && bench.text(NEW).is_some());
 }
@@ -100,7 +106,7 @@ fn in_full_auto_only_the_agent_leaves_the_lock() {
     };
     bench.kit.permissions.set_mode(PermissionMode::FullAuto);
     let results = bench.work(&[command(WRITE_OUTSIDE), outside(WRITE_OUTSIDE)]);
-    assert!(results[0].1 && results[0].0.contains("again with outside"));
+    assert!(results[0].1 && results[0].0.contains("again with needs"));
     assert!(!results[1].1);
 }
 

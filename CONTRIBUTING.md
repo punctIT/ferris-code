@@ -17,6 +17,7 @@ These are not there yet either:
 | What                          | Today                                                                                       |
 | ----------------------------- | ------------------------------------------------------------------------------------------- |
 | A signature on the installer  | Windows warns about it, because a certificate costs money every year                        |
+| Everything in the sandbox on Windows | `npm`, Docker and Git Bash don't work there, so the app asks to run them [without it](docs/using/using-the-agent.md#when-a-command-needs-more) |
 | Checks on GitHub              | Whoever sends a change runs them by hand; a workflow could do it for every pull request     |
 | The terminal app              | `crates/ferris-code-cui` is only a placeholder                                              |
 | The app in other languages    | All its texts are in English                                                                |
@@ -39,7 +40,7 @@ Open an [issue](https://github.com/punctIT/ferris-code/issues) and write:
 Look through the log and the picture before you send them, because they can show the names of your files. Never put an API key in
 an issue.
 
-**A problem with safety**, such as a way to change a file or run a command without the user's yes, doesn't belong in public. Open
+**A problem with safety**, such as a way out of the [sandbox](docs/using/using-the-agent.md#the-sandbox), or to change a file without the user's yes, doesn't belong in public. Open
 an issue that only says that you found one, and we will find a private way to talk.
 
 ## Send a change

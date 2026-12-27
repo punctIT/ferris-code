@@ -1,6 +1,9 @@
+use std::iter;
+
 use PermissionMode::{AskBeforeEdits, AutoAcceptEdits, FullAuto, Plan};
 
 use super::*;
+use crate::project::commands::Reach::{Everything as Outside, Online, Project as Inside};
 
 fn place(path: &str, inside: bool) -> Place {
     Place {
@@ -12,7 +15,7 @@ fn place(path: &str, inside: bool) -> Place {
 fn in_mode(mode: PermissionMode) -> Permissions {
     let permissions = Permissions::default();
     permissions.set_mode(mode);
-    permissions.always_allow("cargo test", false);
+    permissions.always_allow("cargo test", Outside);
     permissions
 }
 
@@ -49,7 +52,7 @@ fn every_mode_decides_for_every_tool() {
             _ => [Verdict::Fine, ask(outside), ask(secrets)],
         };
         assert_eq!(places.each_ref().map(|p| permissions.read(p)), reads);
-        let run = ["cargo build", "cargo test"].map(|c| permissions.run(c, false));
+        let run = ["cargo build", "cargo test"].map(|c| permissions.run(c, Outside));
         assert_eq!(run, commands);
         for path in ["/app/.git/config", "/app/sub/.GIT/hooks/x", "/app/.git./a"] {
             assert_eq!(permissions.change(&place(path, true)), git);
@@ -62,39 +65,48 @@ fn only_the_same_command_is_always_allowed() {
     let permissions = in_mode(AskBeforeEdits);
     for other in ["cargo test && rm -rf x", "cargo  test", "cargo test "] {
         assert_eq!(
-            permissions.run(other, false),
+            permissions.run(other, Outside),
             Verdict::Ask(Concern::RunsCommand)
         );
     }
-    permissions.set_commands(BTreeSet::new(), BTreeSet::new());
-    let again = permissions.run("cargo test", false);
+    permissions.set_commands(iter::empty());
+    let again = permissions.run("cargo test", Outside);
     assert_eq!(again, Verdict::Ask(Concern::RunsCommand));
 }
 
 #[test]
-fn a_yes_to_a_locked_command_is_no_yes_to_a_free_one() {
+fn a_yes_counts_for_what_reaches_as_far_and_no_further() {
     let permissions = in_mode(AskBeforeEdits);
-    assert_eq!(permissions.run("cargo test", true), Verdict::Fine);
-    let build = |locked| permissions.run("cargo build", locked);
-    assert_eq!(build(true), Verdict::Ask(Concern::RunsLocked));
-    permissions.always_allow("cargo build", true);
-    assert_eq!(build(true), Verdict::Fine);
-    assert_eq!(build(false), Verdict::Ask(Concern::RunsCommand));
+    for reach in [Inside, Online, Outside] {
+        assert_eq!(permissions.run("cargo test", reach), Verdict::Fine);
+    }
+    let build = |reach| permissions.run("cargo build", reach);
+    assert_eq!(build(Inside), Verdict::Ask(Concern::RunsLocked));
+    permissions.always_allow("cargo build", Inside);
+    assert_eq!(build(Inside), Verdict::Fine);
+    assert_eq!(build(Online), Verdict::Ask(Concern::RunsOnline));
+    permissions.always_allow("cargo build", Online);
+    assert_eq!(build(Online), Verdict::Fine);
+    assert_eq!(build(Outside), Verdict::Ask(Concern::RunsCommand));
 }
 
 #[test]
-fn only_a_yes_without_the_lock_lets_a_command_out() {
+fn only_a_yes_lets_a_command_reach_further() {
     let permissions = in_mode(AskBeforeEdits);
     permissions.project_lock.set(true);
-    let holds = |command| permissions.keeps_in_the_project(command);
-    assert!(holds("cargo build") && !holds("cargo test"));
-    permissions.always_allow("cargo build", true);
-    assert!(holds("cargo build"));
-    let leave = |command| permissions.leave_the_lock(command);
-    assert_eq!(leave("cargo build"), Verdict::Ask(Concern::LockStoppedIt));
-    assert_eq!(leave("cargo test"), Verdict::Fine);
+    assert_eq!(permissions.reach_of("cargo build"), Inside);
+    assert_eq!(permissions.reach_of("cargo test"), Outside);
+    permissions.always_allow("cargo build", Online);
+    assert_eq!(permissions.reach_of("cargo build"), Inside);
+    let further = |command, reach| permissions.reach_further(command, reach);
+    let internet = Verdict::Ask(Concern::WantsInternet);
+    assert_eq!(further("cargo doc", Online), internet);
+    assert_eq!(further("cargo build", Online), Verdict::Fine);
+    let stopped = Verdict::Ask(Concern::LockStoppedIt);
+    assert_eq!(further("cargo build", Outside), stopped);
+    assert_eq!(further("cargo test", Outside), Verdict::Fine);
     permissions.set_mode(Plan);
-    assert_eq!(leave("cargo test"), Verdict::Never(ONLY_PLANS));
+    assert_eq!(further("cargo test", Outside), Verdict::Never(ONLY_PLANS));
 }
 
 #[test]
@@ -188,8 +200,8 @@ fn full_auto_asks_about_nothing() {
     let site = Address::read("https://example.com/").unwrap();
     let nearby = Address::read("http://localhost:3000/").unwrap();
     let verdicts = [
-        permissions.run("rm -r build", false),
-        permissions.run("rm -r build", true),
+        permissions.run("rm -r build", Outside),
+        permissions.run("rm -r build", Inside),
         permissions.serve(&tools[0]),
         permissions.start_server(),
         permissions.search_web("any"),
@@ -200,6 +212,6 @@ fn full_auto_asks_about_nothing() {
     ];
     assert!(verdicts.iter().all(|verdict| *verdict == Verdict::Fine));
     permissions.set_mode(AskBeforeEdits);
-    assert_ne!(permissions.run("rm -r build", false), Verdict::Fine);
+    assert_ne!(permissions.run("rm -r build", Outside), Verdict::Fine);
     assert_ne!(permissions.start_server(), Verdict::Fine);
 }

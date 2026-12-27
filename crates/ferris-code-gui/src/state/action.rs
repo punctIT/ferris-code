@@ -75,6 +75,11 @@ pub enum Action {
     OpenAside,
     NewAside,
     SendInSide(SessionId),
+    CloseLineNote(String),
+    SendLineNote {
+        path: String,
+        version: u64,
+    },
     ChooseReader {
         session: SessionId,
         reader: Option<SessionId>,

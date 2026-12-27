@@ -114,6 +114,9 @@ impl Hub {
                 self.allowed.add(&folder, Kind::Command, target);
             }
             Concern::RunsLocked => self.allowed.add(&folder, Kind::LockedCommand, target),
+            Concern::RunsOnline | Concern::WantsInternet => {
+                self.allowed.add(&folder, Kind::OnlineCommand, target);
+            }
             Concern::UsesServer => self.allowed.add(&folder, Kind::Tool, target),
             Concern::StartsServer => self.mcp.always_allow(&folder, target),
             Concern::OpensSite => {

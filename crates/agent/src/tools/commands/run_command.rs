@@ -3,13 +3,15 @@ use std::time::Duration;
 use serde::{Deserialize, Deserializer, de};
 use serde_json::{Value, json};
 
-use crate::project::commands::{Nature, WAY_OUT, about_shell};
+use crate::project::commands::{Nature, Reach, about_shell};
 use crate::provider::ToolSpec;
 
 pub const NAME: &str = "run_command";
 
 const USUAL_FIRST_LOOK: u64 = 8;
 const LONGEST_FIRST_LOOK: u64 = 60;
+const WHAT_IT_NEEDS: &str = "needs is internet or outside";
+const NEEDS: &str = "It runs in a sandbox. internet: it downloads or calls something online. outside: it writes outside the project or in .git, reads the user's other files, opens a window or uses Docker";
 const MOST_SECONDS: u64 = 24 * 60 * 60;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -20,8 +22,22 @@ pub struct RunCommand {
     #[serde(default, deserialize_with = "nature")]
     pub background: Option<Nature>,
     pub seconds: Option<u64>,
-    #[serde(default)]
-    pub outside: bool,
+    #[serde(default, alias = "outside", deserialize_with = "more")]
+    pub needs: Option<Reach>,
+}
+
+fn more<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Reach>, D::Error> {
+    match Value::deserialize(from)? {
+        Value::Null | Value::Bool(false) => Ok(None),
+        Value::Bool(true) => Ok(Some(Reach::Everything)),
+        Value::String(word) => match word.to_lowercase().as_str() {
+            "internet" => Ok(Some(Reach::Online)),
+            "outside" | "true" => Ok(Some(Reach::Everything)),
+            "" | "false" | "none" => Ok(None),
+            _ => Err(de::Error::custom(WHAT_IT_NEEDS)),
+        },
+        _ => Err(de::Error::custom(WHAT_IT_NEEDS)),
+    }
 }
 
 fn nature<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Nature>, D::Error> {
@@ -50,9 +66,10 @@ pub fn spec(locked: bool) -> ToolSpec {
         "seconds": { "type": "integer", "minimum": 1, "description": "Stop it after this long. If missing, after 120 it goes on as work" },
     });
     if locked {
-        properties["outside"] = json!({
-            "type": "boolean",
-            "description": WAY_OUT,
+        properties["needs"] = json!({
+            "type": "string",
+            "enum": ["internet", "outside"],
+            "description": NEEDS,
         });
     }
     ToolSpec {

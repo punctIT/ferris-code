@@ -8,4 +8,4 @@ use others as system;
 #[cfg(target_os = "windows")]
 use windows as system;
 
-pub use system::{COMMAND_LOCK, KEY_STORE};
+pub use system::KEY_STORE;

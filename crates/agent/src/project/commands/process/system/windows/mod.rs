@@ -24,7 +24,7 @@ const AFTER: &str = "
 $Host.SetShouldExit($(if ($?) { 0 } elseif ($null -ne $LASTEXITCODE) { $LASTEXITCODE } else { 1 }))";
 
 pub struct Family {
-    _job: win32job::Job,
+    job: win32job::Job,
 }
 
 impl Family {
@@ -34,7 +34,11 @@ impl Family {
         let job = win32job::Job::create_with_limit_info(&limits).map_err(io::Error::other)?;
         job.assign_process(child.as_raw_handle() as isize)
             .map_err(io::Error::other)?;
-        Ok(Self { _job: job })
+        Ok(Self { job })
+    }
+
+    pub fn job(&self) -> &win32job::Job {
+        &self.job
     }
 }
 

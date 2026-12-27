@@ -14,7 +14,7 @@
 | Servers of projects you let start | `allowed-servers.toml`, only fingerprints                    |
 | Servers of projects you turned off | `servers-off.toml`                                          |
 | Which search engine you use, and whether the agent may search | `search.toml`                 |
-| Whether commands are kept in the project | `command-lock.toml`                                |
+| Whether commands run in the [sandbox](using-the-agent.md#the-sandbox) | `command-lock.toml`   |
 | Which models agents may use | `agent-models.toml`                                             |
 | Pictures you sent, and those a model made | `pictures/`, one folder for each session, deleted with it |
 | Files as they were before a change | `changes/`, one folder for each session, deleted with it    |
@@ -30,6 +30,7 @@
 | ---------------------------------------- | ------------------------------------ | ------------------------------------ |
 | The files above                          | `%APPDATA%\ferris-code`              | `~/.config/ferris-code`              |
 | The sites in the panel                   | `%LOCALAPPDATA%\ferris-code\browser` | `~/.local/share/ferris-code/browser` |
+| What commands keep in the [sandbox](using-the-agent.md#the-sandbox), one folder for each project | `%TEMP%\ferris-code` | `/tmp/ferris-code-…` |
 
 On Linux only your account can open them.
 
@@ -63,8 +64,8 @@ ferris-code itself sends nothing else: it has no account and collects nothing ab
 ## Files with secrets
 
 The agent asks before it opens a file that may hold passwords or keys, such as `.env` or a private key, even inside the folder,
-because what it reads goes to the model. A command you approve doesn't have that limit: it can read whatever you can, and send it
-anywhere.
+because what it reads goes to the model. A command in the [sandbox](using-the-agent.md#the-sandbox) can read such a file of the project, but none of
+yours outside it, and it can't send anything without internet. One that you let run without the sandbox can read whatever you can, and send it anywhere.
 
 ---
 

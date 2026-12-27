@@ -21,7 +21,7 @@ crates/service/src/
 | `providers/models/`      | `catalog.rs` has the providers we know, `by_name.rs` finds the model a file asks for, `asked_for.rs` the one the user names for an agent, and the list the main agent chooses from, `bounds.rs` says which of them an agent may use |
 | `providers/usage.rs`     | What was used in the last 7 days and the newest limits, in `usage.toml`      |
 | `consent/folders.rs`     | Which folders the user trusts, in `trusted.toml`                             |
-| `consent/command_lock.rs` | Whether commands are kept in the project, in `command-lock.toml`            |
+| `consent/command_lock.rs` | Whether commands run in the sandbox, in `command-lock.toml`                 |
 | `consent/agent_models.rs` | Which models agents may use, in `agent-models.toml`                         |
 | `consent/allowed/`       | What is always allowed in a project: `project_file.rs` is its `.ferris/allowed.toml`, `mod.rs` lets only that count which was approved on this computer, `older_lists.rs` moves the lists of older versions into the projects |
 | `consent/per_folder.rs`  | A list for each folder in the app's data: what was approved here, and which servers of projects may start or are off |
@@ -91,8 +91,8 @@ downloaded project can't trust itself.
 `DistrustFolder` takes the trust back, together with what was always allowed there, and stops the agents at work in it. From then on `begin`
 refuses every message in its sessions, before anything in the folder is opened. `ReadWorkspaces` gives the list for the page of the app; it looks at the branch only in folders that are trusted.
 
-**What is always allowed** is in the project, in `.ferris/allowed.toml`: commands, commands in the lock, sites and tools of MCP servers. A project could bring such a file along, or an agent could write one with a
-command, so a line alone gives nothing. `Allowed::add` also keeps a fingerprint of it, for that folder, in `approved-here.toml` of the app's data, where the lock lets no command write. `Allowed::of` returns the lines that have both; for
+**What is always allowed** is in the project, in `.ferris/allowed.toml`: commands in the sandbox, in the sandbox with internet and without it, sites and tools of MCP servers. A project could bring such a file along, or an agent could write one with a
+command, so a line alone gives nothing. `Allowed::add` also keeps a fingerprint of it, for that folder, in `approved-here.toml` of the app's data, which is closed to commands in the sandbox. `Allowed::of` returns the lines that have both; for
 the others the user is asked as always. Taking a line out, or the trust back, is enough to be asked again. A `.ferris` that is a link is left alone, and a `.gitignore` inside keeps the folder out of commits.
 
 **Sessions on disk.** `sessions/<id>.jsonl` starts with a header and gets one line for each finished message,

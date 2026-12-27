@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use common::{Concern, PermissionMode};
 
 use crate::mcp::ServedTool;
+use crate::project::commands::Reach as CommandReach;
 use crate::project::workspace::Place;
 use crate::web::Address;
 pub use grants::{Grants, Reach};
@@ -36,7 +37,7 @@ pub struct Permissions {
     pub grants: Grants,
     pub project_lock: ProjectLock,
     mode: Mutex<PermissionMode>,
-    commands: Mutex<BTreeSet<String>>,
+    commands: Mutex<BTreeSet<(CommandReach, String)>>,
     served: Mutex<BTreeSet<String>>,
     sites: Mutex<BTreeSet<String>>,
 }
@@ -74,22 +75,26 @@ impl Permissions {
         self.ask(Concern::StartsServer)
     }
 
-    pub fn set_commands(&self, anywhere: BTreeSet<String>, locked: BTreeSet<String>) {
-        let locked = locked.iter().map(|command| when_locked(command));
-        *lock(&self.commands) = locked.chain(anywhere).collect();
+    pub fn set_commands(&self, allowed: impl Iterator<Item = (CommandReach, String)>) {
+        *lock(&self.commands) = allowed.collect();
     }
 
-    pub fn keeps_in_the_project(&self, command: &str) -> bool {
-        self.project_lock.holds(command) && !lock(&self.commands).contains(command)
+    pub fn always_allow(&self, command: &str, reach: CommandReach) {
+        lock(&self.commands).insert((reach, command.to_owned()));
     }
 
-    pub fn always_allow(&self, command: &str, locked: bool) {
-        let command = if locked {
-            when_locked(command)
-        } else {
-            command.to_owned()
-        };
-        lock(&self.commands).insert(command);
+    fn always_allows(&self, command: &str, reach: CommandReach) -> bool {
+        let allowed = lock(&self.commands);
+        let mut allowed = allowed.range((reach, String::new())..);
+        allowed.any(|(_, known)| known == command)
+    }
+
+    pub fn reach_of(&self, command: &str) -> CommandReach {
+        let outside = CommandReach::Everything;
+        if self.always_allows(command, outside) {
+            return outside;
+        }
+        self.project_lock.reach_of(command)
     }
 
     pub fn set_served(&self, always_allowed: BTreeSet<String>) {
@@ -185,32 +190,35 @@ impl Permissions {
         self.ask(concern.unwrap_or(Concern::ChangesFiles))
     }
 
-    pub fn leave_the_lock(&self, command: &str) -> Verdict {
-        if self.only_plans() {
-            Verdict::Never(ONLY_PLANS)
-        } else if lock(&self.commands).contains(command) {
-            Verdict::Fine
-        } else {
-            Verdict::Ask(Concern::LockStoppedIt)
-        }
+    pub fn run(&self, command: &str, reach: CommandReach) -> Verdict {
+        self.with_reach(command, reach, |reach| match reach {
+            CommandReach::Project => Concern::RunsLocked,
+            CommandReach::Online => Concern::RunsOnline,
+            CommandReach::Everything => Concern::RunsCommand,
+        })
     }
 
-    pub fn run(&self, command: &str, locked: bool) -> Verdict {
-        let allowed = lock(&self.commands);
+    pub fn reach_further(&self, command: &str, reach: CommandReach) -> Verdict {
+        self.with_reach(command, reach, |reach| match reach {
+            CommandReach::Project | CommandReach::Online => Concern::WantsInternet,
+            CommandReach::Everything => Concern::LockStoppedIt,
+        })
+    }
+
+    fn with_reach(
+        &self,
+        command: &str,
+        reach: CommandReach,
+        concern: impl Fn(CommandReach) -> Concern,
+    ) -> Verdict {
         if self.only_plans() {
             Verdict::Never(ONLY_PLANS)
-        } else if allowed.contains(command) || (locked && allowed.contains(&when_locked(command))) {
+        } else if self.always_allows(command, reach) {
             Verdict::Fine
-        } else if locked {
-            self.ask(Concern::RunsLocked)
         } else {
-            self.ask(Concern::RunsCommand)
+            self.ask(concern(reach))
         }
     }
-}
-
-fn when_locked(command: &str) -> String {
-    format!(" in the project: {command}")
 }
 
 pub fn search_with(engine: &str) -> String {

@@ -1,10 +1,12 @@
 pub(in crate::state) mod git;
+pub mod line_notes;
 pub mod site;
 
 use std::collections::{HashMap, HashSet};
 
 use common::{MessageId, ProcessId, SessionId};
 
+use crate::state::side_panels::preview::line_notes::LineNotes;
 use crate::state::side_panels::preview::site::Site;
 use crate::state::side_panels::studio::Board;
 use crate::state::side_panels::talks::draft::SideDraft;
@@ -53,6 +55,7 @@ pub struct PreviewState {
     pub sites: HashMap<SessionId, Site>,
     pub boards: HashMap<SessionId, Board>,
     pub drafts: HashMap<SessionId, SideDraft>,
+    pub notes: HashMap<(SessionId, String), LineNotes>,
     pub anywhere: HashSet<String>,
     pub as_written: HashSet<String>,
     pub whole_window: bool,
@@ -119,6 +122,7 @@ impl PreviewState {
         self.active.take_if(|tab| tab.session == session);
         self.boards.remove(&session);
         self.sites.remove(&session);
+        self.notes.retain(|(known, _), _| *known != session);
     }
 
     pub fn close(&mut self, tab: &PreviewTab) {
@@ -126,8 +130,14 @@ impl PreviewState {
             return;
         };
         self.tabs.remove(pos);
-        if tab.kind == PreviewKind::Site {
-            self.sites.remove(&tab.session);
+        match &tab.kind {
+            PreviewKind::Site => {
+                self.sites.remove(&tab.session);
+            }
+            PreviewKind::File(path) => {
+                self.notes.remove(&(tab.session, path.clone()));
+            }
+            _ => {}
         }
         if self.active.as_ref() == Some(tab) {
             let same: Vec<_> = self

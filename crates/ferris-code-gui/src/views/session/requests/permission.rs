@@ -2,7 +2,6 @@ use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Stroke, Ui};
 
 use common::{AskReply, Concern, FileView, Permission, ToolKind, ToolOutput};
 
-use crate::platform::desktop::wording;
 use crate::ui::icons::Icon;
 use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
@@ -12,7 +11,9 @@ use crate::views::session::requests::{heading, listens};
 use crate::views::shared::content::output::diff_rows;
 
 const TALLEST_PREVIEW: f32 = 280.0;
-const RUN_AGAIN: &str = "Can I run it again without the limit?";
+const RUN_AGAIN: &str = "Can I run it again without the sandbox?";
+const IN_THE_SANDBOX: &str = "It runs in a sandbox: it can only change this project, can't open your other files and has no internet.";
+const WITH_INTERNET: &str = "It stays in the sandbox, so it can only change this project and can't open your other files. But with internet, what is in this project could be sent out.";
 
 pub(super) fn ask(
     ui: &mut Ui,
@@ -118,6 +119,8 @@ fn tallest(ui: &Ui) -> f32 {
 fn title(permission: &Permission) -> &'static str {
     match permission.kind {
         _ if permission.concern == Concern::LockStoppedIt => RUN_AGAIN,
+        _ if permission.concern == Concern::WantsInternet => "Can it use the internet?",
+        _ if permission.concern == Concern::RunsOnline => "Can I run this command with internet?",
         ToolKind::Read => "Can I read this file?",
         ToolKind::List => "Can I look in this folder?",
         ToolKind::Search => "Can I search here?",
@@ -160,7 +163,11 @@ fn longer_yes(permission: &Permission) -> (&'static str, AskReply) {
             "Yes, and accept every edit from now on",
             AskReply::AllowInSession,
         ),
-        Concern::RunsCommand | Concern::RunsLocked | Concern::LockStoppedIt => (
+        Concern::RunsCommand
+        | Concern::RunsLocked
+        | Concern::RunsOnline
+        | Concern::WantsInternet
+        | Concern::LockStoppedIt => (
             "Yes, and always allow exactly this command in this project",
             AskReply::AllowAlways,
         ),
@@ -230,9 +237,10 @@ fn reason(permission: &Permission) -> &'static str {
         Concern::SearchesWeb => {
             "These words are sent to the search engine chosen in Settings. What it finds is sent to the model you chose."
         }
-        Concern::RunsLocked => wording::COMMAND_LOCK,
+        Concern::RunsLocked => IN_THE_SANDBOX,
+        Concern::RunsOnline | Concern::WantsInternet => WITH_INTERNET,
         Concern::LockStoppedIt => {
-            "Something was refused, most likely because it may only change this project. Without that limit it runs with your rights, and what it does can't be undone here."
+            "It needs something the sandbox doesn't give. Without the sandbox it runs with your rights, and what it does can't be undone here."
         }
         Concern::RunsCommand => {
             "It runs with your rights, so it can reach outside this project. What it does can't be undone here."
@@ -270,6 +278,7 @@ mod tests {
         let always =
             |concern| longer_yes(&asked(ToolKind::Web, concern)).1 == AskReply::AllowAlways;
         assert!(always(Concern::RunsCommand) && always(Concern::RunsLocked));
+        assert!(always(Concern::RunsOnline) && always(Concern::WantsInternet));
         assert!(always(Concern::StartsServer) && always(Concern::UsesServer));
         assert!(always(Concern::OpensSite) && !always(Concern::OpensNearby));
         assert!(!always(Concern::ChangesFiles) && !always(Concern::UsesPage));
@@ -283,7 +292,7 @@ mod tests {
         let why = reason(&permission);
         assert!(why.contains("your rights") && why.contains("can't be undone"));
         let again = asked(ToolKind::Command, Concern::LockStoppedIt);
-        assert!(title(&again).contains("without the limit"));
+        assert!(title(&again).contains("without the sandbox"));
         assert!(reason(&again).contains("your rights"));
         assert_eq!(longer_yes(&again).1, AskReply::AllowAlways);
     }

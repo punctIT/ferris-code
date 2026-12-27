@@ -197,6 +197,15 @@ impl FerrisCodeApp {
                 Action::OpenAside => self.open_aside(),
                 Action::NewAside => self.start_aside(String::new()),
                 Action::SendInSide(id) => self.send_in_side(id),
+                Action::CloseLineNote(path) => {
+                    let notes = &mut self.state.preview.notes;
+                    let session = self.store.open_id();
+                    let key = session.map(|session| (session, path));
+                    if let Some(notes) = key.and_then(|key| notes.get_mut(&key)) {
+                        notes.open = None;
+                    }
+                }
+                Action::SendLineNote { path, version } => self.send_line_note(path, version),
                 Action::ChooseReader { session, reader } => {
                     let draft = self.state.preview.drafts.entry(session).or_default();
                     draft.reader = reader;

@@ -80,8 +80,8 @@ They end with 0 when it worked, 170 when the app is open, and another number whe
 ## On Linux
 
 **The package** puts the app in `/usr/bin`, for everybody on the computer. It asks for the libraries without which the app doesn't start, and recommends those it
-can do without: a keyring, WebKitGTK, Poppler. Where AppArmor is new enough, it adds a profile that changes one thing: the app may make the namespaces with which
-[commands stay in the project](systems.md#how-it-works-on-linux). It leaves with the package.
+can do without: a keyring, WebKitGTK, Poppler. Where AppArmor is new enough, it adds a profile that changes one thing: the app may make the namespaces of which
+[the sandbox](systems.md#how-it-works-on-linux) is made. It leaves with the package.
 
 **The archive** has the same files. `install.sh` puts them in `~/.local`, without `sudo`, and says if a library is missing; run again, it updates the app. It can't add the profile for
 AppArmor, because that takes an administrator.

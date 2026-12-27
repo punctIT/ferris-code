@@ -22,12 +22,24 @@ Every file has its own tab, and the tab shows the new version as soon as the age
 | Markdown                               | As a page, or as it is written, with the button above it                  |
 | Pictures                               | The picture. `Ctrl` and the mouse wheel make it bigger                    |
 | HTML                                   | As it is written. The button above it shows it in [Ferris Studio](ferris-studio.md) |
-| Everything else that is text           | With line numbers and colours, up to 5000 lines                           |
+| Everything else that is text           | With line numbers and colours, up to 5000 lines, and room to [write to the agent](#write-to-the-agent-about-a-line) |
 
 Above a document there is a button that opens it in its own program, and above code one that shows it in its folder.
 
 A Word document is shown for reading, not as it is printed: columns, headers, footers and exact places are left out. Text in a PDF can't be
 selected here, and one with a password needs its own program. On Linux, PDF files need [Poppler](../linux.md#what-makes-it-better).
+
+## Write to the agent about a line
+
+In a file of the project, point at a line of code and press the **+** next to its number. A small box opens under the line: write what should change there, such as *make this wider*, and send it.
+The agent gets the name of the file, the number of the line and what stands in it, so you don't have to explain where it is.
+
+- **More lines**: pull the **+** down or up before you let go.
+- **While the agent works** you can go on reading and writing notes. Each one waits like [any other message](../using-the-agent.md#telling-it-something-while-it-works), and nothing is stopped.
+- **A small dot** stays at the lines you wrote about, until the file changes.
+- `Esc` or the cross closes the box. If you press **+** at another line meanwhile, what you wrote goes there with you.
+
+The note and the answer are in the conversation, like everything else you write.
 
 ## What the agent sees
 

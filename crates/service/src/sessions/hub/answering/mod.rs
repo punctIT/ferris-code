@@ -189,8 +189,8 @@ impl Hub {
         let permissions = &session.kit.permissions;
         permissions.set_mode(how.choice.mode);
         permissions.project_lock.set(self.lock.is_on());
-        if let Some(allowed) = allowed {
-            permissions.set_commands(allowed.commands, allowed.locked_commands);
+        if let Some(mut allowed) = allowed {
+            permissions.set_commands(allowed.take_commands());
             permissions.set_served(allowed.tools);
             permissions.allow_sites(allowed.sites);
         }

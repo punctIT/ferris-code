@@ -36,6 +36,7 @@ pub use settings::{
 };
 pub use side_panels::panels::{DetailsList, SidePanel};
 pub use side_panels::preview::git::GitDesk;
+pub use side_panels::preview::line_notes::LineNotes;
 pub use side_panels::preview::{PlanId, PreviewKind, PreviewState, PreviewTab};
 pub use side_panels::talks::team_view::{TeamLook, TeamView};
 
@@ -111,6 +112,7 @@ impl Default for UiState {
                 sites: HashMap::new(),
                 boards: HashMap::new(),
                 drafts: HashMap::new(),
+                notes: HashMap::new(),
                 anywhere: HashSet::new(),
                 as_written: HashSet::new(),
                 whole_window: false,

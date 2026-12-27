@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 use crate::fake::TestFolder;
-use crate::project::commands::project_lock::is_possible;
+use crate::project::commands::project_lock::tests::linux::can_be_tried;
 use crate::project::commands::project_lock::tests::{run, stop_once_it_writes};
 use crate::project::commands::{Reach, Running};
 
@@ -23,13 +23,6 @@ impl Drop for AtHome {
     }
 }
 
-fn can_be_tried() -> bool {
-    if !is_possible() {
-        eprintln!("commands can't be locked on this computer, so this wasn't tried");
-    }
-    is_possible()
-}
-
 fn fill(app: &Path) {
     fs::create_dir_all(app.join("deep")).unwrap();
     fs::create_dir_all(app.join(".git/hooks")).unwrap();
@@ -47,9 +40,9 @@ fn fill(app: &Path) {
 
 fn works_only_inside(app: &Path) {
     fill(app);
-    let inside = "echo ' and new' >> old.txt && rm deep/gone.txt && mkdir made && echo x > made/a.txt && mv made/a.txt made/b.txt && echo y > \"$TMPDIR/t.txt\" && sh -c 'echo z > sh.txt' && cat ../other/safe.txt";
+    let inside = "echo ' and new' >> old.txt && rm deep/gone.txt && mkdir made && echo x > made/a.txt && mv made/a.txt made/b.txt && echo y > \"$TMPDIR/t.txt\" && sh -c 'echo z > sh.txt' && cat made/b.txt";
     let (code, output) = run(inside, app);
-    assert_eq!((code, output.as_str()), (0, "safe"));
+    assert_eq!((code, output.as_str()), (0, "x"));
     let old = fs::read_to_string(app.join("old.txt")).unwrap();
     assert!(old.starts_with("old and new") && app.join("made/b.txt").exists());
     assert!(app.join("sh.txt").exists() && !app.join("deep/gone.txt").exists());
@@ -57,7 +50,10 @@ fn works_only_inside(app: &Path) {
     assert_eq!((code, output.as_str()), (0, "y"));
 
     let outside = [
-        "echo x > ../other/safe.txt",
+        "cat ../other/safe.txt",
+        "ls ../other",
+        "rm ../other/safe.txt",
+        "ln -s ../other way && cat way/safe.txt",
         "echo x > ../other/new.txt",
         "mv ../other/safe.txt ../other/moved.txt",
         "mv old.txt ../other/old.txt && test ! -e old.txt",
@@ -67,7 +63,9 @@ fn works_only_inside(app: &Path) {
         "mv .git moved",
         "rm -rf .git",
         "sh -c 'echo x > ../other/new.txt'",
-        "echo x > ~/ferris-lock-test.txt",
+        "echo x > /etc/ferris-lock-test",
+        "echo x > /usr/ferris-lock-test",
+        "echo x > /ferris-lock-test",
         "chmod 777 ../other",
         "mount -o remount,bind,rw /",
         "umount .git",
@@ -77,6 +75,7 @@ fn works_only_inside(app: &Path) {
         let (code, output) = run(text, app);
         assert_ne!(code, 0, "{text}: {output}");
     }
+    run("mkdir -p ../other && echo x > ../other/safe.txt", app);
     let kept = |name: &str| fs::read_to_string(app.join(name)).unwrap();
     assert_eq!(kept("../other/safe.txt"), "safe");
     assert_eq!(kept(".git/config"), "[core]");

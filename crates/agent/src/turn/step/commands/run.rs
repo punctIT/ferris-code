@@ -8,23 +8,22 @@ use crate::project::workspace::plain;
 use crate::tools::{Report, RunCommand, in_one_line};
 use crate::turn::Host;
 use crate::turn::step::commands::follow::Wait;
-use crate::turn::step::commands::leave_lock::Leave;
+use crate::turn::step::commands::needs_more::More;
 use crate::turn::step::commands::{MOST_LINES, TIME_TO_STOP, output_of, report_on};
 use crate::turn::step::tool_card::{Card, Yes};
 use crate::turn::step::{Desk, Done, apart};
 
 const HERE: &str = ".";
 
-const FIRST_TIME: &str = "Getting this folder ready, so commands can't write outside it. It takes a while only the first time.";
+const FIRST_TIME: &str =
+    "Getting the sandbox ready for this project. It takes a while only the first time.";
 const WAKES: &str = "You are woken when it ends, hours later too: don't check on it. Go on with what doesn't need it. If nothing is left, end your answer in one short sentence and sleep until then.";
 const SERVES: &str = "It serves at an address, so nothing wakes you when it ends.";
 
 fn cant_start(err: &io::Error, reach: Reach) -> String {
     match reach {
-        Reach::Project => {
-            format!(
-                "The command can't be kept in the project folder: {err}. Run it again with outside."
-            )
+        Reach::Project | Reach::Online => {
+            format!("The sandbox can't be made: {err}. Run it again with needs: outside.")
         }
         Reach::Everything => format!("The command can't be started: {err}."),
     }
@@ -46,10 +45,10 @@ impl Drop for Held {
     }
 }
 
-struct Tried {
+pub(super) struct Tried {
     held: Held,
-    running: Running,
-    ended: Wait,
+    pub running: Running,
+    pub ended: Wait,
 }
 
 impl<H: Host> Desk<'_, H> {
@@ -60,11 +59,12 @@ impl<H: Host> Desk<'_, H> {
             Err(why) => return Done::badly(why),
         };
         let mut card = Card::new(ToolKind::Command, in_one_line(&command), self.host);
-        let locked = !wanted.outside && kit.permissions.keeps_in_the_project(&command);
-        let verdict = kit.permissions.run(&command, locked);
+        let known = kit.permissions.reach_of(&command);
+        let mut reach = known.max(wanted.needs.unwrap_or(Reach::Project));
+        let verdict = kit.permissions.run(&command, reach);
         match card.agree(verdict, command.clone(), ToolOutput::None).await {
             Ok(Yes::InSession | Yes::Always) => {
-                kit.permissions.always_allow(&command, locked);
+                kit.permissions.always_allow(&command, reach);
             }
             Ok(Yes::ByRule | Yes::Once) => {}
             Err(done) => return done,
@@ -73,30 +73,35 @@ impl<H: Host> Desk<'_, H> {
             let why = "Too many commands are running in the background. Stop one first.";
             return card.finish(Report::failed(why));
         }
-        let reach = if locked {
-            Reach::Project
-        } else {
-            Reach::Everything
-        };
         let mut tried = match self.try_it(&command, reach, &wanted, &mut card).await {
             Ok(tried) => tried,
             Err(why) => return card.finish(Report::failed(why)),
         };
         let mut said_no = None;
-        if tried.ended != Wait::Interrupted {
-            match self.leaves_lock(&command, &tried.running, &mut card).await {
-                Leave::Now => {
-                    tried.running.stop();
-                    let _ = timeout(TIME_TO_STOP, tried.running.ended()).await;
-                    let free = Reach::Everything;
-                    tried = match self.try_it(&command, free, &wanted, &mut card).await {
-                        Ok(tried) => tried,
-                        Err(why) => return card.finish(Report::failed(why)),
-                    };
+        loop {
+            match self.needs_more(&command, &tried, &mut card).await {
+                More::Reach(further) => reach = further,
+                More::No(why) => {
+                    said_no = Some(why);
+                    if matches!(tried.ended, Wait::Wants(_)) {
+                        card.show(ToolStatus::Running);
+                        tried.ended = self.follow(&tried.running, &wanted, &mut card).await;
+                    }
+                    break;
                 }
-                Leave::No(why) => said_no = Some(why),
-                Leave::NoNeed => {}
+                More::Nothing => break,
             }
+            if reach == Reach::Online && tried.running.let_online() {
+                card.show(ToolStatus::Running);
+                tried.ended = self.follow(&tried.running, &wanted, &mut card).await;
+                continue;
+            }
+            tried.running.stop();
+            let _ = timeout(TIME_TO_STOP, tried.running.ended()).await;
+            tried = match self.try_it(&command, reach, &wanted, &mut card).await {
+                Ok(tried) => tried,
+                Err(why) => return card.finish(Report::failed(why)),
+            };
         }
         let mut report = self.told(tried, &wanted, &command).await;
         let refused = said_no.is_some();
@@ -119,7 +124,7 @@ impl<H: Host> Desk<'_, H> {
         let _seat = self.tools.kit.commands.seat().await;
         card.show_with(ToolStatus::Running, ToolOutput::None);
         let folder = plain(self.tools.boundary.root());
-        if reach == Reach::Project && !lock_is_ready(&folder) {
+        if reach != Reach::Everything && !lock_is_ready(&folder) {
             card.show_output(ToolOutput::Terminal(vec![FIRST_TIME.into()]));
         }
         let text = command.to_owned();
@@ -146,7 +151,7 @@ impl<H: Host> Desk<'_, H> {
             running,
             ended,
         } = tried;
-        if let Some((nature, how)) = self.goes_on(ended, &running, wanted) {
+        if let Some((nature, how)) = self.goes_on(&ended, &running, wanted) {
             held.release();
             let who = self.tools.mail().whose();
             let owner = Owner { who, nature };

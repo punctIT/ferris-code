@@ -7,20 +7,23 @@ use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Security::{
     CreateRestrictedToken, DISABLE_MAX_PRIVILEGE, GetTokenInformation, LUA_TOKEN,
     SID_AND_ATTRIBUTES, SetTokenInformation, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY,
-    TOKEN_DEFAULT_DACL, TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
-    TOKEN_USER, TokenDefaultDacl, TokenLogonSid, TokenUser, WRITE_RESTRICTED,
+    TOKEN_DEFAULT_DACL, TOKEN_DUPLICATE, TOKEN_INFORMATION_CLASS, TOKEN_PRIMARY_GROUP, TOKEN_QUERY,
+    TOKEN_USER, TokenDefaultDacl, TokenPrimaryGroup, TokenUser,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
+use crate::project::commands::project_lock::windows::access::rights::List;
+use crate::project::commands::project_lock::windows::access::sid::{
+    EVERYONE, RESTRICTED, SYSTEM, Sid, USERS,
+};
 use crate::project::commands::project_lock::windows::done;
-use crate::project::commands::project_lock::windows::rights::List;
-use crate::project::commands::project_lock::windows::sid::{EVERYONE, SYSTEM, Sid};
 
-pub fn locked_to(owner: &Sid) -> io::Result<OwnedHandle> {
+pub fn locked_to(owner: &Sid, all_commands: &Sid) -> io::Result<OwnedHandle> {
     let own = own_token()?;
-    let logon = groups_logon(&own)?;
-    let everyone = Sid::read(EVERYONE)?;
-    let only = [owner, &logon, &everyone].map(|sid| SID_AND_ATTRIBUTES {
+    let [users, restricted, everyone] = [USERS, RESTRICTED, EVERYONE].map(Sid::read);
+    let (users, restricted, everyone) = (users?, restricted?, everyone?);
+    let only = [owner, all_commands, &users, &restricted, &everyone];
+    let only = only.map(|sid| SID_AND_ATTRIBUTES {
         Sid: sid.raw(),
         Attributes: 0,
     });
@@ -28,7 +31,7 @@ pub fn locked_to(owner: &Sid) -> io::Result<OwnedHandle> {
     done(unsafe {
         CreateRestrictedToken(
             own.as_raw_handle(),
-            DISABLE_MAX_PRIVILEGE | LUA_TOKEN | WRITE_RESTRICTED,
+            DISABLE_MAX_PRIVILEGE | LUA_TOKEN,
             0,
             ptr::null(),
             0,
@@ -44,12 +47,27 @@ pub fn locked_to(owner: &Sid) -> io::Result<OwnedHandle> {
         DefaultDacl: list.raw(),
     };
     set(&new, TokenDefaultDacl, &usual)?;
+    let group = TOKEN_PRIMARY_GROUP {
+        PrimaryGroup: users.raw(),
+    };
+    set(&new, TokenPrimaryGroup, &group)?;
     Ok(new)
 }
 
 fn set<T>(token: &OwnedHandle, what: TOKEN_INFORMATION_CLASS, to: &T) -> io::Result<()> {
     let (value, size) = ((&raw const *to).cast(), size_of::<T>() as u32);
     done(unsafe { SetTokenInformation(token.as_raw_handle(), what, value, size) })
+}
+
+pub fn own_user() -> io::Result<Sid> {
+    user(&own_token()?)
+}
+
+pub fn own_user_and_group() -> io::Result<(Sid, Sid)> {
+    let own = own_token()?;
+    let buffer = about(&own, TokenPrimaryGroup)?;
+    let group = buffer.as_ptr().cast::<TOKEN_PRIMARY_GROUP>();
+    Ok((user(&own)?, unsafe { Sid::copy((*group).PrimaryGroup)? }))
 }
 
 fn own_token() -> io::Result<OwnedHandle> {
@@ -73,13 +91,4 @@ fn user(token: &OwnedHandle) -> io::Result<Sid> {
     let buffer = about(token, TokenUser)?;
     let user = buffer.as_ptr().cast::<TOKEN_USER>();
     unsafe { Sid::copy((*user).User.Sid) }
-}
-
-fn groups_logon(token: &OwnedHandle) -> io::Result<Sid> {
-    let buffer = about(token, TokenLogonSid)?;
-    let groups = buffer.as_ptr().cast::<TOKEN_GROUPS>();
-    if buffer.is_empty() || unsafe { (*groups).GroupCount } == 0 {
-        return Err(io::ErrorKind::NotFound.into());
-    }
-    unsafe { Sid::copy((*groups).Groups[0].Sid) }
 }
