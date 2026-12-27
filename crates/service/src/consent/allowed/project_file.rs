@@ -1,9 +1,11 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Write;
+use std::mem;
 use std::path::{Path, PathBuf};
 
 use agent::permission::{ALLOWED_FILE, FERRIS_FOLDER};
+use agent::project::commands::Reach;
 use serde::{Deserialize, Serialize};
 
 use crate::consent::allowed::Kind;
@@ -17,6 +19,7 @@ const MOST_BYTES: u64 = 1024 * 1024;
 pub struct Lists {
     pub commands: BTreeSet<String>,
     pub locked_commands: BTreeSet<String>,
+    pub online_commands: BTreeSet<String>,
     pub sites: BTreeSet<String>,
     pub tools: BTreeSet<String>,
 }
@@ -27,10 +30,22 @@ pub struct ProjectFile {
 }
 
 impl Lists {
+    pub fn take_commands(&mut self) -> impl Iterator<Item = (Reach, String)> + use<> {
+        let with = |reach, commands: &mut BTreeSet<String>| {
+            let commands = mem::take(commands).into_iter();
+            commands.map(move |command| (reach, command))
+        };
+        let inside = with(Reach::Project, &mut self.locked_commands);
+        let online = with(Reach::Online, &mut self.online_commands);
+        let outside = with(Reach::Everything, &mut self.commands);
+        inside.chain(online).chain(outside)
+    }
+
     pub fn of(&mut self, kind: Kind) -> &mut BTreeSet<String> {
         match kind {
             Kind::Command => &mut self.commands,
             Kind::LockedCommand => &mut self.locked_commands,
+            Kind::OnlineCommand => &mut self.online_commands,
             Kind::Site => &mut self.sites,
             Kind::Tool => &mut self.tools,
         }

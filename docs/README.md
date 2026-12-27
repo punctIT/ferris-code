@@ -5,8 +5,8 @@
 1. [Getting started](using/getting-started.md): install it, start it, give it a first task
 2. [On Linux](using/linux.md): install it there, what it needs, and what depends on your desktop
 3. [Providers](using/providers.md): connect a model, also one on another computer or from a provider of your own, and what it costs
-4. [Working with the agent](using/using-the-agent.md): what it asks, modes, plans, effort, side chats, workspaces, undo, long conversations
-5. [Files and documents](using/panel/files.md): PDF, Word, Markdown, pictures and code next to the conversation
+4. [Working with the agent](using/using-the-agent.md): what it asks, the sandbox, modes, plans, effort, side chats, workspaces, undo, long conversations
+5. [Files and documents](using/panel/files.md): PDF, Word, Markdown, pictures and code next to the conversation, with notes on a line
 6. [Ferris Studio](using/panel/ferris-studio.md): the pages of your app on a board, before they are built
 7. [Web pages](using/panel/web-pages.md): sites in the panel on the right, and pages the agent reads
 8. [Agents](using/extending/agents.md): helper agents, and how to write your own

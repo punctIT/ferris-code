@@ -28,6 +28,17 @@ impl FerrisCodeApp {
         self.send_prompt(to, Written { text, pictures });
     }
 
+    pub(in crate::app::actions) fn send_line_note(&mut self, path: String, version: u64) {
+        let Some(session) = self.code_session().filter(|_| self.store.online()) else {
+            return;
+        };
+        let notes = self.state.preview.notes.get_mut(&(session, path.clone()));
+        if let Some(text) = notes.and_then(|notes| notes.send(&path, version)) {
+            let pictures = Vec::new();
+            self.send_prompt(session, Written { text, pictures });
+        }
+    }
+
     pub(in crate::app::actions) fn send_to_team(&mut self, session: SessionId) {
         let open = self.store.opened(session).filter(|_| self.store.online());
         let Some(open) = open else {

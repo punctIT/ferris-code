@@ -1,10 +1,11 @@
+use std::pin::pin;
 use std::time::Duration;
 
 use common::ToolOutput;
 use tokio::select;
 use tokio::time::{Instant, sleep, sleep_until};
 
-use crate::project::commands::{Nature, Running};
+use crate::project::commands::{Nature, Running, Wish};
 use crate::tools::RunCommand;
 use crate::turn::step::Desk;
 use crate::turn::step::commands::{BETWEEN_NEWS, MOST_LINES};
@@ -18,9 +19,10 @@ const WANTED_ELSEWHERE: &str =
 const TAKES_LONG: &str = "It takes long, so it goes on";
 const RUNS: &str = "It runs";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Wait {
     Ended,
+    Wants(Wish),
     Ready,
     TooLong,
     Interrupted,
@@ -36,7 +38,7 @@ impl<H: Host> Desk<'_, H> {
 
     pub(super) fn goes_on(
         &self,
-        ended: Wait,
+        ended: &Wait,
         running: &Running,
         wanted: &RunCommand,
     ) -> Option<(Nature, &'static str)> {
@@ -76,6 +78,7 @@ impl<H: Host> Desk<'_, H> {
             BETWEEN_NEWS
         };
         let mut news = running.news();
+        let mut wishes = pin!(running.wishes());
         while running.status().is_running() {
             card.show_output(ToolOutput::Terminal(running.last_lines(MOST_LINES)));
             if serves && running.names_an_address() {
@@ -95,6 +98,7 @@ impl<H: Host> Desk<'_, H> {
             select! {
                 biased;
                 () = sleep_until(end) => return Wait::TooLong,
+                wish = &mut wishes, if running.may_leave_the_lock() => return Wait::Wants(wish),
                 () = self.host.called(attention), if may_leave => return Wait::Interrupted,
                 () = self.tools.mail().called(), if may_leave && only_waits => {
                     return Wait::Interrupted;

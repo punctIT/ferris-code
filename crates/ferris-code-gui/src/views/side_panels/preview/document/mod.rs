@@ -17,7 +17,9 @@ use crate::ui::theme::color;
 use crate::ui::widgets::Button;
 use crate::views::ViewContext;
 use crate::views::shared::content::files::icon_of;
-use crate::views::side_panels::preview::document::code::code;
+pub use crate::views::side_panels::preview::document::code::line_note_input;
+
+use crate::views::side_panels::preview::document::code::{Shown, code};
 use crate::views::side_panels::preview::document::pdf::pdf;
 use crate::views::side_panels::preview::document::picture::picture;
 use crate::views::side_panels::preview::document::written::written;
@@ -49,22 +51,23 @@ pub(super) fn document(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession
         None => loading(ui, cx),
         Some(Err(NoFile::Because(why))) => note(ui, why),
         Some(Err(NoFile::Outside)) => outside(ui, cx, path),
-        Some(Ok(file)) => shown(ui, cx, file, raw),
+        Some(Ok(file)) => shown(ui, cx, open, file, raw),
     }
 }
 
-fn shown(ui: &mut Ui, cx: &mut ViewContext<'_>, file: &FileView, raw: bool) {
+fn shown(ui: &mut Ui, cx: &mut ViewContext<'_>, open: &OpenSession, file: &FileView, raw: bool) {
+    let place = Shown::of(open, &file.path, file.version);
     match &file.content {
         FileContent::Code { lang, lines } => {
-            code(ui, &file.path, lang, lines.iter().map(String::as_str));
+            code(ui, cx, &place, lang, lines.iter().map(String::as_str));
         }
-        FileContent::Markdown(text) if raw => code(ui, &file.path, "md", text.lines()),
+        FileContent::Markdown(text) if raw => code(ui, cx, &place, "md", text.lines()),
         FileContent::Markdown(text) => {
             let folder = file.path.rsplit_once(['/', '\\']).map_or("", |(to, _)| to);
             let pieces = markdown::read_in(ui.ctx(), text, folder);
             written(ui, cx, file, &pieces);
         }
-        FileContent::Page(text) => code(ui, &file.path, "html", text.lines()),
+        FileContent::Page(text) => code(ui, cx, &place, "html", text.lines()),
         FileContent::Word(pieces) => written(ui, cx, file, pieces),
         FileContent::Pdf => pdf(ui, cx, file),
         FileContent::Picture => picture(ui, file),

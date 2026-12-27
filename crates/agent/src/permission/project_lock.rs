@@ -1,24 +1,18 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use crate::project::commands::never_works_in_the_lock;
+use crate::project::commands::{Reach, at_least};
 
 #[derive(Debug, Default)]
 pub struct ProjectLock {
     on: AtomicBool,
-    outgrown: Mutex<BTreeSet<String>>,
-    kept_in: Mutex<BTreeSet<String>>,
+    needed: Mutex<BTreeMap<String, Reach>>,
+    refused: Mutex<BTreeSet<(String, Reach)>>,
 }
 
-fn has(commands: &Mutex<BTreeSet<String>>, command: &str) -> bool {
-    let commands = commands.lock().unwrap_or_else(PoisonError::into_inner);
-    commands.contains(command)
-}
-
-fn add(commands: &Mutex<BTreeSet<String>>, command: &str) {
-    let mut commands = commands.lock().unwrap_or_else(PoisonError::into_inner);
-    commands.insert(command.to_owned());
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl ProjectLock {
@@ -30,20 +24,24 @@ impl ProjectLock {
         self.on.load(Ordering::Relaxed)
     }
 
-    pub fn holds(&self, command: &str) -> bool {
-        self.is_on() && !has(&self.outgrown, command) && !never_works_in_the_lock(command)
+    pub fn reach_of(&self, command: &str) -> Reach {
+        if !self.is_on() {
+            return Reach::Everything;
+        }
+        let known = lock(&self.needed).get(command).copied();
+        at_least(command).max(known.unwrap_or(Reach::Project))
     }
 
-    pub fn is_too_small_for(&self, command: &str) {
-        add(&self.outgrown, command);
+    pub fn is_needed_by(&self, command: &str, reach: Reach) {
+        lock(&self.needed).insert(command.to_owned(), reach);
     }
 
-    pub fn has_to_do_for(&self, command: &str) {
-        add(&self.kept_in, command);
+    pub fn is_refused_to(&self, command: &str, reach: Reach) {
+        lock(&self.refused).insert((command.to_owned(), reach));
     }
 
-    pub fn may_be_left_by(&self, command: &str) -> bool {
-        !has(&self.kept_in, command)
+    pub fn was_refused_to(&self, command: &str, reach: Reach) -> bool {
+        lock(&self.refused).contains(&(command.to_owned(), reach))
     }
 }
 
@@ -52,14 +50,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_was_too_big_once_is_not_tried_inside_again() {
+    fn what_needed_more_once_starts_with_it_the_next_time() {
         let lock = ProjectLock::default();
-        assert!(!lock.holds("make"));
+        assert_eq!(lock.reach_of("make"), Reach::Everything);
         lock.set(true);
-        assert!(lock.holds("make") && lock.may_be_left_by("make"));
-        lock.is_too_small_for("make");
-        assert!(!lock.holds("make") && lock.holds("make all"));
-        lock.has_to_do_for("make all");
-        assert!(lock.holds("make all") && !lock.may_be_left_by("make all"));
+        assert_eq!(lock.reach_of("make"), Reach::Project);
+        lock.is_needed_by("make", Reach::Online);
+        assert_eq!(lock.reach_of("make"), Reach::Online);
+        assert_eq!(lock.reach_of("make all"), Reach::Project);
+        lock.is_refused_to("make all", Reach::Online);
+        assert!(lock.was_refused_to("make all", Reach::Online));
+        assert!(!lock.was_refused_to("make all", Reach::Everything));
     }
 }

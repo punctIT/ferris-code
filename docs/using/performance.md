@@ -108,9 +108,11 @@ No model is asked anything before you write, and none is asked for a title. Each
 
 | Part                                                              | In a project | In plan mode | In a chat without a folder |
 | ----------------------------------------------------------------- | -----------: | -----------: | -------------------------: |
-| How to work                                                       |          910 |          910 |                        260 |
-| The tools, 18 or 13 of them                                       |        2,140 |        1,300 |                          0 |
+| How to work                                                       |          870 |          870 |                        260 |
+| The tools, 16 or 12 of them                                       |        1,710 |        1,170 |                          0 |
 | The date and what is in the project folder, in the first message  |   20 to 150  |   20 to 150  |                          0 |
+
+Two more tools, for agents that work together, are added when you ask for agents or the first one starts.
 
 After that come your own rules, such as `AGENTS.md`, if there are any, and the conversation: what you wrote, what the model answered, what it read. The first two rows are the same each time, so the
 provider remembers them, together with the conversation so far.
@@ -119,12 +121,12 @@ Some things can be long, so they have a limit:
 
 | Part                                              | Most, in tokens |
 | ------------------------------------------------- | --------------: |
-| What a command printed                            |           7,500 |
-| A piece of a file, or of a web page               |          12,000 |
+| What a command printed                            | 2,500, or 5,000 when it failed |
+| A piece of a file, or of a web page               |           8,000 |
 | Tools of [MCP servers](extending/mcp-servers.md)  |           4,000 |
 | Your rules                                        |           6,000 |
 
-A model with a small window gets less of each. Counted on 26 December 2026, with four letters for a token; each provider counts a little differently.
+A model with a small window gets less of each. Counted on 28 December 2026, with four letters for a token; each provider counts a little differently.
 
 ## Sites in the panel
 

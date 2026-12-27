@@ -1,5 +1,6 @@
+use std::future::pending;
 use std::io::{self, PipeReader, PipeWriter, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -8,22 +9,26 @@ use std::time::{Duration, Instant};
 
 use common::ProcessStatus;
 use tokio::sync::watch;
+use tokio::time::sleep;
 
 use crate::project::commands::process::address::is_named_in;
 use crate::project::commands::process::shell;
 use crate::project::commands::process::system::{self, Family};
 use crate::project::commands::process::transcript::Transcript;
-use crate::project::commands::project_lock::{self, Locked};
+use crate::project::commands::project_lock::{self, Locked, Room, SYSTEM, Wish};
 
 const LAST_WORDS: Duration = Duration::from_secs(1);
 const STACK: usize = 128 * 1024;
+const SERVES_UNSEEN: &str = "It serves at an address that nobody outside the sandbox can open";
+const BETWEEN_LOOKS: Duration = Duration::from_millis(400);
 
 #[derive(Clone)]
 pub struct Running(Arc<Shared>);
 
 struct Shared {
+    text: String,
+    folder: PathBuf,
     started: Instant,
-    reach: Reach,
     stays: AtomicBool,
     state: Mutex<State>,
     news: watch::Sender<u64>,
@@ -32,15 +37,18 @@ struct Shared {
 struct State {
     transcript: Transcript,
     heard: usize,
+    reach: Reach,
+    room: Option<Room>,
     family: Option<Family>,
     stopped: bool,
     status: ProcessStatus,
     took: Option<Duration>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reach {
     Project,
+    Online,
     Everything,
 }
 
@@ -75,24 +83,27 @@ impl Running {
         let (reader, writer) = io::pipe()?;
         let command = shell::command(text, folder);
         let started = Instant::now();
-        let (mut child, family) = match reach {
-            Reach::Project => {
-                let (child, family) = project_lock::start(command, folder, &writer)?;
-                (Started::Locked(child), family)
+        let (mut child, family, room) = match reach {
+            Reach::Project | Reach::Online => {
+                let (child, family, room) = project_lock::start(command, folder, reach, &writer)?;
+                (Started::Locked(child), family, Some(room))
             }
             Reach::Everything => {
                 let (child, family) = freely(command, &writer)?;
-                (Started::Free(child), family)
+                (Started::Free(child), family, None)
             }
         };
         drop(writer);
         let running = Self(Arc::new(Shared {
+            text: text.to_owned(),
+            folder: folder.to_owned(),
             started,
-            reach,
             stays: AtomicBool::new(false),
             state: Mutex::new(State {
                 transcript: Transcript::default(),
                 heard: 0,
+                reach,
+                room,
                 family: Some(family),
                 stopped: false,
                 status: ProcessStatus::Running,
@@ -203,8 +214,50 @@ impl Running {
         lines.iter().any(|line| is_named_in(line))
     }
 
+    pub fn reach(&self) -> Reach {
+        self.state().reach
+    }
+
     pub fn is_locked(&self) -> bool {
-        self.0.reach == Reach::Project
+        self.reach() != Reach::Everything
+    }
+
+    pub fn wish(&self) -> Option<Wish> {
+        if !self.may_leave_the_lock() {
+            return None;
+        }
+        let serves_unseen = !SYSTEM.shares_localhost && self.reach() == Reach::Project;
+        if serves_unseen && self.names_an_address() {
+            return Some(Wish {
+                needs: Reach::Online,
+                tried: SERVES_UNSEEN.into(),
+            });
+        }
+        let state = self.state();
+        let (room, family) = (state.room.as_ref()?, state.family.as_ref()?);
+        room.wish(family)
+    }
+
+    pub async fn wishes(&self) -> Wish {
+        while self.status().is_running() {
+            sleep(BETWEEN_LOOKS).await;
+            if let Some(wish) = self.wish() {
+                return wish;
+            }
+        }
+        pending().await
+    }
+
+    pub fn let_online(&self) -> bool {
+        let mut state = self.state();
+        let (room, family) = (state.room.as_ref(), state.family.as_ref());
+        let is_open = room
+            .zip(family)
+            .is_some_and(|(room, family)| room.let_online(family));
+        if is_open {
+            state.reach = Reach::Online;
+        }
+        is_open
     }
 
     pub fn stay_locked(&self) {
@@ -213,6 +266,10 @@ impl Running {
 
     pub fn may_leave_the_lock(&self) -> bool {
         self.is_locked() && !self.0.stays.load(Ordering::Relaxed)
+    }
+
+    pub fn misses_what_the_lock_hides(&self, output: &str) -> bool {
+        project_lock::hides(&self.0.text, &self.0.folder, output)
     }
 
     pub fn news(&self) -> watch::Receiver<u64> {

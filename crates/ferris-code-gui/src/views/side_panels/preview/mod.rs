@@ -25,6 +25,7 @@ use crate::views::side_panels::preview::talks::aside::aside;
 use crate::views::side_panels::preview::talks::team::team;
 use crate::views::side_panels::preview::top::tabs::tabs;
 
+pub use crate::views::side_panels::preview::document::line_note_input;
 pub use crate::views::side_panels::preview::site::{
     ROUNDING as SITE_ROUNDING, view_id as site_view,
 };

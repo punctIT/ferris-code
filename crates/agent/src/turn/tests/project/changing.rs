@@ -1,5 +1,6 @@
 use common::{Permission, PermissionMode, ToolOutput};
 
+use crate::project::commands::Reach;
 use crate::turn::tests::*;
 use crate::web::Engine;
 
@@ -130,7 +131,10 @@ fn plan_mode_writes_nothing_and_runs_nothing() {
     let bench = Bench::new("changing-plan", &[]);
     bench.kit.permissions.set_mode(PermissionMode::Plan);
     let command_text = "echo x > made.txt";
-    bench.kit.permissions.always_allow(command_text, false);
+    bench
+        .kit
+        .permissions
+        .always_allow(command_text, Reach::Everything);
     let results = bench.work(&[
         read("sum.txt"),
         edit("sum.txt", "5", "4"),

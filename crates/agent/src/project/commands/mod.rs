@@ -22,8 +22,8 @@ pub use process::system::set_apart;
 pub(crate) use process::system::{Family, about_shell};
 pub use project_lock::is_possible as lock_is_possible;
 pub(crate) use project_lock::{
-    LIMITS as LOCK_LIMITS, SIGNS as LOCK_SIGNS, WAY_OUT, is_ready as lock_is_ready,
-    never_works_in_the_lock,
+    LIMITS as LOCK_LIMITS, SIGNS as LOCK_SIGNS, SIGNS_OF_NO_INTERNET, Wish, at_least,
+    is_ready as lock_is_ready,
 };
 
 const PATIENCE: Duration = Duration::from_secs(120);

@@ -16,6 +16,7 @@ use crate::consent::allowed::project_file::{Lists, ProjectFile};
 pub enum Kind {
     Command,
     LockedCommand,
+    OnlineCommand,
     Site,
     Tool,
 }
@@ -26,12 +27,19 @@ pub struct Allowed {
 }
 
 impl Kind {
-    const ALL: [Self; 4] = [Self::Command, Self::LockedCommand, Self::Site, Self::Tool];
+    const ALL: [Self; 5] = [
+        Self::Command,
+        Self::LockedCommand,
+        Self::OnlineCommand,
+        Self::Site,
+        Self::Tool,
+    ];
 
     fn mark(self, entry: &str) -> String {
         let kind = match self {
             Self::Command => "command",
             Self::LockedCommand => "locked command",
+            Self::OnlineCommand => "online command",
             Self::Site => "site",
             Self::Tool => "tool",
         };

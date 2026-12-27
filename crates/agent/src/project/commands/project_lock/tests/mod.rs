@@ -12,10 +12,13 @@ use tokio::time::timeout;
 
 use crate::project::commands::{Reach, Running};
 
-const PATIENCE: Duration = Duration::from_secs(40);
+pub const PATIENCE: Duration = Duration::from_secs(40);
 
 fn run(text: &str, folder: &Path) -> (i32, String) {
-    let running = Running::start(text, folder, Reach::Project).unwrap();
+    finish(&Running::start(text, folder, Reach::Project).unwrap())
+}
+
+fn finish(running: &Running) -> (i32, String) {
     let runtime = Builder::new_current_thread().enable_all().build().unwrap();
     let ended = runtime.block_on(async { timeout(PATIENCE, running.ended()).await });
     ended.expect("the command never ended");

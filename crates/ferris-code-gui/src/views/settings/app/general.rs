@@ -39,11 +39,11 @@ pub(in crate::views::settings) fn show(ui: &mut Ui, cx: &mut ViewContext<'_>) {
         },
     );
     if let Some(lock) = cx.store.lock.filter(|lock| lock.possible) {
-        let label = "Keep commands in the project";
+        let label = "Run commands in a sandbox";
         setting(
             ui,
             label,
-            "What the agent runs can't write outside the project folder. When a command needs more, you are asked first.",
+            "What the agent runs can only change the project, can't open your other files and has no internet. When a command needs more, you are asked first.",
             60.0,
             |ui| {
                 if widgets::toggle(ui, lock.on, label).clicked() {

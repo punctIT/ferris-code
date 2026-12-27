@@ -5,7 +5,7 @@
 | `turn/`        | `run`: one answer, from the question to the last word |
 | `turn/agent_loop/` | Goes from one step to the next: `connect_servers.rs` starts the MCP servers, `user_messages.rs` reads what the user wrote meanwhile, `team_news.rs` what the helpers sent, `sleeping.rs` waits for commands and helpers without asking the model, `repetition_guard.rs` stops a model that goes in circles, `final_review/` looks back before the end, `shared_tasks.rs` takes the next task of the team |
 | `turn/model_calls/` | What is asked of a model besides the next step: `retry.rs` waits and tries again, `summarize.rs` makes room in a long conversation, `draw_picture.rs` has pictures made |
-| `turn/step/`   | Does what the model asked for, grouped like the tools: `files/`, `web/`, `user/`, `extensions/`, `commands.rs`. `tool_card.rs` is what the user sees of it |
+| `turn/step/`   | Does what the model asked for, grouped like the tools: `files/`, `commands/`, `web/`, `user/`, `extensions/`. `tool_card.rs` is what the user sees of it |
 | `provider/apis/` | The models, one module for each kind of API: `chat_completions/` for Ollama, Atomic Chat and everything that looks like them, `groq/`, `mistral/`, `deepseek/` and `open_router/` for what is different there, `responses/` for OpenAI, with a key or with a plan, `claude/` for Anthropic, through its SDK, and `gemini/` for Google |
 | `provider/transport/` | `http.rs` sends and listens, `events.rs` cuts a stream into events, `endpoint.rs` has addresses and keys, `rate_limits.rs` reads the limits in the headers, `request_queue.rs` lets agents through one by one after a limit |
 | `provider/plan/` | The ChatGPT plan of the user: `sign_in.rs` gets into it, `id_token.rs` and `rsa/` check who answered, `account.rs` is what is kept, `site.rs` has the addresses |
@@ -23,7 +23,7 @@
 | `machine/`     | How many agents and commands this computer can take at once |
 | `project/files/` | Changing files: `seen.rs` remembers what the model read, `text.rs` keeps line endings and encoding, `diff.rs` shows the difference, `journal/` can undo it |
 | `project/documents/` | Reads a Word document into the same pieces as Markdown (`common::Piece`): `word/` opens the file and reads what is in it, `plain_text.rs` writes it for the model |
-| `project/commands/` | Running commands. In `process/`, `shell.rs` prepares the shell, `system/` has the one of each system and holds everything a command started (on Windows, `sh_habits.rs` tells PowerShell 5.1 what `&&`, `||` and `/dev/null` mean, because models write them all the time), `transcript.rs` keeps what it printed, `noise.rs` leaves out what says nothing before the model gets it, `address.rs` sees when a server is ready, `running_command.rs` is one command; `kept.rs` remembers who started one in the background and who was told of its end; `project_lock/` keeps it from writing outside the project |
+| `project/commands/` | Running commands. In `process/`, `shell.rs` prepares the shell, `system/` has the one of each system and holds everything a command started (on Windows, `sh_habits.rs` tells PowerShell 5.1 what `&&`, `||` and `/dev/null` mean, because models write them all the time), `transcript.rs` keeps what it printed, `noise.rs` leaves out what says nothing before the model gets it, `address.rs` sees when a server is ready, `running_command.rs` is one command; `kept.rs` remembers who started one in the background and who was told of its end; `project_lock/` is the sandbox |
 | `project/workspace/` | `boundary.rs` decides what is inside the folder, `secrets.rs` which files may hold secrets |
 | `sign_in/`     | What a sign-in in the browser needs, for a plan and for an MCP server: `callback_page.rs` waits for the browser to come back, `one_time_secrets.rs` makes the proof, `token_answers.rs` reads what we are given, `PassKeeper` says where it is kept |
 | `mcp/`         | MCP servers: `definition/` reads `.mcp.json`, `connection/` greets the server and asks for its tools, `transport/` carries messages to a program (`stdio/`) or an address (`http/`), `tool/` makes the tools look like ours, `servers/` starts the servers, watches them and says how they are, `login/` signs in to those that ask for it |
@@ -106,7 +106,7 @@ Files that may hold secrets are asked for one by one, and `search` skips them an
 7. Otherwise the mode decides: edits are asked for or accepted, commands are always asked for.
 
 Every question after the second step goes through `PermissionMode::allows`, which says yes to all of them in *full auto*. The first step stays: both are closed in every mode.
-`ask_user` isn't offered then, and a call that comes anyway gets the answer that nobody is there. Commands still start in the lock, and `outside` still opens it. The app asks before it
+`ask_user` isn't offered then, and a call that comes anyway gets the answer that nobody is there. Commands still start in the sandbox, and only `outside` leaves it. The app asks before it
 turns the mode on, and `PermissionMode::next`, behind `Shift+Tab`, goes around it.
 
 The mode is shared with the running turn, so a change counts from the next step.
@@ -143,7 +143,7 @@ are done, then new ones called *Agent 1*, *Agent 2*… Nobody hands out the task
 - `Post::leaves` gives back the task of a helper that failed or was stopped. After two of them the task is `Failed`.
 - The lead gets all results in one note when everybody is back, and what is left if something is. If the user writes before that, it gets the results so far.
 - The board says what changed (`Progress::Shared`). The service saves only those tasks and sends them on, so a long list costs nothing while nothing happens.
-- `share_tasks` isn't offered in plan mode, nor to a very small budget before the user asks for agents.
+- `share_tasks` isn't offered in plan mode, nor before a team is expected (see *What a request leaves out* below).
 
 **When there are many.** Sixty-four helpers must not mean sixty-four of everything:
 
@@ -177,8 +177,8 @@ When the user writes to a helper that is done and the lead is quiet, `turn::assi
 **What it costs.** Working together must not cost more than it saves, so:
 
 - Nobody asks whether there is a letter. It goes along with a step that is taken anyway.
-- The lead has `tell_agent` from the start, because a tool that appears later would change the beginning of the request, which providers keep. Only with
-  a very small budget does it wait for the first helper. A helper always has it, also when it is alone, because the next one may start a moment later.
+- The lead gets `tell_agent` when the user speaks of agents or the first helper starts. The start of the request changes that one time, but no conversation
+  without helpers pays for it. A helper always has it, also when it is alone, because the next one may start a moment later.
 - Who is in the team stands in a short note after the task, not in the instructions, so these stay the same for all of them.
 - A helper that is called back goes on with what it has read, instead of a new one reading it again.
 - A letter has 4,000 bytes at most, a helper writes 15, and its teammates call it back 6 times at most. So two of them can't keep each other busy for ever.
@@ -207,7 +207,7 @@ difference for the card, and `apply` checks again before it writes. `Journal` fi
 each file back as it was at a question of the user, and leaves alone every file that is no longer what the agent wrote.
 
 **Running commands.** A command gets one pipe for everything it prints, and nothing to read. The model sees the end and
-the beginning of a long output, 30,000 bytes at most, with the middle left out. One that takes longer than `Commands::patience`, two minutes, goes on
+the beginning of a long output, with the middle left out. One that takes longer than `Commands::patience`, two minutes, goes on
 in the background, unless the model said after how many `seconds` to stop it. What runs in the background is a `Process`, which `check_command` can read or stop.
 
 The model can name a `folder` of the project; the command then begins with a `cd`, so the card and a yes for ever show exactly what runs. One for the background is watched for 8 seconds, or as long as the model says, and
@@ -228,25 +228,31 @@ from the user ends the waiting.
 - A model that looks again anyway, within a minute of its last look, waits longer each time: 1, 4, then 15 minutes, or until there is something to tell.
 - If the user stops the agent, the commands go on. Their end is told with the next message, and if they still run the next answer waits for them.
 
-**Commands stay in the project.** On Windows `project/commands/project_lock/` starts a command with a copy of the user's token that is
-`WRITE_RESTRICTED`: Windows then allows a write only where a mark of ours is on the list of the folder. The mark is a SID that no
-account has, one for each project, and `folder.rs` puts it on the project and on a temporary folder. `.git` gets an entry that says no, and
-is held open meanwhile, so it can't be renamed away. The model asks for `outside` when a command needs more, and that is another
-question (`RunsCommand` instead of `RunsLocked`). A yes for ever inside the lock never counts outside it; the other way round it does, and such a command starts without the lock at once. What the lock doesn't do:
+**Commands run in a sandbox.** `Reach` says how far a command gets: `Project`, `Online` (the same with internet) or `Everything`, which is no sandbox at all. The sandbox is `project/commands/project_lock/`, with one
+folder for each system, and [Windows and Linux](systems.md#the-sandbox-on-windows) says how each one is built. What both share:
 
-- it doesn't limit reading or the network, because a restricted token can't;
-- it doesn't stop deleting outside the project, because for Windows deleting is a right of its own, not a write;
-- the programs of Git Bash don't start, because they want to write to something they share;
-- Node and Python can't start other programs and read what they print (`spawn EPERM`, `WinError 5`), because Windows lets only the user, not our mark, write to the pipes it makes. So `npm`, `npx`, most tools built on them and `uvicorn --reload` need more, and so does `docker`, which talks to its engine through such a pipe.
+- *Everything is closed until something opens it.* On both systems the command gets a list of places, and what isn't on it can't be reached. A forgotten place is then a command that asks, not a file that leaks.
+- `surroundings/` makes that list: a home folder of its own in the temporary folder, and to read, the tools the user has in theirs (`tools.rs`). It leaves out variables that look like a key (`secrets.rs`).
+- `Room` holds what lives as long as the command. `Room::wish` tells what a command tries and can't do while it still runs, and `Room::let_online` gives it the internet without starting it again. On Linux both
+  do nothing, because there a command without internet has an error in a moment, and its network can't be changed later.
+- `needs/` knows by name what will want more (`at_least`), so the user is asked once, before it starts. `System` has what differs between the systems.
 
-**What the lock stops isn't left to the model**, because small ones take a refusal for an error of the command and try something else. `windows/too_small.rs` knows by name the programs that never work in the lock, so they start without it, after `RunsCommand`. For
-all others `turn/step/commands/leave_lock.rs` looks for the `SIGNS` of a refusal in what a locked command wrote, also one in the background, and the app itself asks (`LockStoppedIt`). After a yes the same command runs again in the same step, and the model sees only the second result.
-A no is told to the model with the output, and is remembered for that command as long as the session is open. In full auto nobody is asked, so there `LIMITS` of that system is added to the output and the model has to say `outside` itself: leaving the lock stays something somebody decided.
+**What the sandbox stops isn't left to the model**, because small ones take a refusal for an error of the command and try something else. `turn/step/commands/needs_more.rs` looks at three things: the wish of
+a command that still runs, the `SIGNS` of a refusal in what it wrote and `SIGNS_OF_NO_INTERNET`. Then the app itself asks, and after a yes the same command goes on, or runs again in the same step. The model sees only the last result. A no is told to the model with
+the output, and is remembered for that command as long as the session is open.
 
-On Linux the command gets [a view of the disk of its own](systems.md#how-it-works-on-linux), where only the project and a temporary folder can be written. There it can't delete
-outside the project either; reading and the network stay open.
+| `Concern`       | When                                                  |
+| --------------- | ----------------------------------------------------- |
+| `RunsLocked`    | Before a command starts in the sandbox                |
+| `RunsOnline`    | Before one that is known to need the internet         |
+| `RunsCommand`   | Before one that starts without the sandbox            |
+| `WantsInternet` | One in the sandbox tried to go online                 |
+| `LockStoppedIt` | One in the sandbox needs more than the internet       |
 
-So the card says exactly that, on each system, and nothing calls it a sandbox. Where there is no lock, `project_lock/missing.rs` says so and the setting isn't shown.
+A yes for ever is kept with its `Reach` and never counts for more than that; for less it does. The model can say from the start what a command `needs`: `internet` or `outside`. In full auto nobody is asked: the internet is given, but the sandbox is left only when the
+model says `outside` itself, and `LIMITS` in the output tells it so. Leaving the sandbox stays something somebody decided.
+
+Where there is no sandbox, `project_lock/missing.rs` says so, the setting isn't shown, and the question says that the command can do anything.
 
 **Looking back.** `Review` watches the calls of a turn. Before the turn ends it looks for steps that never began, a command that failed after a change, three edits or two changed
 files that nothing looked at since, and last words that end with a colon. A list where only the active step is left is closed by the app itself, without another request. All of it is known without a model, so a turn with nothing left ends as fast as before. Otherwise one message says what

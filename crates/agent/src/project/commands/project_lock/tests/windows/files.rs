@@ -16,15 +16,21 @@ fn a_locked_command_works_in_the_project_and_nowhere_else() {
     test.write("other/safe.txt", "safe");
     let app = test.path().join("app");
     assert!(!is_ready(&app));
-    let inside = "Add-Content old.txt ' and new'; Remove-Item deep/gone.txt; mkdir made | Out-Null; 'x' > made/a.txt; Move-Item made/a.txt made/b.txt; 'y' > \"$env:TEMP\\t.txt\"; cmd /c \"echo z> cmd.txt\"; Get-Content ../other/safe.txt; exit 0";
+    let inside = "Add-Content old.txt ' and new'; Remove-Item deep/gone.txt; mkdir made | Out-Null; 'x' > made/a.txt; Move-Item made/a.txt made/b.txt; 'y' > \"$env:TEMP\\t.txt\"; cmd /c \"echo z> cmd.txt\"; Get-Content made/b.txt; exit 0";
     let (code, output) = run(inside, &app);
-    assert_eq!((code, output.as_str()), (0, "safe"));
+    assert_eq!((code, output.as_str()), (0, "x"));
     assert!(is_ready(&app));
     let old = fs::read_to_string(app.join("old.txt")).unwrap();
     assert!(old.starts_with("old and new") && app.join("made/b.txt").exists());
     assert!(app.join("cmd.txt").exists() && !app.join("deep/gone.txt").exists());
 
     let outside = [
+        "Get-Content ../other/safe.txt -ErrorAction Stop",
+        "Get-ChildItem ../other -ErrorAction Stop",
+        "cmd /c type ..\\other\\safe.txt",
+        "Remove-Item ../other/safe.txt -ErrorAction Stop",
+        "cmd /c del ..\\other\\safe.txt; if (Test-Path ../other) { exit 1 }; exit 1",
+        "cmd /c mklink /J way ..\\other; Get-Content way/safe.txt -ErrorAction Stop",
         "'x' > ../other/safe.txt",
         "'x' > ../other/new.txt",
         "Rename-Item ../other/safe.txt moved.txt",
@@ -34,7 +40,6 @@ fn a_locked_command_works_in_the_project_and_nowhere_else() {
         "Move-Item .git moved",
         "Remove-Item -Recurse -Force .git",
         "cmd /c \"echo x> ..\\other\\new.txt\"",
-        "'x' > \"$env:USERPROFILE\\ferris-lock-test.txt\"",
         "New-ItemProperty HKCU:\\Environment ferris-lock-test -Value 1",
         "icacls . /grant Everyone:F",
         "icacls ..\\other /grant Everyone:F",

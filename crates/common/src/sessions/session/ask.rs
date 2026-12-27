@@ -58,6 +58,8 @@ pub enum Concern {
     ChangesFiles,
     RunsCommand,
     RunsLocked,
+    RunsOnline,
+    WantsInternet,
     LockStoppedIt,
     StartsServer,
     UsesServer,

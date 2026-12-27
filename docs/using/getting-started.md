@@ -59,8 +59,8 @@ It isn't made for macOS. [Another system](../developing/systems.md#another-syste
 
 ## Fonts
 
-The fonts from the design are optional; [assets/fonts](../../assets/fonts/README.md) lists them. Without
-them the app uses the fonts of your system.
+The app uses the fonts of your system. Choose others under **Settings → Appearance**, or in a [theme](themes.md). If you build it yourself, it can also have
+the fonts of its design: [assets/fonts](../../assets/fonts/README.md) lists them.
 
 ---
 

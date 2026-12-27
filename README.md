@@ -86,12 +86,14 @@ Connect a provider, see what is left of its limits, choose the models of your ag
 ## What it can do
 
 - **Works in your project**: finds its way through the files, changes them, runs commands, and shows every step.
-- **Asks first**: you see every change, command and web page before you agree, and you can undo what it wrote. Its
-  commands can't write outside the project. Or turn on [full auto](docs/using/using-the-agent.md#full-auto), and it works to the end without a question.
+- **Asks first**: you see every change, command and web page before you agree, and you can undo what it wrote. Or turn on [full auto](docs/using/using-the-agent.md#full-auto), and it works to the end without a question.
+- **Keeps commands in a sandbox**: they change only your project, can't open your personal files and have no internet, until you
+  [say yes to more](docs/using/using-the-agent.md#the-sandbox). The page also says what a sandbox can't do.
 - **Plans**: in plan mode it looks around and shows you a plan before anything changes.
 - **Works as a team**: it sends helper agents, the built-in ones or your own, on the same model or on others you allow, up to 64 at work at the same time.
   They take the next task from a [shared list](docs/using/extending/agents.md#a-shared-list-of-tasks) by themselves.
   They [write to each other](docs/using/extending/agents.md#they-work-as-a-team) when one finds what another has to know, and you can talk to each of them.
+- **Takes notes on the code**: open a file, press the **+** at a line and say [what should change there](docs/using/panel/files.md#write-to-the-agent-about-a-line).
 - **Listens while it works**: tell it more at any moment and it goes on with both, or ask on the side with
   [`/btw`](docs/using/using-the-agent.md#asking-on-the-side), in a small chat that knows the work and leaves it alone.
 - **Knows the web**: searches it, reads pages, and opens them next to the conversation, where it can also look at the site you are
@@ -137,8 +139,8 @@ through your first task.
 | [Getting started](docs/using/getting-started.md)             | Install it, start it, give it a first task                       |
 | [On Linux](docs/using/linux.md)                              | Install it there, what it needs, and what depends on your desktop |
 | [Providers](docs/using/providers.md)                         | Connect a model, also one on another computer, and what it costs |
-| [Working with the agent](docs/using/using-the-agent.md)      | What it asks, modes, plans, side chats, pictures, git, undo      |
-| [Files and documents](docs/using/panel/files.md)             | PDF, Word, Markdown, pictures and code in the panel              |
+| [Working with the agent](docs/using/using-the-agent.md)      | What it asks, the sandbox, modes, plans, side chats, git, undo   |
+| [Files and documents](docs/using/panel/files.md)             | PDF, Word, Markdown, pictures and code, with notes on a line     |
 | [Ferris Studio](docs/using/panel/ferris-studio.md)           | Design the pages of your app on a board, and change them         |
 | [Web pages](docs/using/panel/web-pages.md)                   | Search, sites in the panel, and pages the agent reads            |
 | [Agents](docs/using/extending/agents.md)                     | Helper agents, how to talk to them, and how to write your own      |

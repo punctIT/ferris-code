@@ -1,15 +1,16 @@
 mod check;
 mod ended;
 mod follow;
-mod leave_lock;
+mod needs_more;
 mod run;
 
 use std::time::Duration;
 
 use common::{ProcessStatus, ToolOutput};
 
-use crate::project::commands::{LOCK_LIMITS, LOCK_SIGNS, Running};
+use crate::project::commands::{LOCK_LIMITS, Running};
 use crate::tools::Report;
+use crate::turn::step::commands::needs_more::was_kept_out;
 
 pub(in crate::turn) use ended::tell_the_end;
 
@@ -22,11 +23,6 @@ const TIME_TO_STOP: Duration = Duration::from_secs(5);
 const NOTHING: &str = "[It wrote nothing]";
 const NOTHING_NEW: &str = "[Nothing new since your last look]";
 const ONLY_NEW: &str = "[Only what is new since your last look:]";
-
-fn was_kept_out(output: &str) -> bool {
-    let output = output.to_lowercase();
-    LOCK_SIGNS.iter().any(|sign| output.contains(sign))
-}
 
 fn output_of(running: &Running, most_bytes: usize) -> String {
     let was_heard = running.was_heard();
@@ -43,7 +39,9 @@ fn output_of(running: &Running, most_bytes: usize) -> String {
         (false, false) => output,
         (false, true) => format!("{ONLY_NEW}\n{output}"),
     };
-    if running.may_leave_the_lock() && !went_well && was_kept_out(&told) {
+    if let Some(wish) = running.wish() {
+        told = format!("{told}\n[{}.]\n{LOCK_LIMITS}", wish.tried);
+    } else if running.may_leave_the_lock() && !went_well && was_kept_out(&told, running) {
         told = format!("{told}\n{LOCK_LIMITS}");
     }
     told

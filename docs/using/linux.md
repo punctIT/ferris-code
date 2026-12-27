@@ -53,13 +53,13 @@ password once. If you say no, the app starts without your keys; start it again t
 
 **Without a graphics card** the processor draws everything, and it has a lot to do. Turn on **Settings → Appearance → Reduce motion**.
 
-## Commands stay in the project
+## The sandbox
 
-As on Windows, a command of the agent [can't write outside the project](using-the-agent.md#commands-and-the-folder). Here it can't
-delete anything outside either, and it gets a `/tmp` of its own.
+As on Windows, the commands of the agent run in a [sandbox](using-the-agent.md#the-sandbox). Here it is closer still: your other files, other programs and the sockets of the
+system aren't there at all, the rest of the system can only be read, and without your yes it has no network, not even for the names of sites.
 
 The system has to allow it: Ubuntu 24.04 lets only programs it knows do this. The package tells it about ferris-code; the archive can't.
-If **Settings → General** has no *Keep commands in the project*, your system doesn't allow it, and a command you agree to can reach
+If **Settings → General** has no *Run commands in a sandbox*, your system doesn't allow it, or you started the app as `root`. A command you agree to can then reach
 everything you can. The question says so each time.
 
 ## What depends on your desktop

@@ -1,9 +1,11 @@
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Popup};
 
+use common::SessionId;
+
 use crate::app::FerrisCodeApp;
 use crate::state::Action;
 use crate::ui::text::selection;
-use crate::views::side_panels::preview::side_input;
+use crate::views::side_panels::preview::{line_note_input, side_input};
 
 impl FerrisCodeApp {
     pub(in crate::app) fn shortcuts(&self, ctx: &egui::Context, actions: &mut Vec<Action>) {
@@ -32,6 +34,21 @@ impl FerrisCodeApp {
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
         {
             actions.push(Action::AskToRename(id));
+        }
+        let is_written = |(session, path): &(SessionId, String)| {
+            ctx.memory(|m| m.has_focus(line_note_input(*session, path)))
+        };
+        let written = self
+            .state
+            .preview
+            .notes
+            .keys()
+            .find(|note| is_written(note));
+        if let Some((_, path)) = written
+            && !Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            actions.push(Action::CloseLineNote(path.clone()));
         }
         if let Some((talk, can_stop)) = self.side_talk_in_use(ctx)
             && !self.state.settings.open

@@ -8,7 +8,7 @@ the parts it needs, changes files, runs commands, and shows every step.
 It asks you first when it wants to:
 
 - **change a file**: you see the difference before you agree;
-- **run a command**: you see all of it, every time, and whether it can [write outside the project](#commands-and-the-folder);
+- **run a command**: you see all of it, every time, and whether it stays in the [sandbox](#the-sandbox);
 - open something **outside** the folder;
 - **[search the web](panel/web-pages.md#searching)**: you see the words;
 - read a **[web page](panel/web-pages.md)**, open it for you in the panel, or look at the one that is open there: you see its whole address;
@@ -24,42 +24,70 @@ also ask you a question of its own, with answers to pick from.
 What you always allow counts only in the project where you said it, and is kept there, in `.ferris/allowed.toml`:
 
 ```toml
+locked-commands = ["pytest"]
+online-commands = ["pip install -r requirements.txt"]
 commands = ["npm run dev"]
-locked-commands = ["npm test"]
 sites = ["docs.example.com"]
 tools = []
 ```
 
-- `locked-commands` may run only [inside the project](#commands-and-the-folder), `commands` also without that limit.
+- `locked-commands` may run in the [sandbox](#the-sandbox), `online-commands` there and with internet, and `commands` without the sandbox.
 - Delete a line and you are asked again. The agent can't change this file with its tools.
 - It counts only for what **you** approved on **this** computer. When a project you downloaded brings such a file, or you copy the folder somewhere else, you are asked once more for each.
 - Git doesn't see the folder. If you want to share it, delete `.ferris/.gitignore`; the others are still asked.
 
-## Commands and the folder
+## The sandbox
 
-The commands of the agent can change files only in the project and in a temporary folder of their own; writing
-anywhere else, or in `.git`, is refused. Some need more: an install, a build that fills a shared cache, `git commit`, Docker. There is nothing
-wrong with these commands, they only need a yes to run without the limit:
+Every command of the agent runs in a sandbox. It can work on your project, and nearly everything else on the computer is closed to it:
 
-- **When the limit stops one**, you see what it wrote and the question *Can I run it again without the limit?* After a yes the same command starts again
-  from the beginning. After a no it isn't asked again in this session, and the agent has to find another way.
-- **Some are known to need more**, such as `docker`, `npm` and `npx` on Windows. For them you are asked only once, before they start.
-- **A command in `commands`** of the file above has your yes already and runs without the limit at once.
+| In the sandbox                                       | What a command can do                                                                   |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Files of the project                                 | Read and change them, but not `.git` or `.ferris`                                       |
+| Your other files: documents, keys, the browser, other projects | Nothing. It can't read, list, change or delete them. On Windows, what every account may open [stays open](#what-it-doesnt-protect-you-from) |
+| Tools you installed, such as Python, Node or Rust    | Run them and read their files                                                           |
+| The internet                                         | Nothing, until you say yes                                                              |
+| Saved passwords, the clipboard, other programs and their windows | Nothing                                                                     |
+| Variables that look like a key, such as `OPENAI_API_KEY` | They are left out                                                                   |
 
-You can turn the limit off for all of them under **Settings → General → Keep commands in the project**.
+It gets an empty home folder and a temporary folder of its own, one for each project, so what it keeps there never mixes with yours.
 
-What to know about it:
+### When a command needs more
 
-- **It limits writing, not reading or the internet.** A command can still read what you can and send it somewhere.
-- **On Windows it doesn't stop every deletion.** Windows lets a program delete a file outside the project if you could delete it yourself. On Linux it can't.
-- On Windows the first command in a big project waits a few seconds, once, while the folder is prepared. In its security settings you may see an
-  entry called *Account Unknown*: that is the mark that lets those commands in, and it does nothing else.
-- On Windows, programs of Git Bash don't start inside the limit, Docker can't be reached, and Node and Python can't start more of themselves, which `npm`, most web
-  tools and `uvicorn --reload` do.
-- On Linux the system has to allow it: [On Linux](linux.md#commands-stay-in-the-project) says when it doesn't.
+There is nothing wrong with a command that needs more, it only needs a yes:
 
-> **Read a command before you agree**, and more carefully before you always allow it. Without the limit it can change anything you
-> can.
+- **The internet.** When a command tries to go online, you are asked *Can it use the internet?* After a yes it stays in the sandbox and goes on. For those known to need it,
+  such as `pip install`, you are asked before they start. What is in the project could then be sent out, so look at what it is.
+- **More than that**: `git commit`, Docker, a program with a window, an install for the whole computer. You see what stopped it and the question *Can I run it again without the
+  sandbox?* After a yes the same command starts again from the beginning, with your rights. Some are known to need this, such as `docker` everywhere and `npm` on Windows, so
+  you are asked only once, before they start.
+- **After a no** it isn't asked again in this session, and the agent has to find another way.
+
+You can turn the sandbox off for all commands under **Settings → General → Run commands in a sandbox**.
+
+> **Read a command before you agree to run it without the sandbox**, and more carefully before you always allow it. There it can do anything you can.
+
+### What it doesn't protect you from
+
+No sandbox is perfect. This is what stays open in ours:
+
+- **What it writes in the project is real.** A script, a build file or a test that it changed runs with your rights when you start it yourself later. Look at the
+  changes first.
+- **What a command prints goes to the model**, also when it is a file with secrets of the project, such as `.env`.
+- **On Windows it can read what every account of the computer may read**, such as `Program Files`, most of the registry and often a second disk. In a few folders that every account may write to, such as parts
+  of `C:\ProgramData`, it can write too.
+- **On Windows it can still ask for the address of a site**, although it can't connect to it. A program made for that could send out a few letters at a time this way.
+- **A mistake in Windows, in Linux or in ferris-code** could open a way out. If you find one, [tell us](../../CONTRIBUTING.md#report-a-problem).
+
+For code you don't trust at all, use another computer or a virtual machine.
+
+### Good to know
+
+- On Windows the first command in a big project waits a few seconds, once, while the folder is prepared. In the security settings of the project and of your tools you may see an
+  entry called *Account Unknown*: that is the mark that lets these commands in, and it does nothing else.
+- On Windows a server on your own computer, such as `localhost:3000`, is reached without a question. On Linux the sandbox has a network of its own, so a server
+  needs the yes for the internet before you can open it.
+- On Windows, programs of Git Bash don't start in the sandbox, and Node and Python can't talk to other programs they start, which `npm`, most web tools and `uvicorn --reload` do.
+- On Linux the system has to allow it: [On Linux](linux.md#the-sandbox) says when it doesn't.
 
 ## Modes
 
@@ -81,7 +109,7 @@ may hold secrets. It has no questions of its own either; when something isn't cl
 
 The app asks you once, when you turn it on, and `Shift+Tab` never gets there by accident. A plan can start this way too. What stays the same:
 
-- a command starts [inside its limit](#commands-and-the-folder), except those known to need more. When the limit stops one, the agent decides whether to run it without, and nobody is asked;
+- a command starts in the [sandbox](#the-sandbox), except those known to need more. It gets the internet when it wants it, and when the sandbox stops it, the agent decides whether to run it without. Nobody is asked;
 - fields for passwords and cards on a page in the panel stay closed to the agent;
 - `Esc` stops it at any moment, and [Undo](#undo) puts back the files it changed, but not what a command did.
 
