@@ -7,7 +7,7 @@ use eframe::egui::{
 
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{self};
+use crate::ui::widgets;
 
 pub(super) fn section(ui: &mut Ui, title: &str) -> Rect {
     ui.add_space(10.0);

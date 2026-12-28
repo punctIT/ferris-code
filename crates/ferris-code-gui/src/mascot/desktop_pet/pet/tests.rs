@@ -1,7 +1,7 @@
 use common::SessionId;
 
 use super::*;
-use crate::state::popups::notices::News;
+use crate::state::popups::notices::{News, Place};
 
 fn resting_pet() -> Pet {
     let mut pet = Pet::new(SharedNotices::default());

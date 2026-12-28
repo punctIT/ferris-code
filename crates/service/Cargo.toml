@@ -12,6 +12,7 @@ base64.workspace = true
 chrono.workspace = true
 common.workspace = true
 keyring.workspace = true
+sandbox.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

@@ -7,10 +7,11 @@ members = [
     "crates/ferris-code-gui",
     "crates/ferris-code-cui",
     "crates/installer",
+    "crates/sandbox",
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -18,6 +19,7 @@ license = "MIT"
 [workspace.dependencies]
 agent = { path = "crates/agent" }
 common = { path = "crates/common" }
+sandbox = { path = "crates/sandbox" }
 service = { path = "crates/service" }
 
 serde = { version = "1", features = ["derive"] }

@@ -7,7 +7,7 @@ use crate::state::{Action, EarlierWish};
 use crate::ui::icons::Icon;
 use crate::ui::text::selection;
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{self};
+use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::shared::content::output;
 use crate::views::side_panels::preview::header;

@@ -22,7 +22,9 @@
 2. [Development](developing/development.md): build it, check it, and where to make a change
 3. [Windows and Linux](developing/systems.md): where the code of each system is, and how to add another
 4. [Architecture](developing/architecture.md): how the parts work together
-5. [The service](developing/service.md): sessions, providers, permissions and what is kept on disk
-6. [The agent](developing/agent.md): models, tools, the web and what fits in a request
-7. [The desktop app](developing/desktop-app.md): views, state, Ferris and the system
-8. [The installer](developing/installer.md): what makes the files for Windows and Linux, and how to make a release
+5. [The shared types](developing/parts/common.md): what the app and the service both know
+6. [The service](developing/parts/service.md): sessions, providers, permissions and what is kept on disk
+7. [The agent](developing/parts/agent.md): models, tools, the web and what fits in a request
+8. [The sandbox](developing/parts/sandbox.md): how a command is kept in its project on each system, and what stays open
+9. [The desktop app](developing/parts/desktop-app.md): views, state, Ferris and the system
+10. [The installer](developing/parts/installer.md): what makes the files for Windows and Linux, and how to make a release

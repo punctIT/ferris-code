@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "agent"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anthropic",
  "base64",
@@ -155,19 +155,17 @@ dependencies = [
  "globset",
  "ignore",
  "image",
- "libc",
  "miniz_oxide 0.9.1",
  "openssl",
  "regex",
  "reqwest",
  "roxmltree",
- "rustix 1.1.6",
+ "sandbox",
  "serde",
  "serde_json",
  "sha2",
  "similar",
  "tokio",
- "win32job",
  "windows",
  "windows-sys 0.61.2",
 ]
@@ -903,7 +901,7 @@ checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
 name = "common"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "interprocess",
  "serde",
@@ -1518,14 +1516,14 @@ dependencies = [
 
 [[package]]
 name = "ferris-code-cui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "common",
 ]
 
 [[package]]
 name = "ferris-code-gui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bytemuck",
  "common",
@@ -2617,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "installer"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "embed-resource",
  "flate2",
@@ -4346,6 +4344,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sandbox"
+version = "0.1.2"
+dependencies = [
+ "common",
+ "libc",
+ "rustix 1.1.6",
+ "win32job",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4526,13 +4535,14 @@ dependencies = [
 
 [[package]]
 name = "service"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "agent",
  "base64",
  "chrono",
  "common",
  "keyring",
+ "sandbox",
  "secret-service",
  "serde",
  "serde_json",

@@ -7,11 +7,14 @@ keeps the sessions, the providers and the keys, and runs the agent. The **deskto
 
 This page is about how they work together. Each one has a page of its own, with what is in every folder:
 
-- [The service](service.md)
-- [The agent](agent.md)
-- [The desktop app](desktop-app.md)
+- [The service](parts/service.md)
+- [The agent](parts/agent.md)
+- [The desktop app](parts/desktop-app.md)
 
-A fourth one, [the installer](installer.md) (`crates/installer`), makes the files that others download. The app knows nothing about it.
+The commands of the agent run through [the sandbox](parts/sandbox.md) (`crates/sandbox`), so they reach only the project.
+What the app and the service both know, and how they talk, is in [the shared types](parts/common.md) (`crates/common`).
+
+One more, [the installer](parts/installer.md) (`crates/installer`), makes the files that others download. The app knows nothing about it.
 
 To build it and to find where a change goes, see [Development](development.md). What differs from one system to another is in
 [Windows and Linux](systems.md).
@@ -37,10 +40,7 @@ only read it, and every change goes through a single function.
 
 `ClientRequest` and `ServerEvent` live in `crates/common/src/connection/protocol.rs`.
 
-Everything both sides know is in `crates/common`: `connection/` (the pipe and the protocol), `sessions/`,
-`providers/`, `project/`, `prompts/`, `mcp/`, `web/`, and `data/`, which says where the app keeps its files, and brings along
-what it saved while it was called rust-code. The types are used by their name
-alone, `common::Message`, whatever folder they are in.
+[The shared types](parts/common.md) says what else is there.
 
 ## The connection
 
@@ -101,8 +101,8 @@ nothing by itself. Such an app also opens next to one that is already running.
 ## When an answer is ready
 
 `Store::apply` returns `Applied::AnswerReady` when a session becomes `Done`, and `Applied::AnswerNeeded` when the
-agent asks for something; `News` in `state/popups/notices.rs` names the two. Unless the user is looking at that
-session, `app/service/notices.rs` puts it in `state/popups/notices.rs`, which knows which notices are up, how long each one has
+agent asks for something; `News` in `state/popups/notices/` names the two. Unless the user is looking at that
+session, `app/service/notices.rs` puts it in `state/popups/notices/`, which knows which notices are up, how long each one has
 left and how far it has come in; it holds one for each session and at most three. `Done` lasts only a moment, so a
 notice stays until its time is up, unless the session gets busy again, is deleted or is opened. On every frame the
 app says where they belong:
@@ -152,4 +152,4 @@ The window is redrawn only when something asks for it. Animations ask through `u
 
 ---
 
-[All pages](../README.md) · Next: [The service](service.md)
+[All pages](../README.md) · Next: [The shared types](parts/common.md)

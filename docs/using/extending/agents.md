@@ -49,6 +49,8 @@ models fit, or none, no agent starts with another model behind your back.
 For work with many pieces, the main agent writes a list, and the agents take the next task by themselves until none is left. Ask for it in plain words:
 "make a list with everything that has to be done and let 6 agents work on it".
 
+![Four agents build a small site: the shared list fills with ticks, one of them is told to show both °C and °F, and one finds a mistake that another repairs](../../images/films/agent/team.gif)
+
 - A task can wait for others: the tests start after the code they test, and get what came out of it.
 - A task can be for one certain agent, by name.
 - What an agent can't finish goes to another one. If two of them give up on it, the task is marked as failed, and the main agent hears why.

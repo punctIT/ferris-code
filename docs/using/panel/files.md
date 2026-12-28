@@ -34,6 +34,8 @@ selected here, and one with a password needs its own program. On Linux, PDF file
 In a file of the project, point at a line of code and press the **+** next to its number. A small box opens under the line: write what should change there, such as *make this wider*, and send it.
 The agent gets the name of the file, the number of the line and what stands in it, so you don't have to explain where it is.
 
+![A note at line 4 of a weather report asks for a wider column, a second one at two other lines asks for whole degrees while the agent works, and both lines change in the open file](../../images/films/panel/notes-on-code.gif)
+
 - **More lines**: pull the **+** down or up before you let go.
 - **While the agent works** you can go on reading and writing notes. Each one waits like [any other message](../using-the-agent.md#telling-it-something-while-it-works), and nothing is stopped.
 - **A small dot** stays at the lines you wrote about, until the file changes.

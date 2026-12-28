@@ -64,6 +64,9 @@ impl Shelf<'_> {
 }
 
 pub fn read(file: &Path) -> Option<String> {
+    if !fs::metadata(file).ok()?.is_file() {
+        return None;
+    }
     let mut bytes = Vec::new();
     let file = File::open(file).ok()?;
     file.take(BIGGEST_FILE + 1).read_to_end(&mut bytes).ok()?;

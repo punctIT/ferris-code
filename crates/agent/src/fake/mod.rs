@@ -1,4 +1,3 @@
-mod folder;
 pub mod mcp;
 mod picture;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -14,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-pub use folder::TestFolder;
+pub use common::fake::TestFolder;
 pub use picture::picture;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub use plan::{EMAIL, FakePlan};

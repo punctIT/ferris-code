@@ -1,5 +1,7 @@
 pub mod connection;
 pub mod data;
+#[cfg(feature = "fake")]
+pub mod fake;
 mod mcp;
 mod project;
 mod prompts;

@@ -1,5 +1,5 @@
 mod grants;
-mod project_lock;
+mod in_sandbox;
 
 #[cfg(test)]
 mod tests;
@@ -10,15 +10,15 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use common::{Concern, PermissionMode};
+pub use sandbox::FERRIS_FOLDER;
+use sandbox::Reach as CommandReach;
 
 use crate::mcp::ServedTool;
-use crate::project::commands::Reach as CommandReach;
 use crate::project::workspace::Place;
 use crate::web::Address;
 pub use grants::{Grants, Reach};
-use project_lock::ProjectLock;
+use in_sandbox::InSandbox;
 
-pub const FERRIS_FOLDER: &str = ".ferris";
 pub const ALLOWED_FILE: &str = "allowed.toml";
 
 const ONLY_PLANS: &str = "The user has chosen plan mode: nothing can be changed and no command can run. Show your plan with propose_plan instead.";
@@ -35,7 +35,7 @@ pub enum Verdict {
 #[derive(Debug, Default)]
 pub struct Permissions {
     pub grants: Grants,
-    pub project_lock: ProjectLock,
+    pub in_sandbox: InSandbox,
     mode: Mutex<PermissionMode>,
     commands: Mutex<BTreeSet<(CommandReach, String)>>,
     served: Mutex<BTreeSet<String>>,
@@ -94,7 +94,7 @@ impl Permissions {
         if self.always_allows(command, outside) {
             return outside;
         }
-        self.project_lock.reach_of(command)
+        self.in_sandbox.reach_of(command)
     }
 
     pub fn set_served(&self, always_allowed: BTreeSet<String>) {

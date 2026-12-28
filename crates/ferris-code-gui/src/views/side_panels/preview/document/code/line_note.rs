@@ -59,6 +59,7 @@ pub fn line_note(
             top: 5,
             bottom: 5,
         });
+    let was_just_opened = note.is_new;
     let mut inside = ui.new_child(UiBuilder::new().max_rect(place));
     let shown = frame.show(&mut inside, |ui| {
         ui.set_width(ui.available_width());
@@ -104,6 +105,11 @@ pub fn line_note(
     });
     let height = shown.response.rect.height() + 2.0 * AROUND;
     ui.advance_cursor_after_rect(Rect::from_min_size(ui.cursor().min, vec2(width, height)));
+    if was_just_opened {
+        let middle = seen.center().x;
+        let whole = shown.response.rect.expand(AROUND);
+        ui.scroll_to_rect(whole.with_min_x(middle).with_max_x(middle), None);
+    }
     if closes {
         notes.open = None;
     }

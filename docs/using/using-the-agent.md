@@ -42,12 +42,12 @@ Every command of the agent runs in a sandbox. It can work on your project, and n
 
 | In the sandbox                                       | What a command can do                                                                   |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Files of the project                                 | Read and change them, but not `.git` or `.ferris`                                       |
+| Files of the project                                 | Read and change them, but not `.git`, `.ferris` and the settings in `.claude`, `.idea` and `.vscode`, which start programs |
 | Your other files: documents, keys, the browser, other projects | Nothing. It can't read, list, change or delete them. On Windows, what every account may open [stays open](#what-it-doesnt-protect-you-from) |
 | Tools you installed, such as Python, Node or Rust    | Run them and read their files                                                           |
 | The internet                                         | Nothing, until you say yes                                                              |
 | Saved passwords, the clipboard, other programs and their windows | Nothing                                                                     |
-| Variables that look like a key, such as `OPENAI_API_KEY` | They are left out                                                                   |
+| Variables that look like a key or hold one, such as `OPENAI_API_KEY` or an address with a password | They are left out                         |
 
 It gets an empty home folder and a temporary folder of its own, one for each project, so what it keeps there never mixes with yours.
 
@@ -71,10 +71,12 @@ You can turn the sandbox off for all commands under **Settings → General → R
 No sandbox is perfect. This is what stays open in ours:
 
 - **What it writes in the project is real.** A script, a build file or a test that it changed runs with your rights when you start it yourself later. Look at the
-  changes first.
+  changes first. A commit from the app is one of these: it runs the hooks of the repository, as git always does.
 - **What a command prints goes to the model**, also when it is a file with secrets of the project, such as `.env`.
 - **On Windows it can read what every account of the computer may read**, such as `Program Files`, most of the registry and often a second disk. In a few folders that every account may write to, such as parts
   of `C:\ProgramData`, it can write too.
+- **On Windows it can read the variables you saved for your account**, the ones in *Edit environment variables for your account*. If you keep a key there, a command could print it. Keys you give to
+  ferris-code are safe from this: they are with your saved passwords.
 - **On Windows it can still ask for the address of a site**, although it can't connect to it. A program made for that could send out a few letters at a time this way.
 - **A mistake in Windows, in Linux or in ferris-code** could open a way out. If you find one, [tell us](../../CONTRIBUTING.md#report-a-problem).
 
@@ -131,6 +133,8 @@ Sessions on the same provider share its limit, and two that work in the same fol
 The agent looks around, asks what it needs to know and shows you a plan. The plan opens in the panel on the right, where it
 is easy to read; the conversation keeps a row with its name, which opens it again. Nothing changes until you agree. You can say yes and be asked before each edit, yes and accept every edit, no, or write what should be different. After a yes it
 starts working in the mode you picked.
+
+![A plan opens on the right, the chance of rain is asked for and added, then the plan is approved and the agent makes the files it named](../images/films/agent/plan.gif)
 
 This is true for its [helpers](extending/agents.md) too. Until you say yes, they can only look something up for the plan, and the agents that do the work start after it. If you ask for
 agents in plan mode, the plan says who will do what.
@@ -297,6 +301,8 @@ and nothing a command did can be undone here.
 The **Git** tab of the panel, or a click on the branch, shows what you changed since the last commit. Choose the files, write what you
 did and press **Commit**. From there you can also start a branch, change to another one, push, and open the page of a new pull request
 in your browser, for GitHub, GitLab, Bitbucket and Codeberg.
+
+![A test fails: the agent finds two swapped digits, asks before it changes the file and before it runs the tests, then the change is read and committed on the right](../images/films/agent/failing-test-to-commit.gif)
 
 It uses the git you have installed, with your name and your sign-in, and does only what you click. The agent commits only with
 a command, and asks you like for any other.

@@ -8,14 +8,13 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use common::ProcessStatus;
+use sandbox::{Family, Locked, Reach, Room, Wish, code};
 use tokio::sync::watch;
 use tokio::time::sleep;
 
 use crate::project::commands::process::address::is_named_in;
 use crate::project::commands::process::shell;
-use crate::project::commands::process::system::{self, Family};
 use crate::project::commands::process::transcript::Transcript;
-use crate::project::commands::project_lock::{self, Locked, Room, SYSTEM, Wish};
 
 const LAST_WORDS: Duration = Duration::from_secs(1);
 const STACK: usize = 128 * 1024;
@@ -45,13 +44,6 @@ struct State {
     took: Option<Duration>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Reach {
-    Project,
-    Online,
-    Everything,
-}
-
 enum Started {
     Free(Child),
     Locked(Locked),
@@ -60,7 +52,7 @@ enum Started {
 impl Started {
     fn wait(&mut self) -> io::Result<i32> {
         match self {
-            Self::Free(child) => child.wait().map(system::code),
+            Self::Free(child) => child.wait().map(code),
             Self::Locked(child) => child.wait(),
         }
     }
@@ -85,7 +77,7 @@ impl Running {
         let started = Instant::now();
         let (mut child, family, room) = match reach {
             Reach::Project | Reach::Online => {
-                let (child, family, room) = project_lock::start(command, folder, reach, &writer)?;
+                let (child, family, room) = sandbox::start(command, folder, reach, &writer)?;
                 (Started::Locked(child), family, Some(room))
             }
             Reach::Everything => {
@@ -218,15 +210,15 @@ impl Running {
         self.state().reach
     }
 
-    pub fn is_locked(&self) -> bool {
+    pub fn is_in_sandbox(&self) -> bool {
         self.reach() != Reach::Everything
     }
 
     pub fn wish(&self) -> Option<Wish> {
-        if !self.may_leave_the_lock() {
+        if !self.may_leave_the_sandbox() {
             return None;
         }
-        let serves_unseen = !SYSTEM.shares_localhost && self.reach() == Reach::Project;
+        let serves_unseen = !sandbox::shares_localhost() && self.reach() == Reach::Project;
         if serves_unseen && self.names_an_address() {
             return Some(Wish {
                 needs: Reach::Online,
@@ -260,16 +252,16 @@ impl Running {
         is_open
     }
 
-    pub fn stay_locked(&self) {
+    pub fn stay_inside(&self) {
         self.0.stays.store(true, Ordering::Relaxed);
     }
 
-    pub fn may_leave_the_lock(&self) -> bool {
-        self.is_locked() && !self.0.stays.load(Ordering::Relaxed)
+    pub fn may_leave_the_sandbox(&self) -> bool {
+        self.is_in_sandbox() && !self.0.stays.load(Ordering::Relaxed)
     }
 
-    pub fn misses_what_the_lock_hides(&self, output: &str) -> bool {
-        project_lock::hides(&self.0.text, &self.0.folder, output)
+    pub fn misses_what_the_sandbox_hides(&self, output: &str) -> bool {
+        sandbox::hides(&self.0.text, &self.0.folder, output)
     }
 
     pub fn news(&self) -> watch::Receiver<u64> {

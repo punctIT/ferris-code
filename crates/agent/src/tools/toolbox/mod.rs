@@ -189,7 +189,7 @@ impl Toolbox {
             specs.extend([
                 edit_file::spec(),
                 write_file::spec(),
-                run_command::spec(self.kit.permissions.project_lock.is_on()),
+                run_command::spec(self.kit.permissions.in_sandbox.is_on()),
             ]);
             if !is_tight || !self.kit.commands.list().is_empty() {
                 specs.push(check_command::spec());

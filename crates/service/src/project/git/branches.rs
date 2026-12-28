@@ -12,8 +12,8 @@ pub fn read(folder: &Path) -> Option<Repository> {
     }
     let root = folder.ancestors().find(|f| f.join(".git").exists())?;
     let git = git_dir(root)?;
-    let shared = fs::read_to_string(git.join("commondir"))
-        .map_or_else(|_| git.clone(), |common| git.join(common.trim()));
+    let shared =
+        text(&git.join("commondir")).map_or_else(|| git.clone(), |common| git.join(common.trim()));
     let branch = head(&git);
     let mut branches = BTreeSet::new();
     loose(&shared.join(HEADS), "", &mut branches);
@@ -31,17 +31,22 @@ pub fn current(folder: &Path) -> Option<String> {
     head(&git_dir(root)?)
 }
 
+fn text(file: &Path) -> Option<String> {
+    let is_file = fs::metadata(file).is_ok_and(|known| known.is_file());
+    is_file.then(|| fs::read_to_string(file).ok()).flatten()
+}
+
 fn git_dir(root: &Path) -> Option<PathBuf> {
     let git = root.join(".git");
     if git.is_dir() {
         return Some(git);
     }
-    let link = fs::read_to_string(&git).ok()?;
+    let link = text(&git)?;
     Some(root.join(link.strip_prefix("gitdir:")?.trim()))
 }
 
 fn head(git: &Path) -> Option<String> {
-    let head = fs::read_to_string(git.join("HEAD")).ok()?;
+    let head = text(&git.join("HEAD"))?;
     let name = head.trim().strip_prefix("ref: ")?.strip_prefix(HEADS)?;
     (!name.starts_with('.')).then(|| name.to_owned())
 }
@@ -49,7 +54,7 @@ fn head(git: &Path) -> Option<String> {
 fn loose(dir: &Path, prefix: &str, found: &mut BTreeSet<String>) {
     for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-        if entry.path().is_dir() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             loose(&entry.path(), &format!("{name}/"), found);
         } else if !name.ends_with(".lock") {
             found.insert(name);
@@ -58,7 +63,7 @@ fn loose(dir: &Path, prefix: &str, found: &mut BTreeSet<String>) {
 }
 
 fn packed(git: &Path, found: &mut BTreeSet<String>) {
-    let refs = fs::read_to_string(git.join("packed-refs")).unwrap_or_default();
+    let refs = text(&git.join("packed-refs")).unwrap_or_default();
     found.extend(
         refs.lines()
             .filter_map(|line| line.split_once(' ')?.1.strip_prefix(HEADS))

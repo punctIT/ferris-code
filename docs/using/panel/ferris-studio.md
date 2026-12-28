@@ -32,6 +32,8 @@ In a session that is already open, ask for a design in your own words, write `/s
 
 **Say it.** Write what should be different, as in any conversation: *make it calmer*, *add a page with the last orders*.
 
+![Three pages of a weather app on a board: a page is moved, a title is dragged, written again and pulled larger, a text gets a colour from the menu of the right click, then the agent turns every page from blue to orange](../../images/films/panel/ferris-studio.gif)
+
 **Do it yourself.** Click a page, then anything on it:
 
 | To                      | Do this                                                                                          |

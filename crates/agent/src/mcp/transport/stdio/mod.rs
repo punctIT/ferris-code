@@ -10,13 +10,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use sandbox::Family;
 use serde_json::Value;
 use tokio::sync::{Notify, oneshot, watch};
 use tokio::time::timeout;
 
 use crate::mcp::connection::messages::{self, Heard, TOOLS_CHANGED};
 use crate::mcp::transport::{Problem, Question};
-use crate::project::commands::{Family, quietly};
+use crate::project::commands::quietly;
 use crate::provider::Key;
 
 const LONGEST_MESSAGE: u64 = 16 * 1024 * 1024;

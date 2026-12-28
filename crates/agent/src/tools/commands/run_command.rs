@@ -1,9 +1,10 @@
 use std::time::Duration;
 
+use sandbox::Reach;
 use serde::{Deserialize, Deserializer, de};
 use serde_json::{Value, json};
 
-use crate::project::commands::{Nature, Reach, about_shell};
+use crate::project::commands::{Nature, about_shell};
 use crate::provider::ToolSpec;
 
 pub const NAME: &str = "run_command";
@@ -11,7 +12,7 @@ pub const NAME: &str = "run_command";
 const USUAL_FIRST_LOOK: u64 = 8;
 const LONGEST_FIRST_LOOK: u64 = 60;
 const WHAT_IT_NEEDS: &str = "needs is internet or outside";
-const NEEDS: &str = "It runs in a sandbox. internet: it downloads or calls something online. outside: it writes outside the project or in .git, reads the user's other files, opens a window or uses Docker";
+const NEEDS: &str = "It runs in a sandbox. internet: it downloads or calls something online. outside: it writes outside the project or in .git, .vscode and the like, reads the user's other files, opens a window or uses Docker";
 const MOST_SECONDS: u64 = 24 * 60 * 60;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

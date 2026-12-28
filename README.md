@@ -20,6 +20,7 @@ and one button lets the panel fill the window.
 - **Sites**: a [real browser](docs/using/panel/web-pages.md). The agent opens the site it is building, presses and writes there like a
   visitor, and repairs what doesn't work, as in the film above. You watch, and it asks before it looks or presses.
 - **Documents**: [PDF, Word, Markdown, pictures and code](docs/using/panel/files.md), as soon as the agent makes them or you click their name.
+- **Code**: open a file, press the **+** at a line and [say what should change there](docs/using/panel/files.md#write-to-the-agent-about-a-line).
 - **Side chats**: [`/btw`](docs/using/using-the-agent.md#asking-on-the-side) asks something about the work and leaves the work alone.
 - **And the rest**: the plan, the changes, git, the team, and the pages you design in [Ferris Studio](docs/using/panel/ferris-studio.md).
 
@@ -40,6 +41,12 @@ You can send him home in **Settings → Appearance**.
 The agent finds the mistake, shows you the change before it makes it, and runs the tests. You read what changed and commit it, all in one window.
 
 ![A test fails: the agent finds two swapped digits, asks before it changes the file and before it runs the tests, then the change is read and committed on the right](docs/images/films/agent/failing-test-to-commit.gif)
+
+### Say it on the line itself
+
+Open a file, press the **+** at a line, or pull it over more lines, and write what should change. The agent gets the file, the line and what stands in it.
+
+![A note at line 4 of a weather report asks for a wider column, a second one at two other lines asks for whole degrees while the agent works, and both lines change in the open file](docs/images/films/panel/notes-on-code.gif)
 
 ### A team that shares the work
 
@@ -93,7 +100,6 @@ Connect a provider, see what is left of its limits, choose the models of your ag
 - **Works as a team**: it sends helper agents, the built-in ones or your own, on the same model or on others you allow, up to 64 at work at the same time.
   They take the next task from a [shared list](docs/using/extending/agents.md#a-shared-list-of-tasks) by themselves.
   They [write to each other](docs/using/extending/agents.md#they-work-as-a-team) when one finds what another has to know, and you can talk to each of them.
-- **Takes notes on the code**: open a file, press the **+** at a line and say [what should change there](docs/using/panel/files.md#write-to-the-agent-about-a-line).
 - **Listens while it works**: tell it more at any moment and it goes on with both, or ask on the side with
   [`/btw`](docs/using/using-the-agent.md#asking-on-the-side), in a small chat that knows the work and leaves it alone.
 - **Knows the web**: searches it, reads pages, and opens them next to the conversation, where it can also look at the site you are
@@ -152,7 +158,7 @@ through your first task.
 | [Architecture](docs/developing/architecture.md)              | How the parts work together                                      |
 | [Development](docs/developing/development.md)                | Build it, check it, and where to make a change                   |
 | [Windows and Linux](docs/developing/systems.md)              | Where the code of each system is, and how to add another         |
-| [The installer](docs/developing/installer.md)                | What makes the files for Windows and Linux, and how to make a release |
+| [The installer](docs/developing/parts/installer.md)                | What makes the files for Windows and Linux, and how to make a release |
 
 ## Contribute
 

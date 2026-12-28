@@ -1,34 +1,8 @@
-use std::io;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus};
-
-use rustix::process::{Pid, Signal, kill_process_group};
+use std::process::Command;
 
 const BASH: &str = "/bin/bash";
 const SH: &str = "/bin/sh";
-const ENDED_BY_A_SIGNAL: i32 = 128;
-
-pub struct Family {
-    leader: Pid,
-}
-
-impl Family {
-    pub fn of(child: &Child) -> io::Result<Self> {
-        let leader = Pid::from_child(child);
-        Ok(Self { leader })
-    }
-}
-
-impl Drop for Family {
-    fn drop(&mut self) {
-        let _ = kill_process_group(self.leader, Signal::KILL);
-    }
-}
-
-pub fn set_apart(command: &mut Command) {
-    command.process_group(0);
-}
 
 fn has_bash() -> bool {
     Path::new(BASH).exists()
@@ -52,11 +26,4 @@ pub fn about_shell() -> &'static str {
 
 pub fn without_shell_noise(lines: Vec<String>) -> Vec<String> {
     lines
-}
-
-pub fn code(status: ExitStatus) -> i32 {
-    let signal = status
-        .signal()
-        .map_or(-1, |signal| ENDED_BY_A_SIGNAL + signal);
-    status.code().unwrap_or(signal)
 }

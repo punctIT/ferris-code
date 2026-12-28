@@ -1,6 +1,5 @@
 use std::fs;
 
-use agent::project::commands::lock_is_possible;
 use common::{Concern, MessageId, Process, ProcessStatus, SessionDetails};
 use serde_json::{Value, json};
 
@@ -157,7 +156,7 @@ fn a_command_is_always_allowed_after_a_restart_too() {
     let done = || Reply::answer(&["Done"]);
     let work = Work::new("hub-always", vec![hello(), done(), hello(), done()]);
     work.say(PermissionMode::AutoAcceptEdits);
-    let asked = if lock_is_possible() {
+    let asked = if sandbox::is_possible() {
         Concern::RunsLocked
     } else {
         Concern::RunsCommand

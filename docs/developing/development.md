@@ -8,8 +8,9 @@
 | [crates/ferris-code-gui](../../crates/ferris-code-gui) | The desktop app                                       |
 | [crates/service](../../crates/service)             | The service: sessions, providers, consent, storage    |
 | [crates/agent](../../crates/agent)                 | The agent: talks to models, uses tools, finds skills  |
+| [crates/sandbox](../../crates/sandbox)             | Runs a command so that it reaches only its project: [its page](parts/sandbox.md) |
 | [crates/ferris-code-cui](../../crates/ferris-code-cui) | The terminal app (placeholder)                        |
-| [crates/installer](../../crates/installer)         | Makes the files that others download: [its page](installer.md) |
+| [crates/installer](../../crates/installer)         | Makes the files that others download: [its page](parts/installer.md) |
 | [assets](../../assets)                             | The icon, images and the folder for fonts             |
 
 [Architecture](architecture.md) explains how they work together, and has a page for each of them.
@@ -33,6 +34,27 @@ cargo test --workspace
 With [cargo-make](https://github.com/sagiegurari/cargo-make) installed, `cargo make ci` checks the formatting and runs clippy,
 the build and the tests; [Makefile.toml](../../Makefile.toml) has the other tasks. The tests talk to a fake model on your own
 computer: they need no key and no internet.
+
+## Checks on GitHub
+
+GitHub does this work for free, because the project is public. What it does is written in `.github/`:
+
+| File                          | When it runs                                                       | What it does                                              |
+| ----------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------- |
+| `workflows/checks.yml`        | For each pull request, and when `main` or a branch like `v0.1.2` changes | The format, clippy and the tests, on Windows and on Linux |
+| `checks/rules.sh`             | With the checks                                                    | Finds comments, folders with too many files and files that are too long |
+| `checks/links.pl`             | With the checks                                                    | Finds links in the documentation that lead nowhere         |
+| `workflows/installers.yml`    | When someone presses **Run workflow** in the **Actions** tab       | Makes the [installers](parts/installer.md#make-a-release) for both systems |
+
+You can run the two small ones too, on Windows from Git Bash:
+
+```sh
+bash .github/checks/rules.sh
+perl .github/checks/links.pl
+```
+
+Both workflows name the version of Rust they use, so a new one, with new warnings, doesn't break them by itself. Raise `RUSTUP_TOOLCHAIN` in both
+when you move to it.
 
 ## How to…
 
@@ -76,7 +98,7 @@ Say too how a picture goes in, and whether the thoughts of earlier answers have 
 write its question in `web/search/request.rs` and its answer in `web/search/answers.rs`.
 
 **Make the installers.** Run `cargo make installer`, or `cargo run -p installer`: they end up in `target/installer`.
-[The installer](installer.md) says how it works and how to make a release.
+[The installer](parts/installer.md) says how it works and how to make a release.
 
 **Change the icon.** Edit `assets/icon/icon.svg`, and `icon-small.svg` for the small sizes, where there is no room for details. Then make the PNG files
 and `ferris-code.ico` from them.
@@ -103,12 +125,14 @@ the file of `mascot/model/props/` where it belongs (`everyday.rs`, `tools.rs`, `
 - The code has no comments. Names should say what a thing does; what they can't say goes in [Architecture](architecture.md).
 - `mod.rs` holds the entry point of a module. Helpers go in files next to it.
 - **Every file belongs to a folder that says what it is about.** When a second subject shows up in a folder, each one gets its own folder, so files
-  don't lie loose next to folders; one that stands for the module itself, such as `action.rs`, may stay. A folder has about seven files at most, a file
-  about 350 lines. Names say what is inside without opening it: `rate_limits.rs` rather than just “limits”.
+  don't lie loose next to folders; one that stands for the module itself, such as `action.rs`, may stay. Names say what is inside
+  without opening it: `rate_limits.rs` rather than just “limits”.
+- **A folder has seven files at most, a file 350 lines.** `.github/checks/rules.sh` looks after both. A file that grows longer becomes a folder of the same name:
+  `mod.rs` keeps what the others call, and each part gets a file of its own next to it, tests too.
 - The same subject has the same name everywhere: the folders of `views/` are called like those of `state/`, and the tests follow the code.
 - What only one system needs is never mixed with what another needs: each has [its own file](systems.md#the-rule).
 - Items are private by default, `pub(super)` when a neighbour needs them.
-- Imports come in four groups: `std`, external crates, `common`, `crate`.
+- Imports come in groups, in this order: `std`, other crates, `crate`.
 - Tests sit at the end of the file they test, or in `tests.rs` next to it when there are many.
 
 ---

@@ -1,9 +1,9 @@
 use std::iter;
 
 use PermissionMode::{AskBeforeEdits, AutoAcceptEdits, FullAuto, Plan};
+use sandbox::Reach::{Everything as Outside, Online, Project as Inside};
 
 use super::*;
-use crate::project::commands::Reach::{Everything as Outside, Online, Project as Inside};
 
 fn place(path: &str, inside: bool) -> Place {
     Place {
@@ -93,7 +93,7 @@ fn a_yes_counts_for_what_reaches_as_far_and_no_further() {
 #[test]
 fn only_a_yes_lets_a_command_reach_further() {
     let permissions = in_mode(AskBeforeEdits);
-    permissions.project_lock.set(true);
+    permissions.in_sandbox.set(true);
     assert_eq!(permissions.reach_of("cargo build"), Inside);
     assert_eq!(permissions.reach_of("cargo test"), Outside);
     permissions.always_allow("cargo build", Online);

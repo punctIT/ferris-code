@@ -56,7 +56,7 @@ password once. If you say no, the app starts without your keys; start it again t
 ## The sandbox
 
 As on Windows, the commands of the agent run in a [sandbox](using-the-agent.md#the-sandbox). Here it is closer still: your other files, other programs and the sockets of the
-system aren't there at all, the rest of the system can only be read, and without your yes it has no network, not even for the names of sites.
+system aren't there at all, nor are the logs and the mail, the rest of the system can only be read, and without your yes it has no network, not even for the names of sites.
 
 The system has to allow it: Ubuntu 24.04 lets only programs it knows do this. The package tells it about ferris-code; the archive can't.
 If **Settings → General** has no *Run commands in a sandbox*, your system doesn't allow it, or you started the app as `root`. A command you agree to can then reach
