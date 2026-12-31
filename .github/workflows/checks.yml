@@ -62,7 +62,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes build-essential pkg-config libssl-dev
+          sudo apt-get install --yes build-essential pkg-config libssl-dev libpoppler-glib8t64
       - name: Let the tests make sandboxes
         if: runner.os == 'Linux'
         run: sudo sysctl --ignore --write kernel.apparmor_restrict_unprivileged_userns=0
@@ -80,4 +80,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
         if: ${{ !cancelled() }}
-        run: cargo test --locked --workspace --no-fail-fast
+        run: cargo test --locked --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/tests.log"
+      - name: Name the tests that failed
+        if: ${{ failure() }}
+        run: sed -nE 's/^(test .* FAILED|thread .* panicked at .*)$/::error::\1/p' "$RUNNER_TEMP/tests.log"

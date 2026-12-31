@@ -84,7 +84,8 @@ sudo apt install build-essential pkg-config libssl-dev
 cargo run -p ferris-code-gui
 ```
 
-[On Linux](../using/where-it-runs/linux.md#what-makes-it-better) has what the app uses when it is there.
+[On Linux](../using/where-it-runs/linux.md#what-makes-it-better) has what the app uses when it is there. The tests need one of these things: they draw a PDF, so
+install `libpoppler-glib8t64` before you run them.
 
 On Windows you can use WSL for it. Keep a copy of the project in the file system of Linux, because building from `/mnt/c` is slow. The tests need no
 screen. For the app itself, use an X server that draws only for you, such as `Xvfb` with a small window manager.
