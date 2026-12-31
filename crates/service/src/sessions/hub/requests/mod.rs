@@ -80,7 +80,7 @@ impl Hub {
             ClientRequest::StopProcess { session, process } => {
                 self.stop_process(session, process);
             }
-            ClientRequest::PageSeen { session, page } => self.page_seen(session, page),
+            ClientRequest::PageSeen { session, page } => self.page_seen(app, session, page),
             ClientRequest::ReadFolder(path) => self.read_folder(app, path),
             ClientRequest::TrustFolder(path) => {
                 self.trust.add(Path::new(&path));

@@ -46,7 +46,7 @@ pub use system::work_area;
 | Windows, monitors, Ferris on the desktop | `platform/screen/`                            | Win32                                    | X11                                             |
 | The tray                                | `platform/desktop/tray/`                       | `tray-icon`                              | StatusNotifierItem, with `ksni`                 |
 | Choosing a file, showing it in its folder | `platform/desktop/file_dialog/`, `file_manager/` | Windows itself                       | The portal or `zenity`; the file manager over D-Bus |
-| Ending the service with the app         | `platform/process/service_process/group/`      | A job object                             | A session, found again through `/proc`          |
+| Ending the service with the app         | `common/src/client/service_process/group/`     | A job object                             | A session, found again through `/proc`          |
 | PDF files                               | `platform/pdf/`                                | The engine of Windows                    | Poppler                                         |
 | Web pages and Ferris Studio             | `platform/web/`                                | WebView2, in `edge/`                     | WebKitGTK, in `webkit/`                         |
 | Starting the window                     | `app/startup/system/`                          | DirectX 12                               | X11 first, Vulkan or OpenGL                     |
@@ -54,6 +54,9 @@ pub use system::work_area;
 | The installers                          | `installer/src/windows/`, `installer/src/linux/` | An MSI and a setup program             | A `.deb` and a `.tar.gz`                        |
 
 `platform/`, `app/` and `ui/` are in `crates/ferris-code-gui/src/`, the others in `crates/`.
+
+[The terminal app](parts/terminal-app.md) has a `platform/` of its own: `terminal/` chooses how AppCUI draws and follows the size of the terminal, `keys/` tells which letter was meant, `links/` opens a page and
+`clipboard/` copies, on Linux also through the terminal itself, so it works over SSH.
 
 ## How it works on Linux
 
@@ -81,7 +84,7 @@ sudo apt install build-essential pkg-config libssl-dev
 cargo run -p ferris-code-gui
 ```
 
-[On Linux](../using/linux.md#what-makes-it-better) has what the app uses when it is there.
+[On Linux](../using/where-it-runs/linux.md#what-makes-it-better) has what the app uses when it is there.
 
 On Windows you can use WSL for it. Keep a copy of the project in the file system of Linux, because building from `/mnt/c` is slow. The tests need no
 screen. For the app itself, use an X server that draws only for you, such as `Xvfb` with a small window manager.

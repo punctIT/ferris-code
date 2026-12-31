@@ -4,9 +4,9 @@ use windows_sys::Win32::System::ApplicationInstallationAndServicing::{
     MsiEnumRelatedProductsW, MsiGetProductInfoW,
 };
 
-use crate::windows::EXE;
 use crate::windows::package::database::read;
 use crate::windows::wide_text::wide;
+use crate::windows::{EXE, TERMINAL_EXE};
 use crate::{Product, Version};
 
 const CODE_LENGTH: usize = 38;
@@ -33,6 +33,10 @@ impl Installed {
 
     pub fn app(&self) -> PathBuf {
         self.folder.join(EXE)
+    }
+
+    pub fn programs(&self) -> [PathBuf; 2] {
+        [self.app(), self.folder.join(TERMINAL_EXE)]
     }
 }
 

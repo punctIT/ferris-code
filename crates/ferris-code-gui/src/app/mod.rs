@@ -11,19 +11,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use eframe::egui::{self, Context, ViewportId};
 
+use common::client::Connection;
+use common::client::service_process::ServiceProcess;
 use common::connection::pipe;
 use common::{Picture, SessionId, SessionKind, Workspace, data};
 
 use crate::app::actions::folders::file_picker::{Answer, FilePicker};
 use crate::app::appearance::Wardrobe;
 use crate::app::browsing::Browsing;
-use crate::app::service::connection::Connection;
 use crate::app::startup::settings_file::SettingsFile;
 use crate::app::window::Cover;
 use crate::mascot;
 use crate::mascot::desktop_pet::DesktopFerris;
 use crate::platform::desktop::tray::Tray;
-use crate::platform::process::service_process::ServiceProcess;
 use crate::platform::process::single_instance;
 use crate::state::store::Store;
 use crate::state::{Pick, Saved, UiState, View, Written};

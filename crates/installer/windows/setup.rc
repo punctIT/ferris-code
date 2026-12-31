@@ -14,10 +14,10 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "punctIT"
-            VALUE "FileDescription", "ferris-code setup"
+            VALUE "FileDescription", TITLE
             VALUE "ProductName", "ferris-code"
             VALUE "InternalName", "ferris-code-setup"
-            VALUE "OriginalFilename", "ferris-code-setup.exe"
+            VALUE "OriginalFilename", PROGRAM
             VALUE "LegalCopyright", "MIT, (c) 2026 punctIT"
             VALUE "FileVersion", VERSION
             VALUE "ProductVersion", VERSION

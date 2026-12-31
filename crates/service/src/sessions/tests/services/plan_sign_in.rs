@@ -126,7 +126,7 @@ fn an_agent_works_on_a_plan_and_stays_signed_in() {
     app.quit();
 
     let app = desk.open();
-    app.until_offered(ASTRA, true);
+    app.until_ready(ASTRA);
     app.say_to(session, ASTRA, "And now?");
     app.wait_until(Activity::Done);
     let talk = app.messages(session);

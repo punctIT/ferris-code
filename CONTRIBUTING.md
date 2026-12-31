@@ -18,7 +18,7 @@ These are not there yet either:
 | ----------------------------- | ------------------------------------------------------------------------------------------- |
 | A signature on the installer  | Windows warns about it, because a certificate costs money every year                        |
 | Everything in the sandbox on Windows | `npm`, Docker and Git Bash don't work there, so the app asks to run them [without it](docs/using/using-the-agent.md#when-a-command-needs-more) |
-| The terminal app              | `crates/ferris-code-cui` is only a placeholder                                              |
+| More in the terminal app      | It isn't in the installers, and [some things](docs/using/where-it-runs/terminal.md#what-only-the-window-has) are only in the window |
 | The app in other languages    | All its texts are in English                                                                |
 | Excel and PowerPoint          | The panel shows PDF, Word, Markdown, pictures and text                                      |
 | Text in a PDF                 | It can't be selected, and a file with a password doesn't open                               |

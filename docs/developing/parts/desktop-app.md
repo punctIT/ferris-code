@@ -12,7 +12,8 @@ src/
 └── platform/          everything that depends on the operating system
 ```
 
-`app` knows about all of them. `views` use `state`, `themes`, `mascot` and `ui`. Nothing except `app` knows about
+What [the terminal app](terminal-app.md) needs too is in [`common/src/client/`](common.md#what-the-two-apps-share): the link to the service, the store with what came from it, the words, Markdown and the
+colours of code. `app` knows about all of them. `views` use `state`, `themes`, `mascot` and `ui`. Nothing except `app` knows about
 `views`, and `state` knows nothing about how things look.
 
 ## `app`
@@ -21,7 +22,7 @@ src/
 | ------------------- | ------------------------------------------------------------------- |
 | `mod.rs`            | `FerrisCodeApp`: creates everything                                 |
 | `startup/`          | Window options; `graphics.rs` chooses the graphics card and asks it for no more than the app needs; `settings_file.rs` reads and writes `settings.toml`, and sets a file aside that it can't understand |
-| `service/`          | What happens when the service connects, answers or is lost. `connection.rs` keeps the link to it, `notices.rs` decides when to announce an answer and where, `earlier.rs` asks for earlier messages and lets them go, `files.rs` keeps the files of the panel, only as long as their tab is open |
+| `service/`          | What happens when the service connects, answers or is lost. `notices.rs` decides when to announce an answer and where, `earlier.rs` asks for earlier messages and lets them go, `files.rs` keeps the files of the panel, only as long as their tab is open |
 | `actions/`          | `handle` in `mod.rs` is the only place where an `Action` has an effect, with one line for each. What it calls is grouped: `messages/` has `typed.rs` for what was written in the text box, `sending.rs`, `choices.rs` for the model and the mode, `commands.rs` for what each `/` command of the app means, `side_chats.rs`, which starts and opens them, and `side_talks.rs`, which sends what is written in the panel, to a side chat or to an agent; `folders/` has `file_picker.rs`, which opens the system's windows for files, folders and saving a picture without blocking the app, `git_work.rs`, which remembers what was clicked in the Git tab until git is done, and `workspaces.rs`, which shows and removes folders; `screens/` has `opening.rs` for the pages, `panels.rs` for the side panels, `popups.rs` for the search and Settings, and `shortcuts.rs`, the global keyboard shortcuts |
 | `window/`           | Show, hide to tray, quit, and resizing from the window's edges. `layout.rs` places the title bar, the side panels and the current view, `panels.rs` says how wide each side panel may be, so the center keeps its room; the details step aside while the preview is open, and everything does when the preview fills the window |
 | `browsing/`         | The web page in the panel: starts it, puts it in its place, lets it rest and closes it; `glance/` lets the agent look at it; `stage.rs` does the same for the board of Ferris Studio, and saves what was changed by hand and where the pages lie |
@@ -29,8 +30,7 @@ src/
 
 ## `state`
 
-`store/` holds what came from the service: `news.rs` takes in each event, `open_session.rs` is the session on the screen, `earlier.rs` what is known of its messages that are not here, `entered_plan.rs` notices that a sign-in just worked. The rest holds what belongs to
-the window:
+What came from the service is in the `Store`, which [both apps share](common.md#what-the-two-apps-share). Here is what belongs to the window:
 
 | File            | What it holds                                                       |
 | --------------- | ------------------------------------------------------------------- |
@@ -38,8 +38,8 @@ the window:
 | `navigation.rs` | The page you are on, and where you can go back to                   |
 | `action.rs`     | Everything a user can do                                            |
 | `earlier.rs`    | Which earlier messages a view wants to read, and which it no longer needs |
-| `composer/`     | The message being written: text, files, folder, branch, model, mode, thinking, effort; `drafts.rs` keeps what was written in each session, `greeting.rs` is the line at the top of the New session screen, another one each time, `reply.rs` the answer to a question of the agent, until it is sent |
-| `composer/suggestions/` | The list that opens after `/` and `@`: `app_command.rs` has the commands of the app, `typed.rs` reads what is at the cursor, `entry.rs` finds what fits, `list.rs` remembers what is selected |
+| `composer/`     | The message being written: text, files, folder, branch, model, mode, thinking, effort; `drafts.rs` keeps what was written in each session, `reply.rs` the answer to a question of the agent, until it is sent |
+| `composer/suggestions/` | The list that opens after `/` and `@`: `app_command.rs` has the commands of the app, `entry.rs` says what fits what was typed |
 | `popups/`       | `dialog.rs` is the dialog that is open: trust, rename, delete, remove a workspace, undo, “you're using your plan” or “not implemented yet”; `notices/` has the answers to announce |
 | `side_panels/`  | `panels.rs` has the side panels and their sizes; `preview/` the open tabs and, in `line_notes.rs`, what is being written next to a line of code, `git.rs` what is chosen in the Git tab, `site.rs` the site of a session: address, title, whether it loads; `address_of` turns what was typed into an address or a search; `talks/` what is being written to a side chat or an agent (`draft.rs`) and what is shown of a team (`team_view.rs`); `studio/` the board: `mod.rs` has its pages, `hearing.rs` takes in what the board says, `stage.rs` is what the two say to each other, `design/` is one page with its `history.rs` and `saving.rs`, `markup/` finds its parts in the file, `style.rs` changes a `style` |
 | `appearance.rs` | The themes that were found, and what is wrong with a theme, a background or a mascot |
@@ -55,7 +55,7 @@ an Enter meant for a message must not become a yes.
 | `home/`                 | New session screen: `backdrop/` paints what is behind it and under the sidebar: the beach or the lights with a shader, or a picture; `tide.rs` says how fast the sea moves and when it rests, `ferris/` is the crab |
 | `frame/`                | What is around every page: `titlebar/` has the navigation, the title of the session and the window buttons, `sidebar/` the list of sessions, `connection/` the connecting card and the “Service unavailable” notice |
 | `session/conversation/` | The messages. `message/` draws one: `answer_text/` the Markdown, with a file each for lines, lists, tables and code, `tool_call.rs`, `task_list.rs`. `cards/` are the rows that open a plan, an agent or a web page in the preview, drawn by `reference.rs`, and `changed_files.rs`, which offers to undo changes. In `thread/`, `answers.rs` puts what belongs to one answer together, for the buttons under it. `offscreen.rs` keeps the place of a message that is far from the screen instead of drawing it, and `scrolling/` asks for the page before when you come near the top and lets go of what is far above when you go down. `nearby.rs` knows which messages are near the screen, and `place.rs` keeps what you read in its place when pages come and go or the column gets another width |
-| `session/conversation/thinking/` | What the agent does right now: `status.rs` is the line next to Ferris and the menu it opens, `busy_words.rs` what is said there, `steps.rs` the thoughts and steps inside, `thought.rs` the row that stays after the answer |
+| `session/conversation/thinking/` | What the agent does right now: `status.rs` is the line next to Ferris and the menu it opens, `steps.rs` the thoughts and steps inside, `thought.rs` the row that stays after the answer |
 | `session/composer/`     | The text box. `lists/` is what stands above it: the messages that wait (`waiting.rs`), `attachments.rs` and `suggestions.rs`. `footer/` is the row under the text: `workspace_menu.rs` (folder and branch), `mode_picker.rs`, `model_picker.rs`, `thinking.rs` (the bulb and the levels of effort); its `mod.rs` shares the room between them, so a long name never covers its neighbour |
 | `session/requests/`     | The cards that take the place of the composer when the agent asks: `permission/`, `question.rs`, `plan.rs` |
 | `workspaces/`           | The page with the folders you work in: `card.rs` is one of them, with its sessions, `head.rs` the row that is always seen, `menu.rs` what can be done with it |
@@ -84,7 +84,7 @@ the list of actions.
 | `widgets/display/` | Text, shimmering placeholders, `fold.rs` for what opens and closes, `indicators.rs` for the signs of what works, waits or failed |
 | `surfaces/`        | `drawer/`: side panels that slide and resize; `floating_card.rs`: the detached cards they are drawn on; `glass.rs`: the transparent panes of dialogs, menus, search and Settings |
 | `motion/`          | Open and close timing; `frame_pacing.rs` says how often to redraw: `QUIET` is for what only moves in the background |
-| `text/`            | `markdown/`, where `paths.rs` finds the names of files in an answer; `syntax/`, the colours of code; `selection/` lets you select and copy, see below |
+| `text/`            | `markdown/`; `syntax/`, which draws code in its colours; `selection/` lets you select and copy, see below |
 | `icons/`, `images/` | The icons, drawn with a `Pen`; the pictures of a conversation, the pages of a PDF and the films of a theme, each made on another thread |
 
 **What works has a dot.** `widgets::pulse` is the only sign for it: a small dot that grows brighter and fainter, once in 2.4 seconds. All of them breathe together, so several on the screen
@@ -94,7 +94,7 @@ don't pull the eyes apart, and none is drawn when it can't be seen. A tab has no
 many lines, `rows`. As long as something is selected, `is_held` says so and everything is drawn, seen or not, so nothing drops out of what is copied. A `zone`, such as the conversation or a
 panel, keeps a selection inside it and moves the page when the mouse is pulled past its edge. `selection::offer` adds a line to the menu of a right click over the area it is given.
 
-**The colours of code.** `syntax/coloring/` works on a thread of its own, `code colors`, so the window never waits for it. `lines` gives what is known so far: a short text is usually ready within the `PATIENCE` of 6 ms, and a
+**The colours of code.** `client/code/` in `common` works on a thread of its own, `code colors`, so the window never waits for it. `lines` gives what is known so far: a short text is usually ready within the `PATIENCE` of 6 ms, and a
 longer one is drawn plain first and coloured in one of the next frames. While an answer is being written, `painter.rs` goes on from the last whole line instead of reading the text again. The patterns of the languages
 are the heaviest thing in the app, up to 170 MB for ten languages, so each is prepared when it is first needed, and after a minute without new code (`REST_AFTER`) all of them are let go. What was already coloured stays in
 `cache.rs`. `languages.rs` finds the language by its name, by the end of a file name or by a first line.
@@ -146,7 +146,7 @@ MascotState  ──▶  Act  ──▶  Pose  ──▶  Scene  ──▶  pixel
 | ----------- | --------------------------------------------------------------------------- |
 | `screen/`   | Windows and monitors: `mod.rs` is the interface the rest of the app calls; `overlay.rs` is the window Ferris walks in |
 | `desktop/`  | `tray/`, `app_icon.rs`, `file_dialog/`, which asks for a file or a folder, and `file_manager/`, which shows a file in its folder or opens it in its program. `wording/` has the sentences that are not the same everywhere |
-| `process/`  | `service_process/` starts and stops the service, `single_instance.rs` finds the copy that is already running |
+| `process/`  | `single_instance.rs` finds the copy that is already running |
 | `pdf/`      | Opens a PDF and draws its pages, with the engine of Windows or with Poppler |
 | `web/`      | The web page in the panel                                                   |
 
@@ -191,4 +191,4 @@ engine opens connections ahead of time, and WebRTC goes around it.
 
 ---
 
-[All pages](../../README.md)
+[All pages](../../README.md) · Next: [The terminal app](terminal-app.md)

@@ -7,12 +7,23 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
+client = ["dep:pulldown-cmark", "dep:rustix", "dep:syntect", "dep:two-face", "dep:win32job", "dep:windows-sys"]
 fake = []
 
 [dependencies]
 interprocess.workspace = true
+pulldown-cmark = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
+syntect = { workspace = true, optional = true }
+two-face = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+win32job = { workspace = true, optional = true }
+windows-sys = { workspace = true, optional = true }
 
 [lints]
 workspace = true

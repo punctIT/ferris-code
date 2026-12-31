@@ -13,7 +13,7 @@ use crate::app::FerrisCodeApp;
 use crate::state::{Action, Dialog, View};
 use crate::ui::images::pictures;
 
-pub(super) const STUDIO: &str = "/studio ";
+pub(super) use common::client::words::STUDIO;
 
 impl FerrisCodeApp {
     pub(super) fn handle(&mut self, ctx: &egui::Context, actions: Vec<Action>) {

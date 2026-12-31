@@ -1,15 +1,14 @@
-pub(crate) mod connection;
 mod earlier;
 mod files;
 pub(super) mod notices;
 
 use eframe::egui::{self, OpenUrl};
 
+use common::client::Update;
 use common::{ClientRequest, FolderInfo, ProviderKind, SessionId, Workspace};
 
 use crate::app::FerrisCodeApp;
 use crate::app::actions::STUDIO;
-use crate::app::service::connection::Update;
 use crate::state::popups::notices::News;
 use crate::state::side_panels::preview::site::is_web;
 use crate::state::store::{Applied, Link};

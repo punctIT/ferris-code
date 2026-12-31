@@ -116,7 +116,7 @@ fn a_model_that_tells_how_much_it_reads_is_remembered() {
     app.quit();
 
     let app = start();
-    app.until_offered("own-studio/small", true);
+    app.until_ready("own-studio/small");
     app.messages(session);
     assert_eq!(app.details(session).context_used, used);
     app.quit();

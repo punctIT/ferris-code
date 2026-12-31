@@ -2,7 +2,7 @@ use std::env::consts::ARCH;
 
 use crate::linux::archive::{Item, squeeze, tar};
 use crate::linux::files::{DESKTOP_ENTRY, icons};
-use crate::linux::{NAME, now, read};
+use crate::linux::{NAME, TERMINAL_NAME, now, read};
 use crate::{Job, Product};
 
 const INSTALL: &str = include_str!("../../linux/portable/install.sh");
@@ -21,6 +21,7 @@ pub fn pack(job: &Job<'_>) -> Result<Vec<u8>, String> {
     let folder = folder(&job.product);
     let mut items = vec![
         Item::program(format!("{folder}/{NAME}"), read(job.app)?),
+        Item::program(format!("{folder}/{TERMINAL_NAME}"), read(job.terminal)?),
         Item::program(format!("{folder}/install.sh"), INSTALL),
         Item::program(format!("{folder}/uninstall.sh"), UNINSTALL),
         Item::file(format!("{folder}/{NAME}.desktop"), DESKTOP_ENTRY),

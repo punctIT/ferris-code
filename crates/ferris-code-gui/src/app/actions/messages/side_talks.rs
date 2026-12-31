@@ -1,9 +1,9 @@
 use eframe::egui;
 
+use common::client::words::title_from;
 use common::{ClientRequest, SessionId, WaitingId};
 
 use crate::app::FerrisCodeApp;
-use crate::app::actions::messages::sending::title_from;
 use crate::state::{Action, TeamLook, Written};
 use crate::ui::images::pictures;
 use crate::views::side_panels::preview::side_input;

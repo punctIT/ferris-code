@@ -9,7 +9,7 @@
 | [crates/service](../../crates/service)             | The service: sessions, providers, consent, storage    |
 | [crates/agent](../../crates/agent)                 | The agent: talks to models, uses tools, finds skills  |
 | [crates/sandbox](../../crates/sandbox)             | Runs a command so that it reaches only its project: [its page](parts/sandbox.md) |
-| [crates/ferris-code-cui](../../crates/ferris-code-cui) | The terminal app (placeholder)                        |
+| [crates/ferris-code-cui](../../crates/ferris-code-cui) | The terminal app: [its page](parts/terminal-app.md)   |
 | [crates/installer](../../crates/installer)         | Makes the files that others download: [its page](parts/installer.md) |
 | [assets](../../assets)                             | The icon, images and the folder for fonts             |
 
@@ -70,7 +70,7 @@ then the boundary was checked. If it changes something, leave it out of `specs` 
 helpers get it. Keep the description short, because it is sent with every request.
 
 **Add a `/` command to the app.** Add it to `AppCommand` in `state/composer/suggestions/app_command.rs` and say in `app/actions/messages/commands.rs` which `Action`
-it stands for.
+it stands for. In the terminal app it is one line in `desk/command.rs` and what it does in `desk/work/acting.rs`.
 
 **Add a settings page.** Add it to `SettingsPage` in `state/settings/mod.rs`, write
 a file in the folder of `views/settings/` where it belongs, with a `show` function, and connect it in `views/settings/mod.rs`.

@@ -2,6 +2,7 @@ mod cabinet;
 mod codes;
 #[allow(unsafe_code)]
 pub(crate) mod database;
+mod programs;
 mod tables;
 #[cfg(test)]
 mod tests;
@@ -9,17 +10,14 @@ mod tests;
 use std::fs;
 use std::path::Path;
 
-use crate::windows::EXE;
 use crate::windows::package::database::{Cell, Database};
+use crate::windows::package::programs::Program;
 use crate::windows::package::tables::{Table, steps};
 use crate::{MAKER, Product, SITE, Version};
 
 const FOLDER: &str = "INSTALLDIR";
 const MENU: &str = "ProgramMenuFolder";
-const PART: &str = "App";
-const PART_KEY: &str = "Folder";
-const PART_IN_REGISTRY_64_BIT: i32 = 4 + 256;
-const CURRENT_USER: i32 = 1;
+const ALL: &str = "App";
 const ON_UNINSTALL: i32 = 2;
 const COMPRESSED_FOR_ONE_USER: i32 = 2 + 8;
 const WINDOWS_INSTALLER_5: i32 = 500;
@@ -33,7 +31,7 @@ const COSTS: [(&str, i32); 3] = [
     ("FileCost", 900),
     ("CostFinalize", 1000),
 ];
-const INSTALL: [(&str, i32); 18] = [
+const INSTALL: [(&str, i32); 20] = [
     ("FindRelatedProducts", 25),
     ("LaunchConditions", 100),
     ("InstallValidate", 1400),
@@ -43,10 +41,12 @@ const INSTALL: [(&str, i32); 18] = [
     ("UnpublishFeatures", 1800),
     ("RemoveRegistryValues", 2600),
     ("RemoveShortcuts", 3200),
+    ("RemoveEnvironmentStrings", 3300),
     ("RemoveFiles", 3500),
     ("InstallFiles", 4000),
     ("CreateShortcuts", 4500),
     ("WriteRegistryValues", 5000),
+    ("WriteEnvironmentStrings", 5200),
     ("RegisterUser", 6000),
     ("RegisterProduct", 6100),
     ("PublishFeatures", 6300),
@@ -63,6 +63,7 @@ const COPY_OUT: [(&str, i32); 5] = [
 
 pub struct Contents<'a> {
     pub app: &'a Path,
+    pub terminal: &'a Path,
     pub license: &'a Path,
     pub icon: &'a Path,
 }
@@ -73,17 +74,17 @@ pub fn make(
     work: &Path,
     to: &Path,
 ) -> Result<(), String> {
-    let cabinet = cabinet::pack(
-        &[("app", contents.app), ("license", contents.license)],
-        work,
-    )?;
+    let programs = programs::all(product, contents);
+    let mut packed: Vec<_> = programs.iter().map(|it| (it.key, it.from)).collect();
+    packed.push(("license", contents.license));
+    let cabinet = cabinet::pack(&packed, work)?;
     if to.exists() {
         fs::remove_file(to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     let database = Database::create(to)?;
     about(&database, product)?;
-    parts(&database, product)?;
-    files(&database, product, contents)?;
+    parts(&database, product, &programs)?;
+    files(&database, product, contents, &programs)?;
     upgrades(&database, product)?;
     order(&database)?;
     let stream = "INSERT INTO `_Streams` (`Name`, `Data`) VALUES (?, ?)";
@@ -137,28 +138,19 @@ fn about(database: &Database, product: &Product) -> Result<(), String> {
     ])
 }
 
-fn parts(database: &Database, product: &Product) -> Result<(), String> {
+fn parts(database: &Database, product: &Product, programs: &[Program<'_>]) -> Result<(), String> {
     let name = &product.name;
     let folder = |id: &str, parent: Cell, name: &str| vec![id.into(), parent, name.into()];
     let folders = vec![
         folder("TARGETDIR", Cell::Empty, "SourceDir"),
         folder("LocalAppDataFolder", "TARGETDIR".into(), "."),
         folder("Programs", "LocalAppDataFolder".into(), "Programs"),
-        folder(FOLDER, "Programs".into(), &both_names(name, "")),
+        folder(FOLDER, "Programs".into(), &both_names(name, 1, "")),
         folder(MENU, "TARGETDIR".into(), "."),
     ];
     fill(database, &tables::DIRECTORY, folders)?;
-    let part = vec![
-        PART.into(),
-        codes::lasting_code(&product.upgrade_code, PART).into(),
-        FOLDER.into(),
-        PART_IN_REGISTRY_64_BIT.into(),
-        Cell::Empty,
-        PART_KEY.into(),
-    ];
-    fill(database, &tables::COMPONENT, vec![part])?;
     let feature = vec![
-        PART.into(),
+        ALL.into(),
         Cell::Empty,
         name.as_str().into(),
         Cell::Empty,
@@ -168,48 +160,43 @@ fn parts(database: &Database, product: &Product) -> Result<(), String> {
         0.into(),
     ];
     fill(database, &tables::FEATURE, vec![feature])?;
-    let belongs = vec![PART.into(), PART.into()];
-    fill(database, &tables::FEATURE_COMPONENTS, vec![belongs])?;
-    let key = vec![
-        PART_KEY.into(),
-        CURRENT_USER.into(),
-        format!("Software\\{name}").into(),
-        "Folder".into(),
-        format!("[{FOLDER}]").into(),
-        PART.into(),
-    ];
-    fill(database, &tables::REGISTRY, vec![key])
+    let programs = || programs.iter();
+    let components = programs().map(|program| program.component(product));
+    fill(database, &tables::COMPONENT, components.collect())?;
+    let belong = programs().map(|program| vec![ALL.into(), program.part.into()]);
+    fill(database, &tables::FEATURE_COMPONENTS, belong.collect())?;
+    let marks = programs().map(|program| program.mark(product));
+    fill(database, &tables::REGISTRY, marks.collect())?;
+    let shortcuts = programs().map(Program::shortcut);
+    fill(database, &tables::SHORTCUT, shortcuts.collect())?;
+    fill(database, &tables::ENVIRONMENT, vec![programs::path()])
 }
 
-fn files(database: &Database, product: &Product, contents: &Contents<'_>) -> Result<(), String> {
-    let size = |path: &Path| -> Result<i32, String> {
-        let about = fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        i32::try_from(about.len()).map_err(|e| e.to_string())
-    };
-    let app = vec![
-        "app".into(),
-        PART.into(),
-        both_names(EXE.trim_end_matches(".exe"), ".exe").into(),
-        size(contents.app)?.into(),
-        format!("{}.0", product.version).into(),
-        "1033".into(),
-        Cell::Empty,
-        1.into(),
-    ];
-    let license = vec![
+fn files(
+    database: &Database,
+    product: &Product,
+    contents: &Contents<'_>,
+    programs: &[Program<'_>],
+) -> Result<(), String> {
+    let mut files = Vec::new();
+    for program in programs {
+        files.push(program.file(product)?);
+    }
+    let last = programs.len() as i32 + 1;
+    files.push(vec![
         "license".into(),
-        PART.into(),
+        ALL.into(),
         "LICENSE.txt".into(),
         size(contents.license)?.into(),
         Cell::Empty,
         Cell::Empty,
         Cell::Empty,
-        2.into(),
-    ];
-    fill(database, &tables::FILE, vec![app, license])?;
+        last.into(),
+    ]);
+    fill(database, &tables::FILE, files)?;
     let disk = vec![
         1.into(),
-        2.into(),
+        last.into(),
         Cell::Empty,
         "#app.cab".into(),
         Cell::Empty,
@@ -218,29 +205,19 @@ fn files(database: &Database, product: &Product, contents: &Contents<'_>) -> Res
     fill(database, &tables::MEDIA, vec![disk])?;
     let icon = vec![APP_ICON.into(), Cell::File(contents.icon.to_owned())];
     fill(database, &tables::ICON, vec![icon])?;
-    let shortcut = vec![
-        "Menu".into(),
-        MENU.into(),
-        both_names(&product.name, "").into(),
-        PART.into(),
-        "[#app]".into(),
-        Cell::Empty,
-        "A coding agent for the desktop".into(),
-        Cell::Empty,
-        Cell::Empty,
-        Cell::Empty,
-        Cell::Empty,
-        FOLDER.into(),
-    ];
-    fill(database, &tables::SHORTCUT, vec![shortcut])?;
     let empty_folder = vec![
         "Folder".into(),
-        PART.into(),
+        ALL.into(),
         Cell::Empty,
         FOLDER.into(),
         ON_UNINSTALL.into(),
     ];
     fill(database, &tables::REMOVE_FILE, vec![empty_folder])
+}
+
+fn size(path: &Path) -> Result<i32, String> {
+    let about = fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    i32::try_from(about.len()).map_err(|e| e.to_string())
 }
 
 fn upgrades(database: &Database, product: &Product) -> Result<(), String> {
@@ -304,9 +281,9 @@ fn fill(database: &Database, table: &Table, rows: Vec<Vec<Cell>>) -> Result<(), 
     rows.iter().try_for_each(|row| database.run(&insert, row))
 }
 
-fn both_names(name: &str, end: &str) -> String {
+fn both_names(name: &str, place: i32, end: &str) -> String {
     let letters = name.chars().filter(char::is_ascii_alphanumeric);
     let short: String = letters.take(6).collect();
-    let short = format!("{short}~1{end}").to_uppercase();
+    let short = format!("{short}~{place}{end}").to_uppercase();
     format!("{short}|{name}{end}")
 }

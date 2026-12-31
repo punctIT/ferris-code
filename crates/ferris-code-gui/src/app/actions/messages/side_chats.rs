@@ -1,7 +1,7 @@
+use common::client::words::title_from;
 use common::{ClientRequest, SessionId};
 
 use crate::app::FerrisCodeApp;
-use crate::app::actions::messages::sending::title_from;
 use crate::state::composer::suggestions::AppCommand;
 use crate::state::{PreviewKind, PreviewTab};
 

@@ -26,10 +26,12 @@ impl Work {
             path
         };
         let app = write("some.exe", "not really a program");
+        let terminal = write("other.exe", "not really one either");
         let license = write("LICENSE", "MIT");
         let icon = write("some.ico", "not really an icon");
         let contents = Contents {
             app: &app,
+            terminal: &terminal,
             license: &license,
             icon: &icon,
         };
@@ -56,6 +58,10 @@ fn a_package_says_what_it_is() {
     assert_eq!(first(folder).unwrap(), "FERRIS~1|ferris-code");
     let name = "SELECT `FileName` FROM `File` WHERE `File` = 'app'";
     assert_eq!(first(name).unwrap(), "FERRIS~1.EXE|ferris-code.exe");
+    let name = "SELECT `FileName` FROM `File` WHERE `File` = 'terminal'";
+    assert_eq!(first(name).unwrap(), "FERRIS~2.EXE|ferris-code-cui.exe");
+    let path = "SELECT `Value` FROM `Environment` WHERE `Name` = '=-Path'";
+    assert_eq!(first(path).unwrap(), "[~];[INSTALLDIR]");
     let nothing = "SELECT `FileName` FROM `File` WHERE `File` = 'other'";
     assert_eq!(first(nothing), None);
 }
@@ -78,6 +84,7 @@ fn windows_takes_the_files_out_again() {
     };
     let text = |name: &str| fs::read_to_string(folder.join(name)).unwrap();
     assert_eq!(text("ferris-code.exe"), "not really a program");
+    assert_eq!(text("ferris-code-cui.exe"), "not really one either");
     assert_eq!(text("LICENSE.txt"), "MIT");
 }
 

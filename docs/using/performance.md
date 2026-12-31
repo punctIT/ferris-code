@@ -157,7 +157,7 @@ What stood still comes back at once, without loading again; after 10 minutes the
 needs out of the way, compressed or on the disk.
 
 All of this was measured on Windows. On Linux only one thing is known so far: without a graphics card the processor draws everything, which is a lot of
-work, so turn on [Reduce motion](linux.md#what-makes-it-better) there.
+work, so turn on [Reduce motion](where-it-runs/linux.md#what-makes-it-better) there.
 
 Measured on 23 December 2026, on the same computer, in a panel 500 points wide, 4 to 5 seconds for each row, two times; Ferris Studio once. The first page after a start takes one to two seconds to appear.
 

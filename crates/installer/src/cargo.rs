@@ -5,6 +5,7 @@ use std::process::Command;
 
 use crate::system;
 
+const FOLDER: &str = "build";
 const FLAGS: &str = "CARGO_ENCODED_RUSTFLAGS";
 const BETWEEN_FLAGS: &str = "\u{1f}";
 const FOR_OTHERS: &str = "FERRIS_CODE_FOR_OTHERS";
@@ -26,24 +27,31 @@ fn flags(project: &Path, home: Option<&Path>, crates: Option<PathBuf>) -> OsStri
     flags.join(BETWEEN_FLAGS.as_ref())
 }
 
-pub fn build(project: &Path, to: &Path, program: &str) -> Result<PathBuf, String> {
+pub fn built(to: &Path, program: &str) -> PathBuf {
+    let built = to.join(FOLDER).join("release").join(program);
+    built.with_extension(env::consts::EXE_EXTENSION)
+}
+
+pub fn build(project: &Path, to: &Path, programs: &[&str]) -> Result<(), String> {
+    if programs.is_empty() {
+        return Ok(());
+    }
     let cargo = env::var_os("CARGO").unwrap_or("cargo".into());
-    let to = to.join("build");
     let mut cargo = Command::new(cargo);
     cargo.args(["build", "--release", "--locked", "--workspace"]);
-    cargo
-        .args(["--bin", program, "--target-dir"])
-        .arg(&to)
-        .current_dir(project);
+    cargo.arg("--target-dir").arg(to.join(FOLDER));
+    for program in programs {
+        cargo.args(["--bin", program]);
+    }
+    cargo.current_dir(project);
     let crates = env::var_os("CARGO_HOME").map(PathBuf::from);
     cargo.env(FLAGS, flags(project, env::home_dir().as_deref(), crates));
     cargo.env(FOR_OTHERS, "1");
     let ended = cargo.status().map_err(|e| format!("cargo: {e}"))?;
     if !ended.success() {
-        return Err(format!("{program} was not built"));
+        return Err(format!("{} was not built", programs.join(" or ")));
     }
-    let built = to.join("release").join(program);
-    Ok(built.with_extension(env::consts::EXE_EXTENSION))
+    Ok(())
 }
 
 #[cfg(test)]

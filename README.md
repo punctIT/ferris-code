@@ -10,7 +10,7 @@ after the crab, Ferris, and written in Rust.
 It is **open source** under the [MIT license](LICENSE), [everybody can help](CONTRIBUTING.md), and it is made with
 [Claude Opus 5.6](#made-with-claude-opus-56).
 
-> **Early days.** It runs on Windows and [on Linux](docs/using/linux.md), where it is new. It isn't made for macOS; if you want to bring it there, [you are welcome](docs/developing/systems.md#another-system). The terminal app is a placeholder.
+> **Early days.** It runs on Windows and [on Linux](docs/using/where-it-runs/linux.md), where it is new. It isn't made for macOS; if you want to bring it there, [you are welcome](docs/developing/systems.md#another-system). The [terminal app](docs/using/where-it-runs/terminal.md) is new too.
 
 ## Everything next to the conversation
 
@@ -73,6 +73,12 @@ Connect a provider, see what is left of its limits, choose the models of your ag
 
 ![The pages of Settings: providers, usage and agents, then the row of themes slides past, Deep sea, Forest and Berry are tried, all six are shown at once, and the beach turns from dark to light](docs/images/films/app/settings-and-themes.gif)
 
+### In the terminal too
+
+The same agent, with the same sessions and models, also [runs in a terminal](docs/using/where-it-runs/terminal.md): install the app and type `ferris-code-cui`. It has your code sessions and your chats, and Ferris is there as well, in pixels.
+
+![A session in the terminal: the sessions on the left, a repaired file in the conversation, the context, the tasks and the changes on the right, and a tiny Ferris under them](docs/images/screens/terminal/session.png)
+
 ### And more
 
 <table>
@@ -125,7 +131,7 @@ Download it from [Releases](https://github.com/punctIT/ferris-code/releases):
 - **Windows**: open `ferris-code-…-setup.exe`. It installs the app only for you, without an administrator, and the same file updates it or
   uninstalls it. [Getting started](docs/using/getting-started.md#on-windows) says what to do when Windows warns about it.
 - **Ubuntu and Debian**: `sudo apt install ./ferris-code_*_amd64.deb`.
-- **Other Linux systems**: unpack `ferris-code-…-linux-x64.tar.gz` and run `./install.sh`. [On Linux](docs/using/linux.md) says what it needs.
+- **Other Linux systems**: unpack `ferris-code-…-linux-x64.tar.gz` and run `./install.sh`. [On Linux](docs/using/where-it-runs/linux.md) says what it needs.
 
 Or build it yourself, with [Rust](https://rust-lang.org/tools/install) 1.95 or newer:
 
@@ -143,7 +149,8 @@ through your first task.
 | Page                                                         | What you find there                                              |
 | ------------------------------------------------------------ | ---------------------------------------------------------------- |
 | [Getting started](docs/using/getting-started.md)             | Install it, start it, give it a first task                       |
-| [On Linux](docs/using/linux.md)                              | Install it there, what it needs, and what depends on your desktop |
+| [On Linux](docs/using/where-it-runs/linux.md)                | Install it there, what it needs, and what depends on your desktop |
+| [In the terminal](docs/using/where-it-runs/terminal.md)      | The same agent without a window                                  |
 | [Providers](docs/using/providers.md)                         | Connect a model, also one on another computer, and what it costs |
 | [Working with the agent](docs/using/using-the-agent.md)      | What it asks, the sandbox, modes, plans, side chats, git, undo   |
 | [Files and documents](docs/using/panel/files.md)             | PDF, Word, Markdown, pictures and code, with notes on a line     |

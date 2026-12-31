@@ -10,7 +10,8 @@ mod views;
 
 use std::process::ExitCode;
 
-use platform::process::service_process;
+use common::client::service_process;
+
 use platform::process::single_instance::{self, Instance};
 
 fn main() -> ExitCode {

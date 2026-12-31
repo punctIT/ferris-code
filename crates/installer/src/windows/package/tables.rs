@@ -138,6 +138,17 @@ pub(super) const SHORTCUT: Table = Table {
     ],
 };
 
+pub(super) const ENVIRONMENT: Table = Table {
+    name: "Environment",
+    keys: 1,
+    columns: &[
+        ("Environment", "CHAR(72) NOT NULL"),
+        ("Name", "CHAR(255) NOT NULL LOCALIZABLE"),
+        ("Value", "CHAR(255) LOCALIZABLE"),
+        ("Component_", "CHAR(72) NOT NULL"),
+    ],
+};
+
 pub(super) const ICON: Table = Table {
     name: "Icon",
     keys: 1,

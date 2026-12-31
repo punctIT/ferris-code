@@ -6,20 +6,21 @@ mod navigation;
 pub mod popups;
 mod settings;
 pub mod side_panels;
-pub mod store;
 #[cfg(test)]
 mod tests;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use common::client::words::Greeting;
 use common::{Choice, HowToAnswer, SessionId, SessionKind};
 
 use crate::state::appearance::Appearance;
 use crate::state::composer::drafts::Drafts;
-use crate::state::composer::greeting::Greeting;
 use crate::state::composer::suggestions::Scope;
 use crate::state::side_panels::panels;
 use crate::state::store::Store;
+
+pub use common::client::store::{self, PlanId};
 
 pub use action::{Action, ToolKey};
 pub use appearance::LookPart;
@@ -37,7 +38,7 @@ pub use settings::{
 pub use side_panels::panels::{DetailsList, SidePanel};
 pub use side_panels::preview::git::GitDesk;
 pub use side_panels::preview::line_notes::LineNotes;
-pub use side_panels::preview::{PlanId, PreviewKind, PreviewState, PreviewTab};
+pub use side_panels::preview::{PreviewKind, PreviewState, PreviewTab};
 pub use side_panels::talks::team_view::{TeamLook, TeamView};
 
 #[derive(Default)]

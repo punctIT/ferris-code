@@ -12,6 +12,8 @@ use windows_sys::Win32::System::Threading::{
 
 const PATIENCE: u32 = 10_000;
 const LONGEST_PATH: usize = 32_768;
+const HOW_TO_QUIT: &str =
+    "Quit it from its menu next to the clock, or with Ctrl+Q in the terminal.";
 
 struct Owned(HANDLE);
 
@@ -21,20 +23,21 @@ impl Drop for Owned {
     }
 }
 
-pub fn is_open(app: &Path) -> bool {
-    !copies(app, PROCESS_QUERY_LIMITED_INFORMATION).is_empty()
+pub fn is_open(programs: &[PathBuf]) -> bool {
+    let rights = PROCESS_QUERY_LIMITED_INFORMATION;
+    programs.iter().any(|it| !copies(it, rights).is_empty())
 }
 
-pub fn close(app: &Path) -> Result<(), String> {
+pub fn close(programs: &[PathBuf]) -> Result<(), String> {
     let rights = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE;
-    for copy in copies(app, rights) {
+    for copy in programs.iter().flat_map(|it| copies(it, rights)) {
         unsafe { TerminateProcess(copy.0, 0) };
         if unsafe { WaitForSingleObject(copy.0, PATIENCE) } != WAIT_OBJECT_0 {
-            return Err("It didn't close. Quit it from its menu next to the clock.".into());
+            return Err(format!("It didn't close. {HOW_TO_QUIT}"));
         }
     }
-    match is_open(app) {
-        true => Err("It is still open. Quit it from its menu next to the clock.".into()),
+    match is_open(programs) {
+        true => Err(format!("It is still open. {HOW_TO_QUIT}")),
         false => Ok(()),
     }
 }
@@ -90,9 +93,9 @@ mod tests {
     #[test]
     fn only_a_program_from_the_same_folder_counts() {
         let this = std::env::current_exe().unwrap();
-        assert!(is_open(&this));
         let elsewhere = Path::new("C:\\elsewhere").join(this.file_name().unwrap());
-        assert!(!is_open(&elsewhere));
-        assert!(close(&elsewhere).is_ok());
+        assert!(is_open(&[elsewhere.clone(), this]));
+        assert!(!is_open(std::slice::from_ref(&elsewhere)));
+        assert!(close(&[elsewhere]).is_ok());
     }
 }

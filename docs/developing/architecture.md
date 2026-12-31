@@ -26,7 +26,7 @@ only read it, and every change goes through a single function.
 
 ```text
             ClientRequest                    ServerEvent
-   app  ───────────────────▶  service  ───────────────────▶  state::store
+   app  ───────────────────▶  service  ───────────────────▶  Store
     ▲                                                             │
     │ Action                                                      │ read
     └──────────────────────────  views  ◀─────────────────────────┘
@@ -53,7 +53,7 @@ each message is one line of JSON.
 2. The service sends `ServerEvent::Welcome`: all sessions, models and providers, and the default model.
 3. After that, the app sends requests and the service sends events, in any order.
 
-In the app, `app/service/connection.rs` keeps the link alive on its own thread: it tries again until the service
+In both apps, `client/connection.rs` in `common` keeps the link alive on its own thread: it tries again until the service
 answers, and starts over when it is lost. `Store::link` says how it is going:
 
 | `Link`         | What the user sees                                                             |
@@ -73,7 +73,7 @@ a session, when the service is fine but the model can't be reached.
 ## One program to start, one to stop
 
 The app starts the service: the same executable, with the argument `--service`. That way the two always
-speak the same protocol. `platform/process/service_process/` does it, when `connection.rs` finds nobody at the
+speak the same protocol. `service_process/` in [`common/src/client/`](parts/common.md#what-the-two-apps-share) does it, when `connection.rs` finds nobody at the
 other end of the pipe, and again if the service stops by accident.
 
 Everything must stop with the app, even when the app crashes. There are two ways out, and each is enough:
@@ -89,8 +89,8 @@ not processes, so they need nothing more. Each command they run gets a job of it
 be stopped with everything it started.
 
 Each one is started by the one above, so Task Manager can show them as one entry, `ferris-code`, with the service and the
-commands inside it. The name and the icon there come from `windows/app.rc`, which `build.rs` puts in the
-executable.
+commands inside it. The name and the icon there come from `crates/common/windows/program.rc`, which the `build.rs` of each app
+puts in the executable.
 
 Hiding the window in the tray stops nothing.
 

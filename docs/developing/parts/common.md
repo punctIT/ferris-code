@@ -14,16 +14,33 @@ translated on the way. It does no work of its own and knows none of the other cr
 | `mcp/`         | MCP servers: what is known of one, and the form for a new one                                        |
 | `web/`         | Search engines, what is seen of a page and what the agent wants to do there                          |
 | `releases/`    | Whether there is a newer version                                                                     |
+| `client/`      | What an app needs to talk to the service, see below. Only the apps have it, with the feature `client`  |
 | `fake/`        | A folder for tests that is gone when the test ends. Only tests have it, with the feature `fake`        |
 
+Next to `src/` is `windows/`: the icon, the name and the version that Windows shows for each program. The `build.rs` of the apps and of the setup program take them from there.
+
 The types are used by their name alone, `common::Message`, whatever folder they are in.
+
+## What the two apps share
+
+The window and [the terminal app](terminal-app.md) show the same things in two ways. What doesn't depend on how it looks is in `client/`:
+
+| Part               | What it does                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `connection.rs`    | Keeps the link to the service, and wakes the app when something came                             |
+| `service_process/` | Starts the service and ends it with the app. `group/` has a file for each system                 |
+| `store/`           | What came from the service: `news.rs` takes in each event, `open_session.rs` is a session that is open, `earlier.rs` what is known of its messages that are not here, `entered_plan.rs` notices that a sign-in just worked |
+| `suggestions/`     | What was typed after `/` or `@`, and what fits it                                                |
+| `words/`           | What is said to the user: greetings, what the agent does, what a permission is about             |
+| `markdown/`        | Reads Markdown, and finds the names of files in an answer                                        |
+| `code/`            | Gives code its colours, on a thread of its own                                                   |
 
 ## When you change it
 
 - Both sides read what changes here, so build all of it: `cargo clippy --workspace --all-targets`.
 - Raise `PROTOCOL` in `connection/wire.rs` when an older copy would misunderstand a message.
 - Much of it is saved with the conversations too. Give a new field `#[serde(default)]`, or older files can't be read any more.
-- Only what both sides need belongs here. What one of them needs stays there.
+- Only what both sides need belongs here, or both apps. What one of them needs stays there.
 
 ---
 

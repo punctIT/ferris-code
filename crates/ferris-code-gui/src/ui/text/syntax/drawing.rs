@@ -1,6 +1,8 @@
 use eframe::egui::Color32;
 use eframe::egui::text::{LayoutJob, TextFormat};
 
+use common::client::code::Rgb;
+
 use crate::ui::text::syntax::Span;
 use crate::ui::text::syntax::coloring::lines;
 use crate::ui::theme::{self, color};
@@ -49,7 +51,7 @@ fn append(job: &mut LayoutJob, text: &str, spans: &[Span], size: f32, lh: f32, f
             job.append(
                 &text[start..end],
                 0.0,
-                format(faded(span.color, fade), span.italic, size, lh),
+                format(faded(shown(span.color), fade), span.italic, size, lh),
             );
         }
         at = at.max(end);
@@ -69,6 +71,10 @@ fn faded(c: Color32, fade: f32) -> Color32 {
     } else {
         c.gamma_multiply(fade)
     }
+}
+
+fn shown([r, g, b]: Rgb) -> Color32 {
+    Color32::from_rgb(r, g, b)
 }
 
 fn format(color: Color32, italics: bool, size: f32, line_height: f32) -> TextFormat {

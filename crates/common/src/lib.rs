@@ -1,3 +1,5 @@
+#[cfg(feature = "client")]
+pub mod client;
 pub mod connection;
 pub mod data;
 #[cfg(feature = "fake")]

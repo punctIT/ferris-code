@@ -89,7 +89,7 @@ For code you don't trust at all, use another computer or a virtual machine.
 - On Windows a server on your own computer, such as `localhost:3000`, is reached without a question. On Linux the sandbox has a network of its own, so a server
   needs the yes for the internet before you can open it.
 - On Windows, programs of Git Bash don't start in the sandbox, and Node and Python can't talk to other programs they start, which `npm`, most web tools and `uvicorn --reload` do.
-- On Linux the system has to allow it: [On Linux](linux.md#the-sandbox) says when it doesn't.
+- On Linux the system has to allow it: [On Linux](where-it-runs/linux.md#the-sandbox) says when it doesn't.
 
 ## Modes
 

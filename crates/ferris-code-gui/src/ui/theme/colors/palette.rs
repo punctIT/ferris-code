@@ -1,5 +1,4 @@
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use eframe::egui::Color32;
@@ -8,7 +7,6 @@ use crate::ui::theme::usual;
 
 static LIGHTNESS: AtomicU32 = AtomicU32::new(0);
 static CHOSEN: Mutex<Option<Palette>> = Mutex::new(None);
-static CHOSEN_ID: AtomicU64 = AtomicU64::new(0);
 
 pub fn lightness() -> f32 {
     f32::from_bits(LIGHTNESS.load(Ordering::Relaxed))
@@ -34,20 +32,13 @@ pub const fn hex(rgb: u32) -> Color32 {
     Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
-pub fn chosen_id() -> u64 {
-    CHOSEN_ID.load(Ordering::Relaxed)
-}
-
 pub fn chosen() -> Palette {
     let chosen = CHOSEN.lock().unwrap_or_else(PoisonError::into_inner);
     chosen.unwrap_or(*usual(false))
 }
 
 pub(in crate::ui::theme) fn choose(palette: &Palette) {
-    let mut hasher = DefaultHasher::new();
-    palette.hash(&mut hasher);
     *CHOSEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(*palette);
-    CHOSEN_ID.store(hasher.finish(), Ordering::Relaxed);
 }
 
 pub(in crate::ui::theme) fn show(palette: &Palette, lightness: f32) {
@@ -70,7 +61,7 @@ fn store(to: &AtomicU32, color: Color32) {
 
 macro_rules! palette {
     ($($name:ident)*) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub struct Palette {
             $(pub $name: Color32,)*
         }

@@ -11,7 +11,7 @@ use eframe::egui::{
 pub use crate::themes::usual;
 pub use colors::contrast;
 pub use colors::fade::Fade;
-pub use colors::palette::{Palette, blend, chosen, chosen_id, color, hex, is_light, lightness};
+pub use colors::palette::{Palette, blend, chosen, color, hex, is_light, lightness};
 
 static TEXT_SIZE: AtomicU32 = AtomicU32::new(100);
 static CODE_SIZE: AtomicU32 = AtomicU32::new(100);

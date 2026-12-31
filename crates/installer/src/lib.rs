@@ -16,13 +16,14 @@ use missing as system;
 #[cfg(target_os = "windows")]
 use windows as system;
 
-pub use cargo::build;
+pub use cargo::{build, built};
 pub use product::{MAKER, Product, SITE, Version};
 
 pub struct Job<'a> {
     pub product: Product,
     pub project: &'a Path,
     pub app: &'a Path,
+    pub terminal: &'a Path,
     pub to: &'a Path,
 }
 

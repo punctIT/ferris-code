@@ -103,14 +103,11 @@ fn a_rejected_key_shows_up_in_the_talk_and_in_settings() {
     app.connect(&model);
     let session = app.new_session();
     app.say(session, "Hi");
-    let status = app.wait_for(|event| match event {
-        ServerEvent::Providers(list) => Some(list[0].status.clone()),
+    let rejected = ProviderStatus::Failed("The key was rejected".into());
+    app.wait_for(|event| match event {
+        ServerEvent::Providers(list) => (list[0].status == rejected).then_some(()),
         _ => None,
     });
-    assert_eq!(
-        status,
-        ProviderStatus::Failed("The key was rejected".into())
-    );
     app.wait_until(Activity::Idle);
     assert!(notice(&app.messages(session)).contains("didn't accept the API key"));
     app.quit();
@@ -175,11 +172,10 @@ fn a_model_without_tools_is_kept_to_chats() {
         vec![Reply::status(400, refusal), Reply::answer(&["Hello"])],
     );
     work.say(PermissionMode::default());
-    let learned = work.app.wait_for(|event| match event {
-        ServerEvent::Models { models, .. } => Some(!models[0].uses_tools),
+    work.app.wait_for(|event| match event {
+        ServerEvent::Models { models, .. } => (!models[0].uses_tools).then_some(()),
         _ => None,
     });
-    assert!(learned);
     work.app.wait_until(Activity::Idle);
     let first = notice(&work.app.messages(work.session)).to_owned();
     work.app.say(work.session, "Once more");

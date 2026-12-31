@@ -7,7 +7,7 @@ mod tests;
 pub(super) mod wording;
 
 pub use history::answer_every_call;
-pub use run::{Answered, Line, Looked, Run, RunsOn};
+pub use run::{Answered, Line, Look, Looked, Run, RunsOn};
 
 use std::time::Instant;
 

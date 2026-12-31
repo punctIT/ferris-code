@@ -3,7 +3,7 @@ use std::env::consts::ARCH;
 use crate::linux::archive::{Item, ar, squeeze, tar};
 use crate::linux::files::{DESKTOP_ENTRY, icons};
 use crate::linux::needs::{BETTER_WITH, must_have};
-use crate::linux::{NAME, now, read};
+use crate::linux::{NAME, TERMINAL_NAME, now, read};
 use crate::{Job, MAKER, Product, SITE};
 
 const FORMAT: &str = "2.0\n";
@@ -24,10 +24,11 @@ pub fn file(product: &Product) -> String {
 }
 
 pub fn pack(job: &Job<'_>) -> Result<Vec<u8>, String> {
-    let app = read(job.app)?;
-    let needs = must_have(&app);
+    let (app, terminal) = (read(job.app)?, read(job.terminal)?);
+    let needs = must_have(&[&app, &terminal]);
     let mut items = vec![
         Item::program(format!("./usr/bin/{NAME}"), app),
+        Item::program(format!("./usr/bin/{TERMINAL_NAME}"), terminal),
         Item::file(
             format!("./usr/share/applications/{NAME}.desktop"),
             DESKTOP_ENTRY,
@@ -72,7 +73,8 @@ fn control(product: &Product, needs: &str, size: usize) -> String {
          Homepage: {SITE}\n\
          Description: A coding agent with a window of its own\n \
          Describe what to build, fix or explain. The agent reads the project,\n \
-         changes files and runs commands, and asks before it does.\n"
+         changes files and runs commands, and asks before it does.\n \
+         {TERMINAL_NAME} is the same agent in a terminal.\n"
     )
 }
 
@@ -94,7 +96,7 @@ mod tests {
             .lines()
             .skip_while(|line| !line.starts_with("Description"))
             .collect();
-        assert_eq!(long.len(), 3);
+        assert_eq!(long.len(), 4);
         assert!(long[1..].iter().all(|line| line.starts_with(" ")));
         assert!(control.ends_with(".\n"));
     }
