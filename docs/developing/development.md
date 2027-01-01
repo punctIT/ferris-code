@@ -46,7 +46,7 @@ GitHub does this work for free, because the project is public. What it does is w
 | `checks/links.pl`             | With the checks                                                    | Finds links in the documentation that lead nowhere         |
 | `workflows/installers.yml`    | When someone presses **Run workflow** in the **Actions** tab       | Makes the [installers](parts/installer.md#make-a-release) for both systems |
 
-When a test fails, its name stands on the page of the run, under **Annotations**.
+When a test fails, its name and what it said stand on the page of the run, under **Annotations**.
 
 You can run the two small ones too, on Windows from Git Bash:
 

@@ -83,4 +83,6 @@ jobs:
         run: cargo test --locked --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/tests.log"
       - name: Name the tests that failed
         if: ${{ failure() }}
-        run: sed -nE 's/^(test .* FAILED|thread .* panicked at .*)$/::error::\1/p' "$RUNNER_TEMP/tests.log"
+        run: |
+          sed -n -e '/^test .* FAILED$/s/^/::error::/p' \
+            -e '/^thread .* panicked at /{N;N;N;s/%/%25/g;s/\n/%0A/g;s/^/::error::/p}' "$RUNNER_TEMP/tests.log"

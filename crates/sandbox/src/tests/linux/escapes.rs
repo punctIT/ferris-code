@@ -7,9 +7,18 @@ use std::time::Duration;
 use common::fake::TestFolder;
 
 use crate::Reach;
-use crate::tests::linux::can_be_tried;
+use crate::tests::linux::{AtHome, can_be_tried};
 use crate::tests::run;
 use crate::tests::running::Running;
+
+const KNOWN_AT_HOME: [&str; 6] = [
+    ".cache",
+    ".cargo",
+    ".config",
+    ".gitconfig",
+    ".local",
+    ".rustup",
+];
 
 #[test]
 fn nothing_of_the_session_is_there() {
@@ -18,8 +27,6 @@ fn nothing_of_the_session_is_there() {
     }
     let test = TestFolder::new("room-session");
     let here = std::process::id();
-    let real = env::home_dir().unwrap();
-    let real = real.display();
     let outside = [
         "test -e /run/docker.sock || test -e /var/run/docker.sock".to_owned(),
         "ls /run/user /run/WSL /mnt/c /media".to_owned(),
@@ -28,9 +35,6 @@ fn nothing_of_the_session_is_there() {
         "test -n \"$DISPLAY$WAYLAND_DISPLAY$DBUS_SESSION_BUS_ADDRESS$XDG_RUNTIME_DIR\"".to_owned(),
         format!("kill -0 {here}"),
         format!("cat /proc/{here}/environ"),
-        format!(
-            "test \"$(ls -A {real} | grep -vx -e .cargo -e .rustup -e .config -e .local -e .gitconfig -e .cache | wc -l)\" != 0"
-        ),
         "test \"$(ls -d /proc/[0-9]* | wc -l)\" -gt 12".to_owned(),
         "ls /.outside".to_owned(),
         "cat /proc/1/environ".to_owned(),
@@ -52,6 +56,32 @@ fn nothing_of_the_session_is_there() {
             });
         }
     });
+}
+
+#[test]
+fn of_the_real_home_only_programs_are_seen() {
+    if !can_be_tried() {
+        return;
+    }
+    let private = AtHome::new("private");
+    let secret = private.0.join("key.txt");
+    fs::write(&secret, "secret").unwrap();
+    let test = TestFolder::new("room-real-home");
+    let (code, output) = run(&format!("cat '{}'", secret.display()), test.path());
+    assert!(code != 0 && !output.contains("secret"), "{output}");
+
+    let home = env::home_dir().unwrap();
+    let path = env::var_os("PATH").unwrap_or_default();
+    let programs = env::split_paths(&path).filter_map(|folder| {
+        let first = folder.strip_prefix(&home).ok()?.components().next()?;
+        Some(first.as_os_str().to_string_lossy().into_owned())
+    });
+    let expected: Vec<String> = programs.chain(KNOWN_AT_HOME.map(str::to_owned)).collect();
+    let (code, output) = run("ls -A ~", test.path());
+    assert_eq!(code, 0, "{output}");
+    let is_private = |name: &&str| !expected.iter().any(|known| known == name);
+    let private: Vec<&str> = output.lines().filter(is_private).collect();
+    assert!(private.is_empty(), "{private:?}");
 }
 
 #[test]

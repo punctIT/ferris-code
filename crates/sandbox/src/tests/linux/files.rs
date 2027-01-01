@@ -1,29 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::{env, fs};
 
 use common::fake::TestFolder;
 
 use crate::Reach;
-use crate::tests::linux::can_be_tried;
+use crate::tests::linux::{AtHome, can_be_tried};
 use crate::tests::running::Running;
 use crate::tests::{run, stop_once_it_writes};
-
-struct AtHome(PathBuf);
-
-impl AtHome {
-    fn new(name: &str) -> Self {
-        let home = env::home_dir().unwrap();
-        let folder = home.join(format!(".ferris-code-{name}-{}", std::process::id()));
-        fs::create_dir_all(&folder).unwrap();
-        Self(folder)
-    }
-}
-
-impl Drop for AtHome {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn fill(app: &Path) {
     fs::create_dir_all(app.join("deep")).unwrap();
