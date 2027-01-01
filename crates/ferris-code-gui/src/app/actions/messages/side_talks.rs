@@ -1,14 +1,30 @@
 use eframe::egui;
 
+use common::client::words::title_from;
 use common::{ClientRequest, SessionId, WaitingId};
 
 use crate::app::FerrisCodeApp;
-use crate::app::actions::messages::sending::title_from;
-use crate::state::{Action, Written};
+use crate::state::{Action, TeamLook, Written};
 use crate::ui::images::pictures;
 use crate::views::side_panels::preview::side_input;
 
 impl FerrisCodeApp {
+    pub(in crate::app::actions) fn choose_reader(
+        &mut self,
+        ctx: &egui::Context,
+        session: SessionId,
+        reader: Option<SessionId>,
+    ) {
+        let draft = self.state.preview.drafts.entry(session).or_default();
+        draft.reader = reader;
+        ctx.memory_mut(|m| m.request_focus(side_input(session)));
+    }
+
+    pub(in crate::app::actions) fn look_at_team(&mut self, session: SessionId, look: TeamLook) {
+        let draft = self.state.preview.drafts.entry(session).or_default();
+        draft.team.turn_to(look);
+    }
+
     pub(in crate::app::actions) fn send_in_side(&mut self, to: SessionId) {
         let talk = self.store.agent.as_ref();
         let talk = talk.filter(|talk| talk.summary.id == to && self.store.online());

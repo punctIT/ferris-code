@@ -203,6 +203,7 @@ impl Hub {
             News::Input(Input::Asked(app, request)) => self.answer_app(app, request),
             News::Input(Input::Left(app)) => {
                 self.windows.retain(|window| window.app != app);
+                self.nobody_looks_from(app);
                 self.may_let_go = true;
             }
             News::Input(Input::Quit) => {}

@@ -18,8 +18,7 @@ These are not there yet either:
 | ----------------------------- | ------------------------------------------------------------------------------------------- |
 | A signature on the installer  | Windows warns about it, because a certificate costs money every year                        |
 | Everything in the sandbox on Windows | `npm`, Docker and Git Bash don't work there, so the app asks to run them [without it](docs/using/using-the-agent.md#when-a-command-needs-more) |
-| Checks on GitHub              | Whoever sends a change runs them by hand; a workflow could do it for every pull request     |
-| The terminal app              | `crates/ferris-code-cui` is only a placeholder                                              |
+| More in the terminal app      | It isn't in the installers, and [some things](docs/using/where-it-runs/terminal.md#what-only-the-window-has) are only in the window |
 | The app in other languages    | All its texts are in English                                                                |
 | Excel and PowerPoint          | The panel shows PDF, Word, Markdown, pictures and text                                      |
 | Text in a PDF                 | It can't be selected, and a file with a password doesn't open                               |
@@ -65,6 +64,9 @@ You need Windows or Linux, and [Rust](https://rust-lang.org/tools/install) 1.95 
 7. Open a pull request that says what is different for the user, and why. If it looks different, add a picture in the dark theme
    and one in the light theme.
 
+GitHub runs [the same checks](docs/developing/development.md#checks-on-github) on Windows and on Linux. If one fails only on the system you don't have, say so in the
+pull request and somebody will help.
+
 Keep to one thing in a pull request: it is easier to read, and it gets an answer sooner.
 
 ## Find your way
@@ -72,16 +74,18 @@ Keep to one thing in a pull request: it is easier to read, and it gets an answer
 | You want to…                                      | Read                                                               |
 | ------------------------------------------------- | ------------------------------------------------------------------ |
 | Understand how the parts work together            | [Architecture](docs/developing/architecture.md)                    |
+| See what each crate is for                        | [The crates](crates/README.md)                                     |
 | Add a tool, a command, a provider, a setting…     | [How to…](docs/developing/development.md#how-to)                   |
-| Change what the agent does                        | [The agent](docs/developing/agent.md), in `crates/agent`           |
-| Change sessions, keys or what is saved            | [The service](docs/developing/service.md), in `crates/service`     |
+| Change what the agent does                        | [The agent](docs/developing/parts/agent.md), in `crates/agent`           |
+| Change what a command can reach                   | [The sandbox](docs/developing/parts/sandbox.md), in `crates/sandbox` |
+| Change sessions, keys or what is saved            | [The service](docs/developing/parts/service.md), in `crates/service`     |
 | Change something for one system                   | [Windows and Linux](docs/developing/systems.md)                    |
-| Change what one sees                              | [The desktop app](docs/developing/desktop-app.md), in `crates/ferris-code-gui` |
+| Change what one sees                              | [The desktop app](docs/developing/parts/desktop-app.md), in `crates/ferris-code-gui` |
 
 ## What we keep to
 
 - **No comments in the code.** Good names do that work. What they can't say goes in the documentation.
-- **Every file has one job** and sits in the folder it belongs to, with about seven files in a folder at most.
+- **Every file has one job** and sits in the folder it belongs to, with seven files in a folder and 350 lines in a file at most.
 - **One file, one system.** What only Windows or only Linux needs has a file of its own, and everything else is
   [shared](docs/developing/systems.md#the-rule).
 - **Any language.** The app is for all kinds of projects, so no text for the user or the model takes one for granted.

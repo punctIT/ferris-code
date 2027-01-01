@@ -178,3 +178,30 @@ fn a_folder_without_git_has_no_state() {
     test.write("a.txt", "a");
     assert_eq!(read(test.path()), Ok(None));
 }
+
+#[test]
+fn looking_starts_nothing_that_the_repository_names() {
+    let bench = Bench::new("planted");
+    bench.git(&["add", "."]);
+    bench.git(&["commit", "--quiet", "-m", "First"]);
+    let ran = bench.test.path().join("ran.txt");
+    let writes = |who: &str| format!("echo {who} >> '{}'; cat", ran.to_string_lossy());
+    bench.write(".gitattributes", "* filter=planted diff=planted\n");
+    for (name, who) in [
+        ("core.fsmonitor", "monitor"),
+        ("diff.external", "external"),
+        ("diff.planted.command", "command"),
+        ("diff.planted.textconv", "textconv"),
+        ("filter.planted.clean", "clean"),
+        ("filter.planted.process", "process"),
+    ] {
+        bench.git(&["config", name, &writes(who).replace('\\', "/")]);
+    }
+    bench.write("a.txt", "one\nmore\n");
+    let state = bench.state();
+    assert_eq!(state.files[1], file("a.txt", GitChange::Edited, 1, 0));
+    let told = std::fs::read_to_string(&ran).unwrap_or_default();
+    assert!(told.is_empty(), "{told}");
+    let _ = Git::in_folder(&bench.test.path().join("app")).run(&["status"]);
+    assert!(ran.exists());
+}

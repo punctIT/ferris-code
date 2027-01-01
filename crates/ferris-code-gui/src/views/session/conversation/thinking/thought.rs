@@ -1,5 +1,6 @@
 use eframe::egui::{Frame, Margin, Rect, ScrollArea, Ui, Vec2, pos2};
 
+use common::client::words::elapsed;
 use common::{Block, Message, SessionId};
 
 use crate::state::{Action, ToolKey};
@@ -8,7 +9,6 @@ use crate::ui::motion;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets;
 use crate::views::ViewContext;
-use crate::views::session::conversation::thinking::status::elapsed;
 use crate::views::session::conversation::thinking::steps::steps;
 
 const TALLEST: f32 = 360.0;

@@ -47,7 +47,7 @@ before the agent sees it. It never writes in fields for passwords, card numbers 
 mode it only looks and scrolls.
 
 On Windows this works with the engine of Microsoft Edge, which Windows 11 already has. On Linux it is WebKitGTK, which
-[you may have to install](../linux.md#what-makes-it-better).
+[you may have to install](../where-it-runs/linux.md#what-makes-it-better).
 
 ## Pages the agent reads
 

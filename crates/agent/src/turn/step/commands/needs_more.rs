@@ -1,9 +1,8 @@
 use common::{ProcessStatus, ToolOutput};
+use sandbox::{LIMITS, Reach, SIGNS, SIGNS_OF_NO_INTERNET, Wish};
 
 use crate::permission::Verdict;
-use crate::project::commands::{
-    LOCK_LIMITS, LOCK_SIGNS, Reach, Running, SIGNS_OF_NO_INTERNET, Wish,
-};
+use crate::project::commands::Running;
 use crate::turn::Host;
 use crate::turn::step::Desk;
 use crate::turn::step::commands::follow::Wait;
@@ -44,11 +43,11 @@ impl<H: Host> Desk<'_, H> {
                 return More::Nothing;
             }
             running.stop();
-            return More::No(format!("[{}.]\n{LOCK_LIMITS}", wish.tried));
+            return More::No(format!("[{}.]\n{LIMITS}", wish.tried));
         }
-        let lock = &permissions.project_lock;
+        let lock = &permissions.in_sandbox;
         if lock.was_refused_to(command, wish.needs) {
-            running.stay_locked();
+            running.stay_inside();
             return More::No(format!("[{STAYS} {DONT_TRY}]"));
         }
         let concern = match permissions.reach_further(command, wish.needs) {
@@ -71,7 +70,7 @@ impl<H: Host> Desk<'_, H> {
             }
             Err(why) => {
                 lock.is_refused_to(command, wish.needs);
-                running.stay_locked();
+                running.stay_inside();
                 More::No(match why {
                     Some(why) => format!("[{STAYS} {DONT_TRY} The user said: {why}]"),
                     None => format!("[{STAYS} {DONT_TRY}]"),
@@ -83,7 +82,7 @@ impl<H: Host> Desk<'_, H> {
 
 fn wish_after(running: &Running) -> Option<Wish> {
     let went_well = running.status() == ProcessStatus::Exited(0);
-    if !running.may_leave_the_lock() || went_well {
+    if !running.may_leave_the_sandbox() || went_well {
         return None;
     }
     let output = running.last_lines(MOST_LOOKED_AT).join("\n");
@@ -103,6 +102,6 @@ fn needed_by(output: &str, running: &Running) -> Option<Reach> {
     if running.reach() == Reach::Project && has(&SIGNS_OF_NO_INTERNET) {
         return Some(Reach::Online);
     }
-    let is_stopped = has(&LOCK_SIGNS) || running.misses_what_the_lock_hides(output);
+    let is_stopped = has(&SIGNS) || running.misses_what_the_sandbox_hides(output);
     is_stopped.then_some(Reach::Everything)
 }

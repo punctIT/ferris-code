@@ -2,7 +2,7 @@
 
 ## Install it
 
-This is for Windows. If you use Linux, [On Linux](linux.md#install-it) says how to install it there; the rest of this page is the same.
+This is for Windows. If you use Linux, [On Linux](where-it-runs/linux.md#install-it) says how to install it there; the rest of this page is the same.
 
 ### On Windows
 
@@ -17,7 +17,8 @@ only one of them:
 ![The setup program: Ferris waves on a beach at sunset, next to the button Install](../images/installer.png)
 
 The app is installed only for you, in `%LOCALAPPDATA%\Programs\ferris-code`, so Windows doesn't ask for an administrator. You find
-it in the Start menu.
+it in the Start menu. Next to it is [the same app for the terminal](where-it-runs/terminal.md): type `ferris-code-cui` in a new terminal. For that, the
+folder of the app is added to your own `Path`, and taken out again when you uninstall it.
 
 **Windows may say that it protected your PC.** It does that for every new program without a paid signature. If you downloaded the
 file from the page above, press **More info**, then **Run anyway**. If you'd rather not, build it yourself, as below.

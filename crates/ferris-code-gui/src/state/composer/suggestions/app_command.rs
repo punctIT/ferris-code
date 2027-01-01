@@ -1,6 +1,5 @@
+use common::client::suggestions::command;
 use common::{PermissionMode, Prompts, SessionKind};
-
-use crate::state::composer::suggestions::typed::command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppCommand {

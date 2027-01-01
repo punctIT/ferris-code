@@ -1,6 +1,8 @@
 use std::path::Path;
 use std::process::Command;
 
+use sandbox::set_apart;
+
 use crate::project::commands::process::system;
 
 const SETTINGS: [(&str, &str); 7] = [
@@ -16,7 +18,7 @@ const SETTINGS: [(&str, &str); 7] = [
 pub fn command(text: &str, folder: &Path) -> Command {
     let mut command = system::shell(text);
     command.current_dir(folder).envs(SETTINGS);
-    system::set_apart(&mut command);
+    set_apart(&mut command);
     command
 }
 
@@ -27,6 +29,6 @@ pub fn in_folder(folder: &str, text: &str) -> String {
 pub fn quietly(program: &Path) -> Command {
     let mut command = Command::new(program);
     command.envs(SETTINGS);
-    system::set_apart(&mut command);
+    set_apart(&mut command);
     command
 }

@@ -9,7 +9,7 @@ use crate::state::OwnForm;
 use crate::ui::icons::{self, Icon};
 use crate::ui::motion::frame_pacing;
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{self};
+use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::frame::connection;
 use crate::views::settings::controls::{hairline, note, section};

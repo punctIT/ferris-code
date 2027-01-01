@@ -1,98 +1,23 @@
 pub(super) mod archive;
+mod history;
 mod pages;
+mod run;
+#[cfg(test)]
+mod tests;
 pub(super) mod wording;
 
-use std::sync::Arc;
+pub use history::answer_every_call;
+pub use run::{Answered, Line, Look, Looked, Run, RunsOn};
+
 use std::time::Instant;
 
-use agent::provider::ChatMessage;
 use agent::tools::Kit;
 use common::{
-    Activity, Ask, Block, BusyFor, ChangedBy, HowToAnswer, Message, MessageId, PageSeen,
-    ProviderKind, Role, SessionDetails, SessionId, SessionSummary, Subagent, TeamSoFar, TeamTask,
-    WaitingMessage,
+    Activity, Block, BusyFor, ChangedBy, HowToAnswer, MessageId, SessionDetails, SessionId,
+    SessionSummary, Subagent, TeamSoFar, TeamTask, WaitingMessage,
 };
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::sync::{Notify, oneshot, watch};
-use tokio::task::AbortHandle;
 
-use crate::sessions::hub::Job;
 use crate::sessions::session::archive::{Header, Talk};
-
-pub type Answered = oneshot::Sender<common::AskReply>;
-pub type Looked = oneshot::Sender<Result<PageSeen, String>>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Line {
-    pub anyone_waits: bool,
-    pub is_urgent: bool,
-}
-
-pub struct RunsOn {
-    pub provider: ProviderKind,
-    pub model: String,
-    pub how: HowToAnswer,
-}
-
-pub struct Run {
-    pub number: u64,
-    pub job: Job,
-    pub provider: ProviderKind,
-    pub model: String,
-    pub how: HowToAnswer,
-    pub message: Option<MessageId>,
-    pub history: Vec<ChatMessage>,
-    pub unsaid: String,
-    pub settled: usize,
-    pub tool: Option<usize>,
-    pub asks: Vec<(Ask, Answered)>,
-    pub look: Option<Looked>,
-    pub line: watch::Sender<Line>,
-    pub calls: UnboundedSender<String>,
-    pub waits: bool,
-    pub task: Option<AbortHandle>,
-    pub stop: Arc<Notify>,
-    pub began: Option<Instant>,
-}
-
-impl Run {
-    pub fn new(
-        number: u64,
-        job: Job,
-        runs_on: RunsOn,
-        line: Line,
-    ) -> (Self, UnboundedReceiver<String>) {
-        let (calls, called) = unbounded_channel();
-        let run = Self {
-            number,
-            job,
-            provider: runs_on.provider,
-            model: runs_on.model,
-            how: runs_on.how,
-            message: None,
-            history: Vec::new(),
-            unsaid: String::new(),
-            settled: 0,
-            tool: None,
-            asks: Vec::new(),
-            look: None,
-            line: watch::Sender::new(line),
-            calls,
-            waits: false,
-            task: None,
-            stop: Arc::default(),
-            began: None,
-        };
-        (run, called)
-    }
-
-    pub fn stop(&self) {
-        if let Some(task) = &self.task {
-            task.abort();
-        }
-        self.stop.notify_one();
-    }
-}
 
 pub struct Waiting {
     pub message: WaitingMessage,
@@ -244,146 +169,5 @@ impl Session {
                 _ => None,
             })
         })
-    }
-
-    pub fn history(&self) -> Vec<ChatMessage> {
-        let talk = self.talk.iter().flat_map(|t| &t.messages);
-        talk.flat_map(|(_, history)| history.clone()).collect()
-    }
-
-    pub fn work_so_far(&self) -> Vec<ChatMessage> {
-        let going_on = self.run.as_ref().and_then(|run| run.message);
-        let talk = self.talk.iter().flat_map(|t| &t.messages);
-        let said = talk.filter(|(message, _)| Some(message.id) != going_on);
-        let mut work: Vec<_> = said.flat_map(|(_, history)| history.clone()).collect();
-        if let Some(run) = &self.run {
-            let mut now = run.history.clone();
-            answer_every_call(&mut now, wording::STILL_GOING);
-            work.extend(now);
-        }
-        work
-    }
-
-    pub fn has_more_than_a_summary(&self) -> bool {
-        let talk = self.talk.iter().flat_map(|t| t.messages.iter().rev());
-        let newest = talk.flat_map(|(_, history)| history.iter().rev()).next();
-        newest.is_some_and(|m| !matches!(m, ChatMessage::Summary { .. }))
-    }
-
-    pub fn typed(&self) -> Option<String> {
-        let (message, history) = self.talk.as_ref()?.messages.last()?;
-        let text = message.plain_text();
-        let untouched =
-            matches!(&history[..], [ChatMessage::User { content, .. }] if *content == text);
-        (message.role == Role::User && untouched).then_some(text)
-    }
-
-    pub fn last_question(&self) -> Option<MessageId> {
-        let messages = &self.talk.as_ref()?.messages;
-        let mut asked = messages.iter().rev().filter(|(m, _)| m.role == Role::User);
-        asked.next().map(|(message, _)| message.id)
-    }
-
-    pub fn next_message(&self) -> MessageId {
-        let used = self.talk.iter().flat_map(|t| &t.messages);
-        MessageId(used.map(|(m, _)| m.id.0).max().unwrap_or(0) + 1)
-    }
-
-    pub fn message_mut(&mut self, id: MessageId) -> Option<&mut (Message, Vec<ChatMessage>)> {
-        let messages = &mut self.talk.as_mut()?.messages;
-        messages.iter_mut().rev().find(|(m, _)| m.id == id)
-    }
-
-    pub fn answer_mut(&mut self) -> Option<&mut Message> {
-        let message = self.run.as_ref()?.message?;
-        self.message_mut(message).map(|(message, _)| message)
-    }
-
-    pub fn last_answer(&self) -> Option<MessageId> {
-        let (last, _) = self.talk.as_ref()?.messages.last()?;
-        (last.role == Role::Assistant).then_some(last.id)
-    }
-
-    pub fn unfinished(&mut self) -> Option<(Message, Vec<ChatMessage>)> {
-        let last = self.last_answer()?;
-        let (message, history) = self.message_mut(last)?;
-        let is_kept = |m: &ChatMessage| {
-            matches!(
-                m,
-                ChatMessage::Tool { .. } | ChatMessage::Summary { .. } | ChatMessage::Report { .. }
-            )
-        };
-        let steps = history.iter().rposition(is_kept)?;
-        let mut after = history.split_off(steps + 1);
-        after.retain(|m| matches!(m, ChatMessage::User { .. }));
-        history.append(&mut after);
-        let words = |block: &Block| {
-            matches!(
-                block,
-                Block::Text(_) | Block::Thoughts(_) | Block::Notice(_)
-            )
-        };
-        while message.blocks.last().is_some_and(words) {
-            message.blocks.pop();
-        }
-        Some((message.clone(), history.clone()))
-    }
-}
-
-pub fn answer_every_call(history: &mut Vec<ChatMessage>, how: &str) {
-    let Some(last) = history.iter().rposition(|m| !m.calls().is_empty()) else {
-        return;
-    };
-    let answered: Vec<String> = history[last..]
-        .iter()
-        .filter_map(|message| match message {
-            ChatMessage::Tool { call, .. } => Some(call.clone()),
-            _ => None,
-        })
-        .collect();
-    let calls = history[last].calls().iter();
-    let missing: Vec<ChatMessage> = calls
-        .filter(|call| !answered.contains(&call.id))
-        .map(|call| ChatMessage::Tool {
-            call: call.id.clone(),
-            content: how.into(),
-            failed: true,
-            pictures: Vec::new(),
-        })
-        .collect();
-    let end = last + 1 + answered.len();
-    history.splice(end..end, missing);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use agent::provider::Call;
-
-    #[test]
-    fn no_call_is_left_without_a_result() {
-        let call = |id: &str| Call {
-            id: id.into(),
-            name: "search".into(),
-            arguments: "{}".into(),
-        };
-        let result = |id: &str| ChatMessage::Tool {
-            call: id.into(),
-            content: "found".into(),
-            failed: false,
-            pictures: Vec::new(),
-        };
-        let step = |ids: &[&str]| ChatMessage::Assistant {
-            content: String::new(),
-            calls: ids.iter().map(|id| call(id)).collect(),
-            original: None,
-        };
-        let mut history = vec![step(&["a"]), result("a"), step(&["b", "c"]), result("b")];
-        answer_every_call(&mut history, wording::STOPPED);
-        assert_eq!(history.len(), 5);
-        assert!(matches!(&history[4], ChatMessage::Tool { call, failed: true, .. } if call == "c"));
-        let whole = history.clone();
-        answer_every_call(&mut history, wording::STOPPED);
-        assert_eq!(history, whole);
     }
 }

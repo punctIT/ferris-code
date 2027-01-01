@@ -1,9 +1,10 @@
 use std::io;
 
 use common::{ToolKind, ToolOutput, ToolStatus};
+use sandbox::{Reach, is_ready};
 use tokio::time::timeout;
 
-use crate::project::commands::{Nature, Owner, Reach, Running, in_folder, lock_is_ready};
+use crate::project::commands::{Nature, Owner, Running, in_folder};
 use crate::project::workspace::plain;
 use crate::tools::{Report, RunCommand, in_one_line};
 use crate::turn::Host;
@@ -124,7 +125,7 @@ impl<H: Host> Desk<'_, H> {
         let _seat = self.tools.kit.commands.seat().await;
         card.show_with(ToolStatus::Running, ToolOutput::None);
         let folder = plain(self.tools.boundary.root());
-        if reach != Reach::Everything && !lock_is_ready(&folder) {
+        if reach != Reach::Everything && !is_ready(&folder) {
             card.show_output(ToolOutput::Terminal(vec![FIRST_TIME.into()]));
         }
         let text = command.to_owned();

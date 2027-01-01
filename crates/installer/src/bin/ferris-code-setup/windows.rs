@@ -41,7 +41,7 @@ pub fn main() -> ExitCode {
 
 fn quietly(unpacked: &Unpacked, wish: Wish) -> ExitCode {
     let installed = Installed::find(&unpacked.product);
-    if installed.is_some_and(|installed| running_app::is_open(&installed.app())) {
+    if installed.is_some_and(|installed| running_app::is_open(&installed.programs())) {
         return ExitCode::from(IS_OPEN);
     }
     match carry_out(&unpacked.product, &unpacked.package, wish) {

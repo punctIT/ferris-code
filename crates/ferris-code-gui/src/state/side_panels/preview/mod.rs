@@ -4,18 +4,13 @@ pub mod site;
 
 use std::collections::{HashMap, HashSet};
 
-use common::{MessageId, ProcessId, SessionId};
+use common::client::store::PlanId;
+use common::{ProcessId, SessionId};
 
 use crate::state::side_panels::preview::line_notes::LineNotes;
 use crate::state::side_panels::preview::site::Site;
 use crate::state::side_panels::studio::Board;
 use crate::state::side_panels::talks::draft::SideDraft;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PlanId {
-    pub message: MessageId,
-    pub block: usize,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PreviewKind {

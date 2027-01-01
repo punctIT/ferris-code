@@ -1,6 +1,5 @@
 mod kept;
 mod process;
-mod project_lock;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -16,15 +15,9 @@ use tokio::sync::{Semaphore, SemaphorePermit};
 use crate::machine::commands_at_once;
 pub(crate) use crate::project::commands::kept::{Ended, Look, Nature, Owner};
 use crate::project::commands::kept::{Kept, Tell};
-pub use process::running_command::{Reach, Running};
+pub use process::running_command::Running;
 pub(crate) use process::shell::{in_folder, quietly};
-pub use process::system::set_apart;
-pub(crate) use process::system::{Family, about_shell};
-pub use project_lock::is_possible as lock_is_possible;
-pub(crate) use project_lock::{
-    LIMITS as LOCK_LIMITS, SIGNS as LOCK_SIGNS, SIGNS_OF_NO_INTERNET, Wish, at_least,
-    is_ready as lock_is_ready,
-};
+pub(crate) use process::system::about_shell;
 
 const PATIENCE: Duration = Duration::from_secs(120);
 const MOST_AT_ONCE: usize = 8;

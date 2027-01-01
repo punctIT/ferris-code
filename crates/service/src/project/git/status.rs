@@ -13,13 +13,13 @@ pub const MOST_FILES: usize = 500;
 const LONGEST_COUNTED: u64 = 1024 * 1024;
 const NOTHING: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const STATUS: [&str; 9] = [
-    "--no-optional-locks",
     "status",
     "--porcelain=v2",
     "--branch",
     "-z",
     "--untracked-files=all",
     "--no-renames",
+    "--ignore-submodules=dirty",
     "--",
     ".",
 ];
@@ -114,7 +114,12 @@ impl Status {
 fn counts(git: &Git, born: bool) -> HashMap<String, (u32, u32)> {
     let base = if born { "HEAD" } else { NOTHING };
     let words = ["diff", "--numstat", "-z", "--relative", "--no-renames"];
-    let words = [&words[..], &["--no-ext-diff", base, "--", "."]].concat();
+    let safely = [
+        "--no-ext-diff",
+        "--no-textconv",
+        "--ignore-submodules=dirty",
+    ];
+    let words = [&words[..], &safely, &[base, "--", "."]].concat();
     let told = git.run(&words).unwrap_or_default();
     let told = String::from_utf8_lossy(&told);
     let lines = told.split('\0').filter_map(|line| {
@@ -176,7 +181,7 @@ pub fn read(folder: &Path) -> Result<Option<GitState>, String> {
     let Some(repository) = branches::read(folder) else {
         return Ok(None);
     };
-    let git = Git::in_folder(folder);
+    let git = Git::that_only_looks(folder);
     let status = status(&git)?;
     let counts = counts(&git, status.born);
     let more = status.files.len().saturating_sub(MOST_FILES);

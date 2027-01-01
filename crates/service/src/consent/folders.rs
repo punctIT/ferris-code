@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use agent::project::workspace::plain;
+use agent::project::workspace::{self, plain};
 use common::FolderAccess;
 use serde::{Deserialize, Serialize};
 
@@ -29,7 +29,7 @@ impl TrustedFolders {
     }
 
     pub fn lists(&self, folder: &Path) -> bool {
-        let folder = real(folder).unwrap_or_else(|| folder.to_owned());
+        let folder = real_or_gone(folder);
         self.iter().any(|known| is_the_same(known, &folder))
     }
 
@@ -61,7 +61,7 @@ impl Trust {
 
     pub fn remove(&mut self, folder: &Path) {
         if self.trusted.lists(folder) {
-            let folder = real(folder).unwrap_or_else(|| folder.to_owned());
+            let folder = real_or_gone(folder);
             let folders = &mut self.trusted.folders;
             folders.retain(|known| !is_the_same(known, &folder));
             self.file.write(&self.trusted);
@@ -71,6 +71,11 @@ impl Trust {
 
 fn is_the_same(known: &Path, folder: &Path) -> bool {
     known == folder || plain(known) == folder
+}
+
+fn real_or_gone(folder: &Path) -> PathBuf {
+    let known = real(folder).or_else(|| workspace::real(folder));
+    known.unwrap_or_else(|| folder.to_owned())
 }
 
 fn real(folder: &Path) -> Option<PathBuf> {

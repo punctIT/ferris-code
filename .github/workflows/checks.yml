@@ -1,0 +1,88 @@
+name: Checks
+
+on:
+  push:
+    branches: [main, "v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: 1.98.1
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  rules:
+    name: Format, rules and links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
+      - name: Check the format
+        run: cargo fmt --all --check
+      - name: Check the rules of the project
+        if: ${{ !cancelled() }}
+        run: bash .github/checks/rules.sh
+      - name: Check the links in the documentation
+        if: ${{ !cancelled() }}
+        run: perl .github/checks/links.pl
+
+  code:
+    name: Clippy and tests on ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            runner: windows-2025
+          - system: Linux
+            runner: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install what Linux needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential pkg-config libssl-dev libpoppler-glib8t64
+      - name: Let the tests make sandboxes
+        if: runner.os == 'Linux'
+        run: sudo sysctl --ignore --write kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      - name: Bring back what was built before
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: checks-${{ runner.os }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/tests.log"
+      - name: Name the tests that failed
+        if: ${{ failure() }}
+        run: |
+          sed -n -e '/^test .* FAILED$/s/^/::error::/p' \
+            -e '/^thread .* panicked at /{N;N;N;s/%/%25/g;s/\n/%0A/g;s/^/::error::/p}' "$RUNNER_TEMP/tests.log"

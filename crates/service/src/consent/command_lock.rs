@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use agent::project::commands::lock_is_possible;
 use common::CommandLock;
+use sandbox::is_possible;
 use serde::{Deserialize, Serialize};
 
 use crate::storage::SavedFile;
@@ -33,12 +33,12 @@ impl LockChoice {
     }
 
     pub fn is_on(&self) -> bool {
-        lock_is_possible() && self.saved.on
+        is_possible() && self.saved.on
     }
 
     pub fn info(&self) -> CommandLock {
         CommandLock {
-            possible: lock_is_possible(),
+            possible: is_possible(),
             on: self.is_on(),
         }
     }
@@ -58,10 +58,10 @@ mod tests {
     fn commands_stay_locked_until_the_user_says_otherwise() {
         let test = TestFolder::new("lock-choice");
         let load = || LockChoice::load(Some(test.path()));
-        assert_eq!(load().is_on(), lock_is_possible());
+        assert_eq!(load().is_on(), is_possible());
         load().turn(false);
         assert!(!load().is_on());
         load().turn(true);
-        assert_eq!(load().info().on, lock_is_possible());
+        assert_eq!(load().info().on, is_possible());
     }
 }

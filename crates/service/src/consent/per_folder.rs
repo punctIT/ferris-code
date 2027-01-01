@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use agent::project::workspace::plain;
+use agent::project::workspace::{plain, real};
 use serde::{Deserialize, Serialize};
 
 use crate::storage::SavedFile;
@@ -94,8 +94,10 @@ pub fn real_name(folder: &str) -> Option<String> {
 }
 
 pub fn known_name(folder: &str) -> String {
-    let gone = || Path::new(folder).components().collect::<PathBuf>();
-    real_name(folder).unwrap_or_else(|| gone().display().to_string())
+    let folder = Path::new(folder);
+    let name = real(folder).map(|real| plain(&real));
+    let name = name.unwrap_or_else(|| folder.components().collect());
+    name.display().to_string()
 }
 
 #[cfg(test)]

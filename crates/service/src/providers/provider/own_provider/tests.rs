@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use agent::fake::TestFolder;
+use agent::provider::PlanSite;
 use common::{Choice, OwnProvider, ProviderStatus, Speaks};
 
 use super::*;
 use crate::storage::{Keys, MemoryKeys};
-use agent::fake::TestFolder;
-use agent::provider::PlanSite;
 
 fn draft(name: &str, address: &str) -> ProviderDraft {
     ProviderDraft {

@@ -7,8 +7,9 @@ mod run;
 use std::time::Duration;
 
 use common::{ProcessStatus, ToolOutput};
+use sandbox::LIMITS;
 
-use crate::project::commands::{LOCK_LIMITS, Running};
+use crate::project::commands::Running;
 use crate::tools::Report;
 use crate::turn::step::commands::needs_more::was_kept_out;
 
@@ -40,9 +41,9 @@ fn output_of(running: &Running, most_bytes: usize) -> String {
         (false, true) => format!("{ONLY_NEW}\n{output}"),
     };
     if let Some(wish) = running.wish() {
-        told = format!("{told}\n[{}.]\n{LOCK_LIMITS}", wish.tried);
-    } else if running.may_leave_the_lock() && !went_well && was_kept_out(&told, running) {
-        told = format!("{told}\n{LOCK_LIMITS}");
+        told = format!("{told}\n[{}.]\n{LIMITS}", wish.tried);
+    } else if running.may_leave_the_sandbox() && !went_well && was_kept_out(&told, running) {
+        told = format!("{told}\n{LIMITS}");
     }
     told
 }

@@ -1,4 +1,5 @@
 use crate::Version;
+use crate::windows::TERMINAL_EXE;
 
 const STAYS: &str = "Your conversations and settings stay on this computer.";
 const ONLY_YOU: &str = "Only for you, so Windows won't ask for an administrator.";
@@ -100,7 +101,10 @@ pub fn at_work(name: &str, wish: Wish) -> Page {
 pub fn done(name: &str, wish: Wish) -> Page {
     match wish {
         Wish::Install => {
-            let text = "You find it in the Start menu.";
+            let text = format!(
+                "You find it in the Start menu. In a new terminal, type {}.",
+                TERMINAL_EXE.trim_end_matches(".exe")
+            );
             Page::new(Mood::Cheers, format!("{name} is ready"), text)
                 .offer(Press::Start, format!("Start {name}"))
                 .offer(Press::Leave, "Close")

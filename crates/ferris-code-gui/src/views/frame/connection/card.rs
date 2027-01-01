@@ -7,7 +7,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::motion;
 use crate::ui::surfaces::glass::{self, Behind};
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{self};
+use crate::ui::widgets;
 use crate::views::ViewContext;
 use crate::views::frame::connection::failed;
 

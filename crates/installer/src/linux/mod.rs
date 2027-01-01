@@ -12,6 +12,7 @@ use crate::Job;
 
 pub const COMPILER_FLAGS: &[&str] = &[];
 const NAME: &str = "ferris-code";
+const TERMINAL_NAME: &str = "ferris-code-cui";
 
 pub fn make(job: &Job<'_>) -> Result<Vec<PathBuf>, String> {
     let kept = [

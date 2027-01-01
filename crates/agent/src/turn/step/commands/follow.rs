@@ -2,17 +2,18 @@ use std::pin::pin;
 use std::time::Duration;
 
 use common::ToolOutput;
+use sandbox::Wish;
 use tokio::select;
 use tokio::time::{Instant, sleep, sleep_until};
 
-use crate::project::commands::{Nature, Running, Wish};
+use crate::project::commands::{Nature, Running};
 use crate::tools::RunCommand;
 use crate::turn::step::Desk;
 use crate::turn::step::commands::{BETWEEN_NEWS, MOST_LINES};
 use crate::turn::step::tool_card::Card;
 use crate::turn::{Attention, Host};
 
-const TIME_TO_FAIL_IN_THE_LOCK: Duration = Duration::from_secs(2);
+const TIME_TO_FAIL_IN_THE_SANDBOX: Duration = Duration::from_secs(2);
 
 const WANTED_ELSEWHERE: &str =
     "Somebody has written to you, so you don't wait for this command any more. It goes on";
@@ -72,8 +73,8 @@ impl<H: Host> Desk<'_, H> {
         let begun = Instant::now();
         let (end, rests) = (begun + self.longest(wanted), begun + commands.patience());
         let serves = wanted.background == Some(Nature::Server);
-        let settles = if running.is_locked() {
-            TIME_TO_FAIL_IN_THE_LOCK
+        let settles = if running.is_in_sandbox() {
+            TIME_TO_FAIL_IN_THE_SANDBOX
         } else {
             BETWEEN_NEWS
         };
@@ -98,7 +99,7 @@ impl<H: Host> Desk<'_, H> {
             select! {
                 biased;
                 () = sleep_until(end) => return Wait::TooLong,
-                wish = &mut wishes, if running.may_leave_the_lock() => return Wait::Wants(wish),
+                wish = &mut wishes, if running.may_leave_the_sandbox() => return Wait::Wants(wish),
                 () = self.host.called(attention), if may_leave => return Wait::Interrupted,
                 () = self.tools.mail().called(), if may_leave && only_waits => {
                     return Wait::Interrupted;

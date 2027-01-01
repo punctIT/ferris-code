@@ -5,7 +5,7 @@ use std::mem;
 use std::path::{Path, PathBuf};
 
 use agent::permission::{ALLOWED_FILE, FERRIS_FOLDER};
-use agent::project::commands::Reach;
+use sandbox::Reach;
 use serde::{Deserialize, Serialize};
 
 use crate::consent::allowed::Kind;

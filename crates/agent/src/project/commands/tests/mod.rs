@@ -1,3 +1,4 @@
+mod in_sandbox;
 #[cfg(not(target_os = "windows"))]
 pub(crate) mod unix;
 #[cfg(target_os = "windows")]
@@ -8,6 +9,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use common::ProcessStatus;
+use sandbox::Reach;
 use tokio::runtime::{Builder, Runtime};
 use tokio::time::{sleep, timeout};
 

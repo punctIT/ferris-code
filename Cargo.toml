@@ -7,10 +7,11 @@ members = [
     "crates/ferris-code-gui",
     "crates/ferris-code-cui",
     "crates/installer",
+    "crates/sandbox",
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -18,6 +19,7 @@ license = "MIT"
 [workspace.dependencies]
 agent = { path = "crates/agent" }
 common = { path = "crates/common" }
+sandbox = { path = "crates/sandbox" }
 service = { path = "crates/service" }
 
 serde = { version = "1", features = ["derive"] }
@@ -41,6 +43,7 @@ similar = { version = "2.7", default-features = false, features = ["text"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "json", "system-proxy"] }
 tokio = { version = "1", default-features = false, features = ["net", "rt-multi-thread", "sync", "time"] }
 toml = { version = "1.1", default-features = false, features = ["std", "serde", "parse", "display"] }
+appcui = { version = "0.5.18", features = ["TRUE_COLORS"] }
 eframe = "0.38"
 glam = "0.34"
 bytemuck = { version = "1", features = ["derive"] }
@@ -58,6 +61,7 @@ libloading = "0.8"
 winit = { version = "0.30", default-features = false }
 x11rb = { version = "0.13", default-features = false, features = ["randr", "resource_manager", "shape"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+unicode-width = "0.2"
 url = "2.5"
 win32job = "2.1"
 webview2-com = "0.39"

@@ -51,15 +51,15 @@ impl Flow {
     }
 
     fn begin(&mut self, closes: bool) -> Next {
-        let app = Installed::find(&self.product).map(|installed| installed.app());
-        let open = app.filter(|app| running_app::is_open(app));
+        let programs = Installed::find(&self.product).map(|installed| installed.programs());
+        let open = programs.filter(|programs| running_app::is_open(programs));
         if open.is_some() && !closes {
             return Next::Go(pages::is_open(&self.product.name));
         }
         let (tell, work) = channel();
         let (product, package, wish) = (self.product.clone(), self.package.clone(), self.wish);
         thread::spawn(move || {
-            let closed = open.map_or(Ok(()), |app| running_app::close(&app));
+            let closed = open.map_or(Ok(()), |programs| running_app::close(&programs));
             let done = closed
                 .and_then(|()| carry_out(&product, &package, wish).map_err(|trouble| trouble.why));
             tell.send(done)

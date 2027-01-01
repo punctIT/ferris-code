@@ -3,7 +3,7 @@ set -e
 
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 
-rm -f "$HOME/.local/bin/ferris-code" "$data/applications/ferris-code.desktop"
+rm -f "$HOME/.local/bin/ferris-code" "$HOME/.local/bin/ferris-code-cui" "$data/applications/ferris-code.desktop"
 rm -f "$data"/icons/hicolor/*/apps/ferris-code.png "$data"/icons/hicolor/*/apps/ferris-code.svg
 
 if command -v update-desktop-database >/dev/null; then

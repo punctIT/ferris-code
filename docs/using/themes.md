@@ -2,6 +2,8 @@
 
 Make ferris-code look the way you like, in **Settings → Appearance**.
 
+![The accent colour turns violet and teal, soft lights replace the beach, then a theme of one's own is added: a night with a moon behind the new session, and a grey cat that thinks and works instead of Ferris](../images/films/app/own-theme.gif)
+
 ## Choose a look
 
 Click a theme and the whole app changes: colours, background, fonts and mascot. Six come with the app: *Ferris*, *Deep sea*, *Forest*, *Berry*, *Graphite* and *Paper*.

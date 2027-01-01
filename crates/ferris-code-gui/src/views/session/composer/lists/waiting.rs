@@ -82,7 +82,8 @@ fn row(ui: &mut Ui, cx: &mut ViewContext<'_>, session: SessionId, waits: &Waitin
         pictures::paint(ui.painter(), place, path.as_deref(), Detail::Small, 5);
         left = place.right() + 6.0;
     }
-    let text = waits.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = waits.text.replace('`', "");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let font = theme::sans(14.0);
     let room = buttons.inner - 12.0 - left;
     let text = widgets::truncated(ui.painter(), &text, font, color::text(), room);

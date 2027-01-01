@@ -18,8 +18,17 @@ fn folder_of(folder: &str) -> Option<PathBuf> {
     Some(place.path)
 }
 
+fn file_of_places(folder: &Path) -> Option<PathBuf> {
+    let file = folder.join(PLACES);
+    let is_free = match fs::symlink_metadata(&file) {
+        Ok(known) => known.is_file(),
+        Err(_) => true,
+    };
+    is_free.then_some(file)
+}
+
 fn places(folder: &Path) -> Places {
-    let written = fs::read_to_string(folder.join(PLACES)).ok();
+    let written = file_of_places(folder).and_then(|file| fs::read_to_string(file).ok());
     let known = written.and_then(|written| serde_json::from_str(&written).ok());
     known.unwrap_or_default()
 }
@@ -58,8 +67,10 @@ pub fn place(folder: &str, path: &str, at: [i32; 2]) {
     let mut places = places(&folder);
     places.insert(name.to_owned(), at);
     places.retain(|name, _| folder.join(name).is_file());
-    if let Ok(written) = serde_json::to_string_pretty(&places) {
-        let _ = fs::write(folder.join(PLACES), written + "\n");
+    if let Ok(written) = serde_json::to_string_pretty(&places)
+        && let Some(file) = file_of_places(&folder)
+    {
+        let _ = fs::write(file, written + "\n");
     }
 }
 

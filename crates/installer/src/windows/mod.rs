@@ -8,9 +8,10 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::windows::package::Contents;
-use crate::{Job, Product, build};
+use crate::{Job, Product, build, built};
 
 pub const EXE: &str = "ferris-code.exe";
+pub const TERMINAL_EXE: &str = "ferris-code-cui.exe";
 pub const COMPILER_FLAGS: &[&str] = &["-Ctarget-feature=+crt-static"];
 const SETUP: &str = "ferris-code-setup";
 
@@ -25,17 +26,18 @@ fn setup_file(product: &Product) -> String {
 pub fn make(job: &Job<'_>) -> Result<Vec<PathBuf>, String> {
     let work = job.to.join("work");
     fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-    let empty_setup = build(job.project, job.to, SETUP)?;
+    build(job.project, job.to, &[SETUP])?;
     let package = job.to.join(package_file(&job.product));
     let contents = Contents {
         app: job.app,
+        terminal: job.terminal,
         license: &job.project.join("LICENSE"),
         icon: &job.project.join("assets/icon/ferris-code.ico"),
     };
     package::make(&job.product, &contents, &work, &package)?;
 
     let setup = job.to.join(setup_file(&job.product));
-    fs::copy(&empty_setup, &setup).map_err(|e| format!("{}: {e}", setup.display()))?;
+    fs::copy(built(job.to, SETUP), &setup).map_err(|e| format!("{}: {e}", setup.display()))?;
     payload::put(&package, &setup)?;
     fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
     Ok(vec![package, setup])

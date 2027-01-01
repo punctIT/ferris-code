@@ -27,12 +27,14 @@ Every file has its own tab, and the tab shows the new version as soon as the age
 Above a document there is a button that opens it in its own program, and above code one that shows it in its folder.
 
 A Word document is shown for reading, not as it is printed: columns, headers, footers and exact places are left out. Text in a PDF can't be
-selected here, and one with a password needs its own program. On Linux, PDF files need [Poppler](../linux.md#what-makes-it-better).
+selected here, and one with a password needs its own program. On Linux, PDF files need [Poppler](../where-it-runs/linux.md#what-makes-it-better).
 
 ## Write to the agent about a line
 
 In a file of the project, point at a line of code and press the **+** next to its number. A small box opens under the line: write what should change there, such as *make this wider*, and send it.
 The agent gets the name of the file, the number of the line and what stands in it, so you don't have to explain where it is.
+
+![A note at line 4 of a weather report asks for a wider column, a second one at two other lines asks for whole degrees while the agent works, and both lines change in the open file](../../images/films/panel/notes-on-code.gif)
 
 - **More lines**: pull the **+** down or up before you let go.
 - **While the agent works** you can go on reading and writing notes. Each one waits like [any other message](../using-the-agent.md#telling-it-something-while-it-works), and nothing is stopped.

@@ -1,6 +1,6 @@
+use common::client::suggestions::{self, only_mention};
 use common::{AgentInfo, Prompts, SessionKind, SkillInfo, SubagentKind};
 
-use crate::state::composer::suggestions::typed::only_mention;
 use crate::state::composer::suggestions::{AppCommand, Scope, Typed};
 
 const TASK_OF_AN_AGENT: &str = "what it should do";
@@ -90,20 +90,7 @@ fn can_start(agent: &AgentInfo, scope: Scope) -> bool {
 }
 
 fn best<'a>(all: impl Iterator<Item = Entry<'a>>, typed: &str) -> Vec<Entry<'a>> {
-    let ranked = all.filter_map(|entry| Some((rank(entry.name(), typed)?, entry)));
-    let mut found: Vec<(u8, Entry<'a>)> = ranked.collect();
-    found.sort_by_key(|(rank, _)| *rank);
-    found.into_iter().map(|(_, entry)| entry).collect()
-}
-
-fn rank(name: &str, typed: &str) -> Option<u8> {
-    let (name, typed) = (name.to_lowercase(), typed.to_lowercase());
-    let at = name.find(&typed)?;
-    Some(match &name[..at] {
-        "" => 0,
-        before if before.ends_with(['-', '_', ':', '.']) => 1,
-        _ => 2,
-    })
+    suggestions::best(all, typed, |entry| entry.name())
 }
 
 #[cfg(test)]

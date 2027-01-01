@@ -25,7 +25,7 @@ pub const BETTER_WITH: [&str; 8] = [
     "xdg-desktop-portal",
 ];
 
-pub fn newest_glibc(app: &[u8]) -> u32 {
+fn newest_glibc(app: &[u8]) -> u32 {
     let found = app.windows(MARK.len()).enumerate();
     let versions = found
         .filter(|(_, part)| *part == MARK)
@@ -37,8 +37,9 @@ pub fn newest_glibc(app: &[u8]) -> u32 {
     versions.max().unwrap_or(OLDEST).max(OLDEST)
 }
 
-pub fn must_have(app: &[u8]) -> String {
-    let glibc = format!("libc6 (>= 2.{})", newest_glibc(app));
+pub fn must_have(programs: &[&[u8]]) -> String {
+    let newest = programs.iter().map(|program| newest_glibc(program)).max();
+    let glibc = format!("libc6 (>= 2.{})", newest.unwrap_or(OLDEST));
     let rest = ALWAYS.iter().map(ToString::to_string);
     let all: Vec<_> = std::iter::once(glibc).chain(rest).collect();
     all.join(", ")
@@ -53,6 +54,7 @@ mod tests {
         let app = b"\0GLIBC_2.2.5\0GLIBC_2.39\0GLIBC_2.4\0GLIBC_PRIVATE\0";
         assert_eq!(newest_glibc(app), 39);
         assert_eq!(newest_glibc(b"nothing"), OLDEST);
-        assert!(must_have(app).starts_with("libc6 (>= 2.39), libgcc-s1"));
+        let all = must_have(&[b"nothing", app]);
+        assert!(all.starts_with("libc6 (>= 2.39), libgcc-s1"), "{all}");
     }
 }

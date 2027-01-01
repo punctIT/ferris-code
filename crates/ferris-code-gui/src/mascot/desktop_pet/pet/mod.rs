@@ -1,5 +1,8 @@
+mod news;
+mod pointer;
 #[cfg(test)]
 mod tests;
+mod walking;
 
 use eframe::egui::{
     Context, CursorIcon, Id, Pos2, Rangef, Rect, Ui, Vec2, ViewportCommand, ViewportId, pos2, vec2,
@@ -9,19 +12,14 @@ use crate::mascot::desktop_pet::{TITLE, bubble};
 use crate::mascot::{self, Cue, MascotState};
 use crate::platform::screen::{self, Overlay};
 use crate::state::SharedNotices;
-use crate::state::popups::notices::{Notice, Place};
 use crate::ui::motion::frame_pacing;
 
 const BOX: Vec2 = vec2(112.0, 56.0);
-const WALK_SPEED: f32 = 50.0;
-const GRAVITY: f32 = 2600.0;
-const DRAG_START: f32 = 6.0;
 const ENTRANCE_DROP: f32 = 220.0;
 const BESIDE: f32 = 90.0;
 const ABOVE: f32 = 66.0;
 const BUBBLE_TIP: f32 = 52.0;
 const SCREEN_GAP: f32 = 8.0;
-const DOUBLE_CLICK: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -132,15 +130,6 @@ impl Pet {
         }
     }
 
-    fn rand(&mut self) -> f32 {
-        let mut x = self.seed;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.seed = x;
-        (x >> 8) as f32 / (1u32 << 24) as f32
-    }
-
     fn set(&mut self, mode: Mode, now: f64, secs: f32) {
         self.mode = mode;
         self.since = now;
@@ -165,89 +154,6 @@ impl Pet {
         self.right = false;
         self.placed = true;
         self.set(Mode::Fall, now, 0.0);
-    }
-
-    fn next(&mut self, now: f64, min_x: f32, max_x: f32) {
-        let r = self.rand();
-        let len = self.rand();
-        if r < 0.42 {
-            let near_left = self.pos.x < min_x + (max_x - min_x) * 0.15;
-            let near_right = self.pos.x > max_x - (max_x - min_x) * 0.15;
-            self.right = if near_left {
-                true
-            } else if near_right {
-                false
-            } else {
-                self.rand() < 0.5
-            };
-            self.set(Mode::Walk, now, 6.0 + 5.0 * len);
-        } else if r < 0.68 {
-            self.set(Mode::Rest, now, 11.0 + 5.0 * len);
-        } else if r < 0.84 {
-            self.set(Mode::Tinker, now, 11.0 + 5.0 * len);
-        } else if r < 0.92 || !self.naps {
-            self.set(Mode::Party, now, mascot::CELEBRATION);
-        } else {
-            self.set(Mode::Nap, now, 14.0 + 8.0 * len);
-        }
-    }
-
-    fn listen(&mut self, now: f64) -> Option<(Notice, usize)> {
-        let mut notices = self.notices.lock();
-        if notices.place() != Place::Pet {
-            return None;
-        }
-        notices.pass(now, self.hover || self.press.is_some(), self.still);
-        let notice = notices.list().first()?.clone();
-        Some((notice, notices.list().len() - 1))
-    }
-
-    fn react(&mut self, news: Option<u32>, now: f64, min_x: f32, max_x: f32) {
-        let free = !matches!(self.mode, Mode::Held | Mode::Fall);
-        let telling = self.mode == Mode::Tell;
-        match news {
-            Some(number) if free && !(telling && self.told == Some(number)) => {
-                self.told = Some(number);
-                self.set(Mode::Tell, now, f32::INFINITY);
-            }
-            None if telling => self.next(now, min_x, max_x),
-            _ => {}
-        }
-    }
-
-    fn clicked(&mut self, news: Option<&Notice>, on_bubble: bool, now: f64) {
-        let twice = |before: f64| now - before <= DOUBLE_CLICK;
-        if !on_bubble && !self.poked.take().is_some_and(twice) {
-            self.poked = Some(now);
-            if news.is_none() && self.mode != Mode::Fall {
-                self.set(Mode::Party, now, mascot::CELEBRATION);
-            }
-            return;
-        }
-        match news {
-            Some(notice) => self.notices.lock().open(notice.session),
-            None => self.open = true,
-        }
-    }
-
-    fn on_bubble(&self, cursor: Pos2, ppp: f32) -> bool {
-        let at = Pos2::ZERO + (cursor - self.pos) / ppp + stage_in_window();
-        self.bubble.is_some_and(|bubble| bubble.contains(at))
-    }
-
-    fn touches(&self, cursor: Pos2, ppp: f32) -> bool {
-        self.body(ppp).contains(cursor) || self.on_bubble(cursor, ppp)
-    }
-
-    fn feel(&mut self, cursor: Option<Pos2>, ppp: f32) {
-        let moved = cursor != self.cursor;
-        self.cursor = cursor;
-        let over = cursor.is_some_and(|c| self.touches(c, ppp));
-        self.hover = over && (self.hover || moved);
-    }
-
-    fn catches(&self, cursor: Option<Pos2>) -> bool {
-        self.passthrough == Some(false) && cursor.is_some_and(|c| self.overlay.is_on_top_at(c))
     }
 
     pub(super) fn frame(&mut self, ui: &mut Ui) {
@@ -356,92 +262,6 @@ impl Pet {
             self.pos + self.body.min.to_vec2() * ppp,
             self.body.size() * ppp,
         )
-    }
-
-    fn input(
-        &mut self,
-        cursor: Option<Pos2>,
-        pressed: bool,
-        down: bool,
-        dt: f32,
-        ppp: f32,
-        now: f64,
-    ) -> bool {
-        let Some(c) = cursor else {
-            return false;
-        };
-        match self.press {
-            None if pressed && self.hover => {
-                self.press = Some(Press {
-                    at: c,
-                    grab: c - self.pos,
-                    dragging: false,
-                    os_seen: false,
-                });
-            }
-            Some(mut press) if down => {
-                if !press.dragging && (c - press.at).length() > DRAG_START * ppp {
-                    press.dragging = true;
-                    self.set(Mode::Held, now, 0.0);
-                }
-                if press.dragging {
-                    let to = c - press.grab;
-                    if dt > 0.0 {
-                        self.vel = self.vel * 0.6 + (to - self.pos) / dt * 0.4;
-                    }
-                    self.pos = to;
-                }
-                self.press = Some(press);
-            }
-            Some(press) => {
-                self.press = None;
-                if press.dragging {
-                    let max = 1800.0 * ppp;
-                    self.vel = vec2(self.vel.x.clamp(-max, max), self.vel.y.clamp(-max, max));
-                    self.set(Mode::Fall, now, 0.0);
-                } else {
-                    return true;
-                }
-            }
-            None => {}
-        }
-        false
-    }
-
-    fn step(&mut self, dt: f32, now: f64, ppp: f32, ground: f32, min_x: f32, max_x: f32) {
-        match self.mode {
-            Mode::Held => return,
-            Mode::Fall => {
-                self.vel.y += GRAVITY * ppp * dt;
-                self.vel.x *= 1.0 - (1.2 * dt).min(1.0);
-                self.pos += self.vel * dt;
-                if self.pos.x < min_x || self.pos.x > max_x {
-                    self.pos.x = self.pos.x.clamp(min_x, max_x);
-                    self.vel.x = -self.vel.x * 0.5;
-                }
-                if self.pos.y >= ground {
-                    self.pos.y = ground;
-                    self.vel = Vec2::ZERO;
-                    self.set(Mode::Party, now, mascot::CELEBRATION);
-                }
-                return;
-            }
-            Mode::Walk if !self.hover && !self.still => {
-                let dir = if self.right { 1.0 } else { -1.0 };
-                self.pos.x += dir * WALK_SPEED * ppp * dt;
-                if self.pos.x <= min_x {
-                    self.right = true;
-                } else if self.pos.x >= max_x {
-                    self.right = false;
-                }
-            }
-            _ => {}
-        }
-        self.pos.x = self.pos.x.clamp(min_x, max_x);
-        self.pos.y = ground;
-        if now >= self.until && !self.hover {
-            self.next(now, min_x, max_x);
-        }
     }
 
     fn cue(&self) -> Cue {

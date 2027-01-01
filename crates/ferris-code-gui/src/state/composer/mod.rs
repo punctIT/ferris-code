@@ -1,5 +1,4 @@
 pub(super) mod drafts;
-pub(super) mod greeting;
 pub(super) mod reply;
 pub mod suggestions;
 #[cfg(test)]
